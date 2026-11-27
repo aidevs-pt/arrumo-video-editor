@@ -180,7 +180,7 @@ function PublishingWeek({ workspaceId, schedule }: { workspaceId: number; schedu
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const today = localDate(new Date());
   return (
-    <ol className="grid grid-cols-7 gap-1.5">
+    <ol className="grid auto-cols-[minmax(5.5rem,1fr)] grid-flow-col gap-1.5 scroll-fade-x overflow-x-auto pb-1 [scrollbar-width:none] sm:grid-flow-row sm:grid-cols-7 sm:overflow-visible sm:pb-0">
       {weekDays().map((day) => {
         const date = localDate(day);
         const outputs = schedule.filter((output) => output.scheduled_date === date);
