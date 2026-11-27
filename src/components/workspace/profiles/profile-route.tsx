@@ -113,7 +113,7 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-3xl">
           <span aria-hidden="true" className="mb-3 block h-2 w-20 rounded-[2px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
-          <h1 className={pageTitleClass()}>{profile.name}</h1>
+          <h1 className={cn(pageTitleClass(), "tracking-[-.015em] wrap-anywhere")}>{profile.name}</h1>
           <ProfileDescription workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
         </div>
         <div className="flex flex-wrap gap-3">

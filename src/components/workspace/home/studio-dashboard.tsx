@@ -86,7 +86,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
   return (
     <WorkspaceShell className="flex flex-col gap-10">
       <header className="flex flex-col items-start gap-6 border-b-2 border-foreground pb-8">
-        <h1 className={cn(pageTitleClass(), "max-w-4xl text-balance")}>{heading}</h1>
+        <h1 className={cn(pageTitleClass(), "max-w-4xl tracking-[-.015em] text-balance leading-[.98]")}>{heading}</h1>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" asChild>
             <Link href={`${workspaceHref("drafts", workspaceId)}&compose=scratch`}>{messages.videoCatalog.scratch}</Link>
