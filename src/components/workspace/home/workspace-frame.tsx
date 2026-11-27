@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { GlassBackdrop } from "@/components/glass/glass-backdrop";
+import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { PluginTourHost } from "@/components/workspace/plugins/plugin-tour";
 import { PluginIcon } from "@/lib/plugin-text";
 import { CalendarDays, Check, ChevronDown, Download, Film, FolderCog, House, Images, Plus, Puzzle, Settings2, WandSparkles, X } from "lucide-react";
@@ -101,7 +103,8 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0!" mobileTitle={copy.navigation}>
+      <GlassBackdrop />
+      <Sidebar variant="floating" collapsible="icon" mobileTitle={copy.navigation}>
         <SidebarHeader className="relative gap-2 px-2 pt-3 pb-2 max-md:pe-12">
           <Button variant="ghost" size="icon" className="size-8 absolute end-2 top-5 text-sidebar-foreground hover:bg-white/15 hover:text-sidebar-foreground md:hidden"
             onClick={() => setOpenMobile(false)} aria-label={copy.closeNavigation}><X /></Button>
@@ -151,7 +154,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
         </SidebarHeader>
         {workspace && (
           <SidebarContent className="gap-0">
-            <SidebarGroup className="pe-0 pb-2">
+            <SidebarGroup className="pb-2">
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem><NavLink href={`/?workspace=${workspace.id}`} active={!pathname} label={copy.home} icon={House} /></SidebarMenuItem>
@@ -168,7 +171,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-            <SidebarGroup className="pe-0 pt-0">
+            <SidebarGroup className="pt-0">
               <SidebarGroupLabel className="h-6 text-sidebar-foreground/75">{copy.library}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
@@ -180,7 +183,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-            <SidebarGroup className="pe-0 pt-0">
+            <SidebarGroup className="pt-0">
               <SidebarGroupLabel asChild className="h-6 text-sidebar-foreground/75 hover:text-sidebar-foreground">
                 <Link href={workspaceHref("profiles", workspace.id)}>{messages.profiles.title}</Link>
               </SidebarGroupLabel>
@@ -191,7 +194,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
             </SidebarGroup>
           </SidebarContent>
         )}
-        <SidebarFooter className="mt-auto ps-2 pe-0 pb-3">
+        <SidebarFooter className="mt-auto px-2 pb-3">
           <SidebarMenu>
             <SidebarMenuItem>
               <NavLink href={workspace ? `/settings?workspace=${workspace.id}&scope=app&section=plugins` : "/settings?section=plugins"} active={pathname === "/settings" && query.get("section") === "plugins"}
@@ -206,9 +209,11 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
         </SidebarFooter>
       </Sidebar>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The page is a sheet floating on the backdrop; from tablet width up it scrolls inside its
+          rounded frame, so the corners and the gap around it stay put. */}
+      <div className="flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:rounded-2xl md:shadow-(--sheet-shadow)">
         {workspace && <UsageBanner key={workspace.id} workspaceId={workspace.id} />}
-        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b bg-background px-3 sm:px-5">
+        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-border/70 bg-background/92 px-3 supports-backdrop-filter:backdrop-blur-md sm:px-5">
           <SidebarTrigger aria-label={copy.navigation} />
           <Breadcrumb aria-label={copy.location} className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
@@ -234,7 +239,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
             <ReviewInbox workspaceId={workspace.id} state={inbox} />
           </Fragment>}
         </header>
-        <div className="min-w-0 flex-1">{children}</div>
+        <div key={pathname} className="min-w-0 flex-1 animate-in duration-200 ease-out fade-in slide-in-from-bottom-2">{children}</div>
       </div>
     </>
   );
@@ -291,10 +296,11 @@ function NavLink({ href, label, active, icon: Icon, count = 0, countLabel }: {
 }) {
   const { setOpenMobile } = useSidebar();
   return (
-    <SidebarMenuButton asChild isActive={active} tooltip={label} className="h-9 rounded-e-none pe-3 max-md:me-2 max-md:rounded-e-md group-data-[collapsible=icon]:rounded-md data-active:bg-sidebar-primary data-active:font-bold data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground">
+    <SidebarMenuButton asChild isActive={active} tooltip={label} className={navItemClass}>
       <Link href={href} aria-current={active ? "page" : undefined}
         aria-label={count && countLabel ? `${label}, ${count} ${countLabel}` : label}
         onClick={() => setOpenMobile(false)}>
+        <NavPill active={active} />
         <Icon /><span className="truncate">{label}</span>
         {count > 0 && <span aria-hidden="true"
           className="pointer-events-none ms-auto grid h-5 min-w-5 place-items-center rounded-[4px] bg-attention px-1 text-xs font-bold text-ink tabular-nums group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:end-0.5 group-data-[collapsible=icon]:top-0.5 group-data-[collapsible=icon]:h-2 group-data-[collapsible=icon]:min-w-2 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0]">{count}</span>}

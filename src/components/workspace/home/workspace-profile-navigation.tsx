@@ -3,6 +3,7 @@ import { CalendarDays, FileText, Film, ImageIcon, MonitorPlay, Palette, Plus, Up
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { useLocale } from "@/lib/locale-provider";
 import { ItemContextMenu } from "../item-context-menu";
@@ -32,7 +33,6 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
     };
   }, [pathname, workspaceId]);
 
-  const itemClass = "h-9 rounded-e-none pe-3 data-active:bg-sidebar-primary data-active:font-bold data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground";
   return (
     <SidebarMenu>
       {profiles.map((profile) => (
@@ -48,9 +48,10 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
             { label: messages.profileHub.generate.replace("{profile}", profile.name), icon: Upload, group: true, href: `${workspaceHref("drafts", workspaceId, profile.id)}&compose=1` },
           ]}>
           <div>
-          <SidebarMenuButton asChild isActive={profile.id === selected} tooltip={profile.name} className={itemClass}>
+          <SidebarMenuButton asChild isActive={profile.id === selected} tooltip={profile.name} className={navItemClass}>
             <Link href={profileHref(workspaceId, profile.id)} aria-current={profile.id === selected ? "page" : undefined}
               onClick={() => setOpenMobile(false)}>
+              <NavPill active={profile.id === selected} />
               <span aria-hidden="true" className="ms-0.5 size-3 shrink-0 rounded-[3px] ring-1 ring-white/70"
                 style={{ backgroundColor: profile.color ?? "var(--muted-foreground)" }} />
               <span className="truncate">{profile.name}</span>
@@ -61,7 +62,7 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
         </SidebarMenuItem>
       ))}
       <SidebarMenuItem>
-        <SidebarMenuButton asChild tooltip={messages.profiles.newProfile} className={itemClass}>
+        <SidebarMenuButton asChild tooltip={messages.profiles.newProfile} className={navItemClass}>
           <Link href={`${workspaceHref("profiles", workspaceId)}&new=1`} onClick={() => setOpenMobile(false)}>
             <Plus /><span className="truncate">{messages.profiles.newProfile}</span>
           </Link>

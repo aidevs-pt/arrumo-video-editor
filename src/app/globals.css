@@ -104,10 +104,20 @@
     --sidebar-foreground: var(--on-cobalt);
     --sidebar-primary: var(--background);
     --sidebar-primary-foreground: var(--foreground);
-    --sidebar-accent: #3548bd;
+    --sidebar-accent: oklch(100% 0 0 / 13%);
     --sidebar-accent-foreground: var(--sheet);
-    --sidebar-border: #5261c5;
+    --sidebar-border: oklch(100% 0 0 / 18%);
     --sidebar-ring: var(--attention);
+    /* Glass: the window backdrop, the floating panels on it and the page sheet. Panels must read
+       as finished without backdrop blur, which Linux web views do not draw. */
+    --backdrop-top: #2941c4;
+    --backdrop-bottom: #192789;
+    --glass: oklch(100% 0 0 / 8%);
+    --glass-border: oklch(100% 0 0 / 17%);
+    --glass-highlight: oklch(100% 0 0 / 24%);
+    --glass-shadow: 0 18px 40px -20px oklch(12% .09 268 / 60%), 0 2px 8px -3px oklch(12% .09 268 / 30%);
+    --sheet-shadow: 0 24px 48px -24px oklch(12% .09 268 / 65%), 0 3px 10px -4px oklch(12% .09 268 / 35%);
+    --scrim: oklch(22% .09 268 / 38%);
 }
 
 .dark {
@@ -137,10 +147,18 @@
     --agent: oklch(24% .1 268);
     /* Matches darkSidebar in appearance.tsx, which paints the native window behind it. */
     --sidebar: oklch(24% .08 268);
-    --sidebar-primary: var(--background);
+    --sidebar-primary: oklch(100% 0 0 / 15%);
     --sidebar-primary-foreground: var(--foreground);
-    --sidebar-accent: oklch(31% .1 268);
-    --sidebar-border: oklch(32% .08 268);
+    --sidebar-accent: oklch(100% 0 0 / 9%);
+    --sidebar-border: oklch(100% 0 0 / 11%);
+    --backdrop-top: #121b4a;
+    --backdrop-bottom: #080c26;
+    --glass: oklch(100% 0 0 / 4.5%);
+    --glass-border: oklch(100% 0 0 / 10%);
+    --glass-highlight: oklch(100% 0 0 / 14%);
+    --glass-shadow: 0 18px 40px -20px oklch(0% 0 0 / 70%), 0 2px 8px -3px oklch(0% 0 0 / 40%);
+    --sheet-shadow: 0 24px 48px -24px oklch(0% 0 0 / 75%), 0 0 0 1px oklch(100% 0 0 / 6%);
+    --scrim: oklch(8% .04 268 / 55%);
     --cobalt-deep: oklch(49% .17 268);
     --ring: var(--attention);
 }
@@ -238,6 +256,19 @@ html[data-reduce-motion] *::after {
   animation-duration: 0s !important;
   transition-duration: 0s !important;
   scroll-behavior: auto !important;
+}
+
+.glass-backdrop {
+  background: linear-gradient(160deg, var(--backdrop-top), var(--backdrop-bottom));
+}
+
+@utility glass-panel {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  @supports (backdrop-filter: blur(1px)) {
+    backdrop-filter: blur(18px) saturate(140%);
+  }
 }
 
 /* Toolbars read left to right like the reference; the end leaves room for the Markdown source toggle. */
