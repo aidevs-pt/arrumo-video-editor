@@ -112,7 +112,7 @@ export function OnboardingKeys({ services, onBack, onDone }: {
       </div>
       <p className="mt-6 text-sm text-muted-foreground">{copy.servicesFooter}</p>
       {failed && <Alert variant="destructive" className="mt-4"><AlertDescription>{copy.keysError}</AlertDescription></Alert>}
-      <footer className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-4 backdrop-blur-sm mt-10">
+      <footer className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-4 can-blur:backdrop-blur-sm mt-10">
         <Button type="button" variant="ghost" size="lg" disabled={saving} onClick={onBack}><ArrowLeft data-icon="inline-start" />{copy.back}</Button>
         <div className="flex flex-wrap gap-3">
           <Button type="button" variant="outline" size="lg" disabled={saving} onClick={onDone}>

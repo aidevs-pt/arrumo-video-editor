@@ -4,5 +4,6 @@
 export const appearanceStorageKey = "arrumo:appearance";
 
 /** Runs before hydration so the first paint already uses the saved theme and motion choice, and
- * marks macOS, whose web view styles scrollbars only through WebKit pseudo-elements. */
-export const appearanceScript = `try{if(/Mac/.test(navigator.platform||navigator.userAgent))document.documentElement.dataset.platform="mac"}catch(e){}try{var a=JSON.parse(localStorage.getItem("${appearanceStorageKey}")||"{}"),d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)").matches;if(a.theme==="dark"||(a.theme!=="light"&&m))d.classList.add("dark");if(a.motion==="reduce"||(a.motion!=="full"&&matchMedia("(prefers-reduced-motion: reduce)").matches))d.dataset.reduceMotion=""}catch(e){}`;
+ * marks the platform: macOS styles scrollbars only through WebKit pseudo-elements, and the Linux
+ * web view repaints the page for every canvas frame and draws no backdrop blur. */
+export const appearanceScript = `try{var p=navigator.platform||navigator.userAgent;var o=/Mac/.test(p)?"mac":/Win/.test(p)?"windows":/Linux/.test(p)?"linux":"";if(o)document.documentElement.dataset.platform=o}catch(e){}try{var a=JSON.parse(localStorage.getItem("${appearanceStorageKey}")||"{}"),d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)").matches;if(a.theme==="dark"||(a.theme!=="light"&&m))d.classList.add("dark");if(a.motion==="reduce"||(a.motion!=="full"&&matchMedia("(prefers-reduced-motion: reduce)").matches))d.dataset.reduceMotion=""}catch(e){}`;

@@ -1,6 +1,8 @@
 "use client";
 
 import { ShaderCanvas } from "@/components/glass/shader-canvas";
+import { useState } from "react";
+import { softwareCompositing } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 // Light streams drifting through the cobalt like current in water, with a glint sweeping across
@@ -44,12 +46,13 @@ void main() {
 /** The current behind a generation run. It flows while the agent works and stands still, without
  * the glint, when the run waits for review, is paused or has finished. */
 export function GeneratingFlow({ working, className }: { working: boolean; className?: string }) {
+  // Each frame repaints the page in the Linux web view (about 20% of a core at 8 fps), so the slow
+  // drift runs there at a low rate and quarter resolution; GPU compositing elsewhere takes 30 fps.
+  const [rate] = useState(() => softwareCompositing() ? { scale: 0.25, fps: 8 } : { scale: 0.5, fps: 30 });
   return (
     <div aria-hidden="true" className={cn("pointer-events-none", className)}>
       <ShaderCanvas key={working ? "working" : "resting"} fragment={FLOW} uniforms={{ u_working: working ? 1 : 0 }}
-        // Each frame repaints the page in the Linux web view (about 20% of a core at this rate), so
-        // the slow drift runs at a low frame rate and quarter resolution.
-        scale={0.25} fps={8} still={12} until={working ? undefined : 0.05} />
+        {...rate} still={12} until={working ? undefined : 0.05} />
     </div>
   );
 }
