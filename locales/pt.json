@@ -1,4 +1,9 @@
 {
+  "common": {
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "clearSearch": "Limpar pesquisa"
+  },
   "videoCatalog": {
     "singleClip": "1 gravação",
     "clipCount": "{count} gravações",
@@ -86,8 +91,6 @@
     "chooseLanguage": "Escolhe uma língua",
     "chooseOption": "Escolhe uma opção",
     "yes": "Sim",
-    "copy": "Copiar",
-    "copied": "Copiado",
     "placedTitle": "Ações de plugins",
     "placedDescription": "Executa a ação de um plugin instalado neste {place}.",
     "place": {
@@ -553,7 +556,6 @@
     "componentIntro": "Os agentes usam este componente em novas animações para os vídeos com que é partilhado. Para o alterar, pede ao agente; as animações feitas antes mantêm a versão com que foram feitas.",
     "importPath": "Caminho de importação",
     "copyImport": "Copiar caminho de importação",
-    "copied": "Copiado",
     "options": "Opções",
     "noOptions": "Sem opções.",
     "viewCode": "Ver código",
@@ -1823,8 +1825,6 @@
     "answer": "Resposta",
     "command": "Comando",
     "nothing": "Nada registado.",
-    "copy": "Copiar",
-    "copied": "Copiado",
     "status": {
       "running": "Em curso",
       "succeeded": "Concluído",

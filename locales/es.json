@@ -1,4 +1,9 @@
 {
+  "common": {
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "clearSearch": "Borrar búsqueda"
+  },
   "videoCatalog": {
     "singleClip": "1 clip de origen",
     "clipCount": "{count} clips de origen",
@@ -86,8 +91,6 @@
     "chooseLanguage": "Elige un idioma",
     "chooseOption": "Elige una opción",
     "yes": "Sí",
-    "copy": "Copiar",
-    "copied": "Copiado",
     "placedTitle": "Acciones de complementos",
     "placedDescription": "Ejecuta la acción de un complemento instalado sobre este {place}.",
     "place": {
@@ -553,7 +556,6 @@
     "componentIntro": "Los agentes usan este componente en nuevas animaciones para los vídeos con los que se comparte. Para cambiarlo, pídeselo al agente; las animaciones hechas antes conservan la versión con la que se hicieron.",
     "importPath": "Ruta de importación",
     "copyImport": "Copiar ruta de importación",
-    "copied": "Copiado",
     "options": "Opciones",
     "noOptions": "Sin opciones.",
     "viewCode": "Ver código",
@@ -1823,8 +1825,6 @@
     "answer": "Respuesta",
     "command": "Comando",
     "nothing": "No hay nada registrado.",
-    "copy": "Copiar",
-    "copied": "Copiado",
     "status": {
       "running": "En curso",
       "succeeded": "Terminado",

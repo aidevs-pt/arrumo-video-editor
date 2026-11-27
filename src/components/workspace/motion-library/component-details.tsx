@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, Code, Copy } from "lucide-react";
-import { useState } from "react";
+import { Code } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useLocale } from "@/lib/locale-provider";
 
 import { HighlightedCode } from "./code-highlight";
@@ -31,15 +31,7 @@ export function ComponentDetails({ workspaceId, profileId, itemId, title, compon
   thumbnail: { kind: "image" | "video"; assetId: number };
 }) {
   const { messages: { motionLibrary: copy } } = useLocale();
-  const [copied, setCopied] = useState(false);
   const importPath = `workspace/${component.slug}`;
-
-  function copyImport() {
-    void navigator.clipboard.writeText(importPath).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }, () => {});
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -52,8 +44,7 @@ export function ComponentDetails({ workspaceId, profileId, itemId, title, compon
           <InputGroupInput id="component-import-path" readOnly value={importPath} className="font-mono"
             onFocus={(event) => event.currentTarget.select()} />
           <InputGroupAddon align="inline-end">
-            <InputGroupButton size="icon-sm" aria-label={copied ? copy.copied : copy.copyImport} title={copied ? copy.copied : copy.copyImport}
-              onClick={copyImport}>{copied ? <Check /> : <Copy />}</InputGroupButton>
+            <CopyButton inGroup iconOnly value={importPath} label={copy.copyImport} />
           </InputGroupAddon>
         </InputGroup>
       </div>
@@ -78,14 +69,6 @@ export function ComponentDetails({ workspaceId, profileId, itemId, title, compon
 /** The component's code in a read-only dialog, opened from a small icon button. */
 export function ComponentCode({ title, source, disabled }: { title: string; source: string; disabled?: boolean }) {
   const { messages: { motionLibrary: copy } } = useLocale();
-  const [copied, setCopied] = useState(false);
-
-  function copyCode() {
-    void navigator.clipboard.writeText(source).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }, () => {});
-  }
 
   return (
     <Dialog>
@@ -104,10 +87,7 @@ export function ComponentCode({ title, source, disabled }: { title: string; sour
           <code><HighlightedCode source={source} /></code>
         </pre>
         <div className="flex justify-end">
-          <Button type="button" variant="outline" onClick={copyCode}>
-            {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
-            {copied ? copy.copied : copy.copyCode}
-          </Button>
+          <CopyButton variant="outline" size="default" value={source} label={copy.copyCode} />
         </div>
       </DialogContent>
     </Dialog>

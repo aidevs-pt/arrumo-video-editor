@@ -1,4 +1,9 @@
 {
+  "common": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "clearSearch": "Clear search"
+  },
   "videoCatalog": {
     "singleClip": "1 source clip",
     "clipCount": "{count} source clips",
@@ -86,8 +91,6 @@
     "chooseLanguage": "Choose a language",
     "chooseOption": "Choose an option",
     "yes": "Yes",
-    "copy": "Copy",
-    "copied": "Copied",
     "placedTitle": "Plugin actions",
     "placedDescription": "Run an installed plugin's action on this {place}.",
     "place": {
@@ -553,7 +556,6 @@
     "componentIntro": "Agents use this component in new animations for the videos it's shared with. To change it, ask the agent; animations made earlier keep the version they were made with.",
     "importPath": "Import path",
     "copyImport": "Copy import path",
-    "copied": "Copied",
     "options": "Options",
     "noOptions": "No options.",
     "viewCode": "View code",
@@ -1823,8 +1825,6 @@
     "answer": "Answer",
     "command": "Command",
     "nothing": "Nothing recorded.",
-    "copy": "Copy",
-    "copied": "Copied",
     "status": {
       "running": "Running",
       "succeeded": "Finished",
