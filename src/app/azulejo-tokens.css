@@ -15,11 +15,11 @@
     --ok: oklch(50% 0.13 150);
     --bad: oklch(52% 0.19 27);
     --caption-bg: #0d1229d1;
-    --azulejo-radius-thumb: 4px;
-    --azulejo-radius-sm: 5px;
-    --azulejo-radius-md: 8px;
+    --azulejo-radius-thumb: 6px;
+    --azulejo-radius-sm: 6px;
+    --azulejo-radius-md: 10px;
     --azulejo-radius-lg: 12px;
-    --azulejo-radius-xl: 14px;
+    --azulejo-radius-xl: 16px;
     --duration-press: 120ms;
     --duration-toggle: 140ms;
 }
