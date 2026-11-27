@@ -371,12 +371,14 @@ html:not([data-app-ready]):not([data-no-splash]) { overflow: hidden; }
 
 /* Cards that open something: a soft shadow that deepens as the card rises toward the pointer. */
 @utility lift {
-  box-shadow: var(--card-shadow);
+  /* Through Tailwind's shadow variable, so ring utilities on the same card still draw. */
+  --tw-shadow: var(--card-shadow);
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
   transition: translate 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms ease-out, border-color 140ms ease-out;
   @media (hover: hover) {
     &:hover {
       translate: 0 -2px;
-      box-shadow: var(--card-shadow-raised);
+      --tw-shadow: var(--card-shadow-raised);
     }
   }
 }
@@ -384,7 +386,8 @@ html:not([data-app-ready]):not([data-no-splash]) { overflow: hidden; }
 /* Card grids arrive one card after another. Only the first few wait, so long lists are not slow. */
 @utility stagger {
   & > * {
-    animation: rise 360ms cubic-bezier(.2, .8, .2, 1) both;
+    /* Backwards only: a filled end state would hold translate and stop the hover lift. */
+    animation: rise 360ms cubic-bezier(.2, .8, .2, 1) backwards;
   }
   & > :nth-child(2) { animation-delay: 40ms; }
   & > :nth-child(3) { animation-delay: 80ms; }
