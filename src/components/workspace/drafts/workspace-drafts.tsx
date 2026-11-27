@@ -218,12 +218,12 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
           <div className="mb-5">
             <ol className="grid max-w-4xl grid-cols-3 gap-1.5 text-sm text-muted-foreground" aria-label={messages.videoDetails.step2}>
               <li aria-current={sourceStep ? "step" : undefined}
-                className={cn("border-t-[6px] pt-1.5", sourceStep ? "border-primary font-semibold text-primary" : "border-foreground font-semibold text-foreground")}>
+                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-full before:transition-colors before:duration-300", sourceStep ? "font-semibold text-primary before:bg-primary" : "font-semibold text-foreground before:bg-foreground")}>
                 {mode === "recordings" ? messages.videoDetails.step1 : catalog.scratchStep}
               </li>
               <li aria-current={sourceStep ? undefined : "step"}
-                className={cn("border-t-[6px] pt-1.5", !sourceStep ? "border-primary font-semibold text-primary" : "border-border")}>{messages.videoDetails.step2}</li>
-              <li className="border-t-[6px] border-border pt-1.5">{messages.videoDetails.step3}</li>
+                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-full before:transition-colors before:duration-300", !sourceStep ? "font-semibold text-primary before:bg-primary" : "before:bg-border")}>{messages.videoDetails.step2}</li>
+              <li className="before:mb-1.5 before:block before:h-1.5 before:rounded-full before:transition-colors before:duration-300 before:bg-border">{messages.videoDetails.step3}</li>
             </ol>
           </div>
           {sourceStep && <PageHeader headingRef={heading}
