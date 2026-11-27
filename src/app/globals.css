@@ -358,25 +358,28 @@ html[data-reduce-motion] .arrumo-launch-face rect { animation: none !important; 
 html:not([data-app-ready]):not([data-no-splash]) { overflow: hidden; }
 
 /* Loading placeholders: a soft light sweeping across, slower than a pulse and easier on the eye. */
-@utility shimmer {
-  background: linear-gradient(100deg, var(--muted) 35%, color-mix(in oklch, var(--muted), var(--background) 65%) 50%, var(--muted) 65%);
+/* Only a moving highlight: the placeholder's own background colour shows through, so
+   placeholders on the agent's cobalt keep their translucent white. Not called "shimmer":
+   shadcn already has a text shimmer by that name. */
+@utility sheen {
+  background-image: linear-gradient(100deg, transparent 35%, color-mix(in oklch, var(--background) 45%, transparent) 50%, transparent 65%);
   background-size: 250% 100%;
-  animation: shimmer 1.8s ease-in-out infinite;
+  animation: sheen 1.8s ease-in-out infinite;
 }
 
-@keyframes shimmer {
+@keyframes sheen {
   from { background-position: 100% 0; }
   to { background-position: -50% 0; }
 }
 
 /* Linux repaints the whole placeholder for every step of a moving gradient; a fade only
    changes opacity. */
-html[data-platform="linux"] .shimmer {
-  background: var(--muted);
-  animation: shimmer-fade 1.8s ease-in-out infinite;
+html[data-platform="linux"] .sheen {
+  background-image: none;
+  animation: sheen-fade 1.8s ease-in-out infinite;
 }
 
-@keyframes shimmer-fade {
+@keyframes sheen-fade {
   50% { opacity: .55; }
 }
 
