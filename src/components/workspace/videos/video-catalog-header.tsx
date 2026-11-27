@@ -1,5 +1,6 @@
 "use client";
 
+import { TabNav } from "@/components/ui/tab-nav";
 import { PageHeader } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { Upload } from "lucide-react";
@@ -8,7 +9,6 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { workspaceHref } from "@/components/workspace/home/workspace-links";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
 
 type CatalogSection = "drafts" | "generations" | "videos";
 type Counts = Record<CatalogSection, number> & { reviews: number };
@@ -60,23 +60,15 @@ export function VideoCatalogHeader({ workspaceId, active, count }: {
           </Link>
         </Button>
       </PageHeader>
-      <nav className="flex flex-wrap gap-x-5 border-b" aria-label={copy.title}>
-        {sections.map(({ id, label }) => (
-          <Link
-            key={id}
-            href={workspaceHref(id, workspaceId)}
-            aria-current={id === active ? "page" : undefined}
-            className={cn("-mb-px inline-flex min-h-11 items-center gap-2 border-b-[3px] border-transparent px-1 font-semibold text-muted-foreground transition-colors hover:text-foreground",
-              id === active && "border-primary text-foreground")}
-          >
-            {label}
-            {counts && (id === "generations" && counts.reviews > 0
-              ? <span className="rounded-[5px] bg-attention px-1.5 text-xs font-bold text-ink tabular-nums"
-                aria-label={`${counts.generations}, ${counts.reviews} ${messages.productionPlan.reviewRequired}`}>{counts.generations}</span>
-              : <span className="rounded-[5px] bg-secondary px-1.5 text-xs tabular-nums text-muted-foreground">{counts[id]}</span>)}
-          </Link>
-        ))}
-      </nav>
+      <TabNav label={copy.title} items={sections.map(({ id, label }) => ({
+        id, href: workspaceHref(id, workspaceId), current: id === active, label: <>
+          {label}
+          {counts && (id === "generations" && counts.reviews > 0
+            ? <span className="rounded-[5px] bg-attention px-1.5 text-xs font-bold text-ink tabular-nums"
+              aria-label={`${counts.generations}, ${counts.reviews} ${messages.productionPlan.reviewRequired}`}>{counts.generations}</span>
+            : <span className="rounded-[5px] bg-secondary px-1.5 text-xs tabular-nums text-muted-foreground">{counts[id]}</span>)}
+        </>,
+      }))} />
     </header>
   );
 }

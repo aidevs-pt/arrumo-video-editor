@@ -1,11 +1,10 @@
 "use client";
 
+import { TabNav } from "@/components/ui/tab-nav";
 import { pageTitleClass } from "@/components/workspace/layout";
-import Link from "next/link";
 import type { Ref } from "react";
 import { workspaceHref, type Workspace, type WorkspaceView } from "@/components/workspace/home/workspace-links";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
 
 export function WorkspaceSettingsHeading({ workspace, current, headingRef }: {
   workspace: Workspace;
@@ -24,14 +23,8 @@ export function WorkspaceSettingsHeading({ workspace, current, headingRef }: {
   return <header className="mb-8">
     <h1 tabIndex={-1} ref={headingRef} className={pageTitleClass()}>{messages.studio.workspaceSettings}</h1>
     <p className="mt-2 max-w-[65ch] text-lg text-muted-foreground">{messages.studio.workspaceSettingsHint.replace("{workspace}", workspace.name)}</p>
-    <div className="relative mt-8 before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border">
-    <nav aria-label={messages.studio.workspaceSettings} className="relative z-[1] flex gap-x-1 scroll-fade-x overflow-x-auto [scrollbar-width:none]">
-      {tabs.map(([view, label]) => (
-        <Link key={view} href={workspaceHref(view, workspace.id)} aria-current={view === current ? "page" : undefined}
-          className={cn("inline-flex min-h-11 shrink-0 items-center border-b-[3px] border-transparent px-3 font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
-            view === current && "border-primary text-foreground")}>{label}</Link>
-      ))}
-    </nav>
-    </div>
+    <TabNav label={messages.studio.workspaceSettings} className="mt-8" items={tabs.map(([view, label]) => ({
+      id: view, href: workspaceHref(view, workspace.id), label, current: view === current,
+    }))} />
   </header>;
 }

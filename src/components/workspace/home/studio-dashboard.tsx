@@ -185,8 +185,8 @@ function PublishingWeek({ workspaceId, schedule }: { workspaceId: number; schedu
         const date = localDate(day);
         const outputs = schedule.filter((output) => output.scheduled_date === date);
         return (
-          <li key={date} className={cn("flex min-h-36 min-w-0 flex-col gap-2 rounded-lg p-2",
-            outputs.length ? "border bg-card" : "", date === today && "outline-2 outline-primary")}>
+          <li key={date} className={cn("flex min-h-36 min-w-0 flex-col gap-2 rounded-xl p-2",
+            outputs.length ? "border bg-card shadow-(--card-shadow)" : "", date === today && "bg-primary/6 outline-2 outline-primary dark:bg-primary/15")}>
             <span className="text-sm"><span className="font-bold">{weekday.format(day)}</span> <span className="text-muted-foreground tabular-nums">{day.getDate()}</span></span>
             {outputs.map((output) => {
               const Icon = output.height > output.width ? RectangleVertical : RectangleHorizontal;
