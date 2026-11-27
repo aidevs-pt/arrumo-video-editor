@@ -20,19 +20,23 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - No monospace, no all-caps labels, no eyebrows, no "A · B · C" meta strings, no sparkle icons (the agent's icon is the face).
 
 ## Structure
-- Cobalt rail. The active item is a paper tab that joins the page it opens.
-- Lists with hairlines over card grids; sheets (12px) only for real groups; controls 8px; thumbnails 4px; toggles and markers squared.
+- Glass shell (from tablet width up): the window is cobalt with a still azulejo lattice; the sidebar floats on it as a glass panel (16px) and the page is a paper sheet (16px) beside it. On phones the page fills the screen and the sidebar opens as a floating cobalt panel.
+- The active sidebar item is a paper pill that slides from the old item to the new one.
+- Lists with hairlines over card grids; sheets 12px with a soft shadow, only for real groups; controls 10px; menus, popovers and dialogs 16–20px glass sheets over a cobalt scrim; thumbnails 6px; toggles and markers squared.
+- Tabs that switch a page's view are links with a sliding cobalt underline; tabs inside a panel are pills.
 - Layer gauge: 4 stacked bars, one filled, + "App / Workspace / Profile / Video" next to every inherited value.
 - Thumbnails: flat field, condensed Anybody title, creator silhouette.
-- Steppers are segmented tracks (filled = done, cobalt = current).
+- Steppers are segmented tracks of rounded bars (filled = done, cobalt = current).
 
 ## Inside the agent (the one bold moment)
-- Generation screens turn deep cobalt. The plan is an editing timeline (stage lanes, step clips, time ruler) with a yellow "now" playhead, the only thing that moves on its own (one 1.1s ease-out-quart slide on load).
+- Generation screens turn deep cobalt. The plan is an editing timeline (stage lanes, step clips, time ruler) with a yellow "now" playhead (one 1.1s ease-out-quart slide on load); the current stage glows yellow.
+- Behind a run, faint white streams drift like current in water while the agent works and stand still when it waits, is paused or has finished. Never yellow.
 - The agent's current thought is shown as a subtitle caption next to the face mark, whose eyes look at the work.
 - The user's review sits on a paper sheet on top of the cobalt; reasoning, tool calls and the queue stay on cobalt.
 
 ## Interaction
 - Decisions staged until "Send N decisions" in a navy tray; batch bar with a shared comment; comments show "not sent yet".
-- Motion only answers actions (120–160ms), except the playhead. Respect reduced motion.
+- Motion answers actions (120–160ms): buttons press a pixel, clickable cards rise 2px with a deeper shadow, pages and tab panels fade in, card grids arrive one card after another (capped at 200ms). Things that move on their own: the playhead, the run's current, the welcome tiles assembling once, and loading shimmer. Reduced motion stops all of it and shows the resting frame.
+- Per platform: Linux web views composite in software and draw no backdrop blur, so they skip blur and run shaders at 8 fps; macOS and Windows blur glass and run shaders at 30 fps. Glass keeps a tinted fill, so it reads without blur.
 - Copy: sentence case, buttons name the result ("Generate a Tool reviews video", "Send 2 decisions", "Replace everything").
 - Buttons in one row share a height: square icon buttons match the labelled buttons beside them (40px, or 32px for small ones), and each names itself with a tooltip.
