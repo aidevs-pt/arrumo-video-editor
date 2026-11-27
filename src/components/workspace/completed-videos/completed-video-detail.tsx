@@ -298,7 +298,8 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        {/* A basis, so narrow windows wrap the buttons below the title instead of squeezing it. */}
+        <div className="flex min-w-0 flex-1 basis-[min(100%,24rem)] flex-col gap-2">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
             {snapshot.profile && <span className="flex items-center gap-2">
               <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: snapshot.profile.color ?? "var(--border)" }} />
