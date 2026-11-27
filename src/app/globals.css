@@ -369,6 +369,17 @@ html:not([data-app-ready]):not([data-no-splash]) { overflow: hidden; }
   to { background-position: -50% 0; }
 }
 
+/* Linux repaints the whole placeholder for every step of a moving gradient; a fade only
+   changes opacity. */
+html[data-platform="linux"] .shimmer {
+  background: var(--muted);
+  animation: shimmer-fade 1.8s ease-in-out infinite;
+}
+
+@keyframes shimmer-fade {
+  50% { opacity: .55; }
+}
+
 /* Cards that open something: a soft shadow that deepens as the card rises toward the pointer. */
 @utility lift {
   /* Through Tailwind's shadow variable, so ring utilities on the same card still draw. */
