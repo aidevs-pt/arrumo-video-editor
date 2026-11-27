@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ export function CompletedVideoReplay({ workspaceId, runId, footageRemoved = fals
             </Select>
             <Button type="submit" size="sm" variant="outline" disabled={pending}>{copy.queueReplay}</Button>
           </div>
-          {status === "replayQueued" && <p role="status" className="text-sm text-muted-foreground">{copy[status]}</p>}
+          {status === "replayQueued" && <StatusNote>{copy[status]}</StatusNote>}
           {status === "replayError" && <Alert variant="destructive"><AlertDescription>{copy[status]}</AlertDescription></Alert>}
         </Field>
       </FieldGroup>

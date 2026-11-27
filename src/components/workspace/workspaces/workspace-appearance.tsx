@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { ImagePlus, Info } from "lucide-react";
@@ -155,7 +156,7 @@ function WorkspaceAppearance({ workspace }: { workspace: Workspace }) {
       </div>
       {result === "failed" && <Alert variant="destructive" role="alert" className="mt-4"><AlertDescription>{copy.customizeError}</AlertDescription></Alert>}
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t pt-4">
-        {result === "saved" && <p role="status" className="text-sm font-semibold text-approval">{copy.appearanceSaved}</p>}
+        {result === "saved" && <StatusNote tone="done">{copy.appearanceSaved}</StatusNote>}
         <Button type="submit" disabled={saving || !name.trim() || !dirty || (mode === "image" && !image)}>{saving ? copy.saving : copy.save}</Button>
       </div>
     </form>

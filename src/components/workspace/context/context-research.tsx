@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronDown, Globe, Image as ImageIcon, Link2, LoaderCircle, Plus, TriangleAlert, X } from "lucide-react";
@@ -171,7 +172,7 @@ export function ContextResearch({ workspaceId, startOpen, onDraft }: {
           <Button type="button" disabled={pending || (!filled.length && !notes.trim())} onClick={() => void research()}>
             {pending ? <><LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />{copy.reading}</> : copy.draft}
           </Button>
-          {pending && <p role="status" className="text-sm text-muted-foreground">{copy.readingHint.replace("{agent}", agentName)}</p>}
+          {pending && <StatusNote>{copy.readingHint.replace("{agent}", agentName)}</StatusNote>}
         </div>
         {failure && <Alert variant="destructive"><AlertDescription>{copy.failures[failure].replace("{agent}", agentName)}</AlertDescription></Alert>}
         {draft && (

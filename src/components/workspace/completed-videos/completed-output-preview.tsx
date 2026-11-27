@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { CodecHint } from "@/components/workspace/media/codec-hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
@@ -6,7 +7,7 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-provider";
@@ -185,7 +186,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
             {languageName(language)}
           </NativeSelectOption>)}
         </NativeSelect>}
-        {saving === "saved" && <p role="status" className="mb-3 text-sm text-muted-foreground">{copy.downloaded}</p>}
+        {saving === "saved" && <StatusNote className="mb-3">{copy.downloaded}</StatusNote>}
         {saving === "failed" && <Alert variant="destructive" className="mb-3"><AlertDescription>{copy.downloadError}</AlertDescription></Alert>}
         {trackError && <Alert variant="destructive" className="mb-3"><AlertDescription>{tracks.readError}</AlertDescription></Alert>}
         <SubtitleRevisionControls key={track.language} workspaceId={workspaceId} runId={runId} formatId={formatId}
@@ -193,8 +194,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
           latest={track.latest} current={track.historical ?? track.latest}
           onRead={(historical) => setTrack((current) => current?.language === track.language ? { ...current, historical } : current)}
           onSave={saveTrack} />
-        {cues.length > 0 && <Input type="search" className="mb-3" aria-label={copy.findSubtitles}
-          placeholder={copy.findSubtitles} value={query} onChange={(event) => setQuery(event.target.value)} />}
+        {cues.length > 0 && <SearchField value={query} onChange={setQuery} label={copy.findSubtitles} className="mb-3" />}
         {cues.length ? <ol className="max-h-[60vh] divide-y overflow-auto border-y">
           {visibleCues.length === 0 &&
             <li className="p-3 text-sm text-muted-foreground">{copy.noMatchingSubtitles}</li>}

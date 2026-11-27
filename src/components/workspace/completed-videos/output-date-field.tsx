@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { enUS, es, pt } from "date-fns/locale";
 import { CalendarDays, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -87,7 +88,7 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
           </Tooltip>}
         </div>
       </Field>
-      {status === "saved" && <p role="status" className="text-sm text-muted-foreground">{copy.dateSaved}</p>}
+      {status === "saved" && <StatusNote tone="done">{copy.dateSaved}</StatusNote>}
       {status === "failed" && <Alert variant="destructive"><AlertDescription>{copy.dateError}</AlertDescription></Alert>}
     </div>
   );

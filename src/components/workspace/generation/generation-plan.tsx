@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { PlacedPluginActions } from "@/components/workspace/plugins/placed-actions";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
@@ -196,7 +197,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
         {goBackError && <Alert variant="destructive"><AlertDescription>{copy.goBackError}</AlertDescription></Alert>}
         {loadError && <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
         {plan === undefined && !loadError && <Skeleton className="h-14 bg-white/15" aria-label={copy.loading} />}
-        {plan === null && <p role="status" className="border-y border-white/20 py-3 text-sm text-white/80">{copy.waiting}</p>}
+        {plan === null && <StatusNote className="border-y border-white/20 py-3 text-white/80">{copy.waiting}</StatusNote>}
         {plan && (
           <ol className="grid grid-cols-2 gap-x-1 gap-y-3 sm:grid-cols-3 xl:grid-cols-[repeat(var(--stage-count),minmax(0,1fr))]"
             style={{ "--stage-count": plan.steps.length } as CSSProperties}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { useLocale } from "@/lib/locale-provider";
 import { WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
@@ -190,7 +191,7 @@ export function ProfileFormats({
           </FieldGroup>
         </fieldset>
         {result?.id === format.id && (
-          result.saved ? <p role="status" className="mt-2 text-sm text-muted-foreground">{copy.saved}</p>
+          result.saved ? <StatusNote tone="done" className="mt-2">{copy.saved}</StatusNote>
             : <p role="alert" className="mt-2 text-sm text-destructive">{copy.saveError}</p>
         )}
       </form>

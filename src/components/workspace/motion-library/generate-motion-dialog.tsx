@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { Blocks, Sparkles, WandSparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -90,7 +91,7 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
               placeholder={basedOn ? copy.changePlaceholder : making ? copy.componentPlaceholder : copy.requestPlaceholder} />
             <FieldDescription>{copy.requestHint}</FieldDescription>
           </Field>
-          {working && <p role="status" className="text-sm text-muted-foreground">{making ? copy.componentGenerating : copy.generating}</p>}
+          {working && <StatusNote>{making ? copy.componentGenerating : copy.generating}</StatusNote>}
           {failure && <Alert variant="destructive"><AlertDescription>{copy.generateErrors[failure]}</AlertDescription></Alert>}
           <DialogFooter className="flex-wrap gap-2 sm:justify-between">
             <AgentLogs workspaceId={workspaceId} size="default" />

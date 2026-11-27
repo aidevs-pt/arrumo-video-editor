@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { MessageSquare } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -104,7 +105,7 @@ export function CompletedVideoFeedback({ workspaceId, runId, initialFeedback, re
               </Field>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" disabled={pending || !markdown.trim()}>{copy.addFeedback}</Button>
-                {status === "feedbackSaved" && <p role="status" className="text-sm text-muted-foreground">{copy[status]}</p>}
+                {status === "feedbackSaved" && <StatusNote tone="done">{copy[status]}</StatusNote>}
               </div>
               {status === "feedbackError" && <Alert variant="destructive"><AlertDescription>{copy[status]}</AlertDescription></Alert>}
             </FieldGroup>

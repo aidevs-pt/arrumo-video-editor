@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -95,7 +96,7 @@ export function SubtitleRevisionControls({ workspaceId, runId, formatId, languag
       </Button>
     </div>
     {error === "readError" && <Alert className="mb-3" variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-    {saved && <p className="mb-3 text-sm text-muted-foreground" role="status">{copy.saved}</p>}
+    {saved && <StatusNote tone="done" className="mb-3">{copy.saved}</StatusNote>}
     <Dialog open={editing} onOpenChange={(open) => { if (!open && !pending) setDraft(undefined); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" showCloseButton={!pending}
         onCloseAutoFocus={(event) => {
@@ -112,7 +113,7 @@ export function SubtitleRevisionControls({ workspaceId, runId, formatId, languag
             <Input id="completed-srt-language" required maxLength={63} pattern="[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*"
               placeholder="pt-PT" autoComplete="off" spellCheck={false} aria-invalid={duplicate || undefined}
               disabled={pending} value={newLanguage} onChange={(event) => setNewLanguage(event.target.value)} />
-            {duplicate && <p role="status" className="text-sm text-destructive">{copy.duplicateLanguage}</p>}
+            {duplicate && <StatusNote tone="error">{copy.duplicateLanguage}</StatusNote>}
           </Field>}
           <Field>
             <FieldLabel htmlFor="completed-srt-draft">{copy.source}</FieldLabel>

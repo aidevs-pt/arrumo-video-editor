@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openFiles } from "@tauri-apps/plugin-dialog";
 import { AudioLines, Clapperboard, ImageIcon, Images, Info, Music, Sparkles, Upload, Volume2, X } from "lucide-react";
@@ -346,7 +347,7 @@ export function GenerateAssetDialog({ workspaceId, disabled, onCreated, imagesOn
           </Field>
           {none && <Alert><Info /><AlertDescription>{kind === "image" ? copy.noProvider : kind === "video" ? copy.noVideoProvider : made ? copy.noAudioProvider : copy.noSpeechProvider}</AlertDescription></Alert>}
           {problem && <Alert variant="destructive" role="alert"><AlertDescription>{problem}</AlertDescription></Alert>}
-          {pending && <p role="status" className="text-sm text-muted-foreground">{kind === "video" ? copy.videoPendingHint : made ? copy.audioPendingHint : copy.pendingHint}</p>}
+          {pending && <StatusNote>{kind === "video" ? copy.videoPendingHint : made ? copy.audioPendingHint : copy.pendingHint}</StatusNote>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>{copy.cancel}</Button>
             <Button type="submit" disabled={pending || !prompt.trim() || none || unfit || unsupported || wrongRatio}>

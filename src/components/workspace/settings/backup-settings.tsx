@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { Download, RotateCcw, ShieldCheck, Upload } from "lucide-react";
@@ -148,7 +149,7 @@ export function BackupSettings() {
             </Button>
             <AlertDialogAction variant="destructive" className="bg-destructive! text-white! hover:bg-destructive/90!" onClick={() => { restoring.current = true; void invoke("restart_to_restore"); }}>{copy.restart}</AlertDialogAction>
           </AlertDialogFooter>
-          {exported && <p role="status" className="text-sm">{copy.exported.replace("{files}", String(exported.files)).replace("{size}", size(exported.bytes, locale))}</p>}
+          {exported && <StatusNote tone="done">{copy.exported.replace("{files}", String(exported.files)).replace("{size}", size(exported.bytes, locale))}</StatusNote>}
           {exportFailed && <Alert variant="destructive"><AlertDescription>{copy.exportError}</AlertDescription></Alert>}
         </AlertDialogContent>
       </AlertDialog>
