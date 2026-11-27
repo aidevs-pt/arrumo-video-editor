@@ -37,7 +37,9 @@ export function ShaderCanvas({ fragment, uniforms = {}, scale = 0.5, fps = 30, s
 
   useEffect(() => {
     const element = canvas.current;
-    const gl = element?.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
+    // A canvas that comes to rest keeps its last frame: WebKitGTK otherwise drops it on the next
+    // page repaint and the canvas turns transparent.
+    const gl = element?.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true, preserveDrawingBuffer: until !== undefined });
     const program = gl && link(gl, fragment);
     if (!element || !gl || !program) {
       setFailed(true);
