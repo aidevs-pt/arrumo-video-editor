@@ -119,7 +119,8 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
         </div>
         <div className="flex flex-wrap gap-3">
           <ProfileColor workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
-          <Button asChild>
+          {/* Long profile names make this label wider than a phone. */}
+          <Button asChild className="h-auto min-h-10 max-w-full py-2 text-start whitespace-normal">
             <Link href={`${workspaceHref("drafts", workspaceId, profile.id)}&compose=1`}>
               <Upload data-icon="inline-start" />{copy.generate.replace("{profile}", profile.name)}
             </Link>
