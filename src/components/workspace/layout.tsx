@@ -10,8 +10,9 @@ export function WorkspaceShell({ className, ...props }: ComponentProps<"main">) 
 
 /** The page title's type: wide, heavy Anybody. `compact` is for titles inside a page section. */
 export const pageTitleClass = (size: "page" | "compact" = "page") => cn(
-  "wrap-break-word font-[850] outline-none [font-variation-settings:'wdth'_135]",
-  size === "page" ? "text-[clamp(2.25rem,5vw,3.25rem)]" : "text-[2rem]",
+  // Long single words (Complementos, Definições) shrink with phone widths and then hyphenate.
+  "wrap-break-word hyphens-auto font-[850] outline-none [font-variation-settings:'wdth'_135]",
+  size === "page" ? "text-[clamp(1.75rem,8.5vw,3.25rem)] sm:text-[clamp(2.25rem,5vw,3.25rem)]" : "text-[2rem]",
   // After the size: tailwind-merge drops a line height that comes before a font size.
   "leading-[1]",
 );
