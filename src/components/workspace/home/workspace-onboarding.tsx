@@ -18,6 +18,7 @@ import type { PluginSettingsManifest } from "@/components/workspace/settings/plu
 import { chooseAgentProgram } from "@/lib/agent-cli";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
+import { TileAssembly } from "@/components/glass/tile-assembly";
 import { announceAgentChange } from "@/lib/agent-changes";
 
 type Agent = { id: string; label: string };
@@ -118,7 +119,8 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
   return (
     <div className="grid min-h-svh bg-background md:grid-cols-[minmax(17rem,36%)_minmax(0,1fr)]">
       <aside className="relative isolate flex flex-col justify-between overflow-hidden bg-primary px-5 py-5 text-primary-foreground sm:px-9 md:sticky md:top-0 md:h-svh md:min-h-[32rem] md:px-[8%] md:py-10">
-        <AzulejoTilework />
+        <TileAssembly fallback={<AzulejoTilework />}
+          className="absolute inset-x-0 top-0 -z-10 h-[58%] [mask-image:linear-gradient(to_bottom,transparent_20%,#000_38%,#000_72%,transparent)]" />
         <div className="flex items-center gap-2.5 font-heading text-2xl font-extrabold [font-stretch:135%]">
           <ArrumoFace />
           <span>Arrumo</span>
@@ -224,13 +226,13 @@ function SetupHeading({ title, children }: { title: string; children: ReactNode 
   </header>;
 }
 
-/** Cobalt azulejo tiles behind the top of the panel. They fade out behind the logo and toward the
- * tagline, so the wordmark and text sit on plain cobalt. */
+/** The still azulejo tiles, shown when the assembling tiles cannot render. The panel's mask fades
+ * them out behind the logo and toward the tagline, so the wordmark and text sit on plain cobalt. */
 function AzulejoTilework() {
   const id = useId();
-  const [pattern, fade, mask] = [`${id}-tile`, `${id}-fade`, `${id}-mask`];
+  const pattern = `${id}-tile`;
   return (
-    <svg aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[58%] w-full">
+    <svg aria-hidden="true" className="size-full">
       <defs>
         <pattern id={pattern} width={84} height={84} patternUnits="userSpaceOnUse">
           <g fill="none" stroke="white" strokeWidth={5} opacity={0.23}>
@@ -259,18 +261,8 @@ function AzulejoTilework() {
           </g>
           <circle cx={42} cy={42} r={4.5} fill="var(--attention)" />
         </pattern>
-        <linearGradient id={fade} x1={0} y1={0} x2={0} y2={1}>
-          <stop offset="0" stopColor="white" stopOpacity={0} />
-          <stop offset="0.2" stopColor="white" stopOpacity={0} />
-          <stop offset="0.38" stopColor="white" stopOpacity={1} />
-          <stop offset="0.72" stopColor="white" stopOpacity={1} />
-          <stop offset="1" stopColor="white" stopOpacity={0} />
-        </linearGradient>
-        <mask id={mask} maskContentUnits="objectBoundingBox">
-          <rect width={1} height={1} fill={`url(#${fade})`} />
-        </mask>
       </defs>
-      <rect width="100%" height="100%" fill={`url(#${pattern})`} mask={`url(#${mask})`} />
+      <rect width="100%" height="100%" fill={`url(#${pattern})`} />
     </svg>
   );
 }
