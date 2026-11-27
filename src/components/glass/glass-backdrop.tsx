@@ -4,7 +4,7 @@ import { ShaderCanvas, type ShaderUniforms } from "@/components/glass/shader-can
 import { useAppearance } from "@/lib/appearance";
 
 // Azulejo tiles: corner arcs that meet as quatrefoils, a ring in each tile and the tile joints,
-// drifting slowly under a soft diagonal light.
+// under a soft diagonal light.
 const LATTICE = `#version 300 es
 precision highp float;
 uniform vec2 u_resolution;
@@ -42,13 +42,15 @@ const THEMES: Record<"light" | "dark", ShaderUniforms> = {
   dark: { u_top: [0.071, 0.106, 0.290], u_bottom: [0.035, 0.051, 0.157], u_line: [0.55, 0.62, 1], u_strength: 0.14 },
 };
 
-/** The window behind the floating shell: cobalt with a slow azulejo lattice. The gradient under
+/** The window behind the floating shell: cobalt with an azulejo lattice. The gradient under
  * the canvas is the whole backdrop where WebGL2 is missing. */
 export function GlassBackdrop() {
   const { dark } = useAppearance();
   return (
-    <div aria-hidden="true" className="glass-backdrop pointer-events-none fixed inset-0 -z-10">
-      <ShaderCanvas fragment={LATTICE} uniforms={THEMES[dark ? "dark" : "light"]} scale={0.5} fps={24} still={40} />
+    <div aria-hidden="true" className="glass-backdrop pointer-events-none fixed inset-0 -z-10 max-md:hidden">
+      {/* One still frame, redrawn on resize and theme change: animating the whole window cost about
+          60% of a core in the Linux web view for a drift nobody watches. */}
+      <ShaderCanvas key={dark ? "dark" : "light"} fragment={LATTICE} uniforms={THEMES[dark ? "dark" : "light"]} scale={0.5} still={0} until={0} />
     </div>
   );
 }

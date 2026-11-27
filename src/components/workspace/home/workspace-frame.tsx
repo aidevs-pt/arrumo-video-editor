@@ -209,9 +209,9 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
         </SidebarFooter>
       </Sidebar>
 
-      {/* The page is a sheet floating on the backdrop; from tablet width up it scrolls inside its
-          rounded frame, so the corners and the gap around it stay put. */}
-      <div className="flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:rounded-2xl md:shadow-(--sheet-shadow)">
+      {/* The page is a sheet floating on the backdrop. The window still scrolls, so keyboard
+          scrolling and scroll restoration stay native; clip (not hidden) keeps sticky headers working. */}
+      <div className="flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:min-h-[calc(100svh-1rem)] md:overflow-clip md:rounded-2xl md:shadow-(--sheet-shadow)">
         {workspace && <UsageBanner key={workspace.id} workspaceId={workspace.id} />}
         <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-border/70 bg-background/92 px-3 supports-backdrop-filter:backdrop-blur-md sm:px-5">
           <SidebarTrigger aria-label={copy.navigation} />
