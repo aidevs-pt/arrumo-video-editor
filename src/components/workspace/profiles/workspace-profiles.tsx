@@ -183,7 +183,7 @@ export function WorkspaceProfiles({
           </Alert>
         )}
         {status === "ready" && (profiles.length ? (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite">
+          <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite">
             {profiles.map((profile) => {
               const edit = (target?: HTMLElement) => {
                 editButton.current = target ?? null;
@@ -198,7 +198,7 @@ export function WorkspaceProfiles({
                 { label: copy.formats, icon: Settings2, href: `${profileHref(workspace.id, profile.id)}&tab=outputs` },
                 { label: copy.edit, icon: Pencil, onSelect: () => edit(), group: true, disabled: busy },
               ]}>
-                <li className="group/card relative flex min-h-44 flex-col rounded-xl border bg-card p-5 transition-colors hover:border-foreground/40 motion-reduce:transition-none">
+                <li className="group/card lift relative flex min-h-44 flex-col rounded-xl border bg-card p-5 hover:border-foreground/40">
                   <span aria-hidden="true" className="mb-4 h-1.5 w-14 rounded-[2px] bg-muted"
                     style={profile.color ? { backgroundColor: profile.color } : undefined} />
                   <h2 className="text-[1.375rem] leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_125]">

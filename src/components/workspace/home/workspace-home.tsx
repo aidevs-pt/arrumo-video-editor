@@ -83,7 +83,7 @@ export function WorkspaceHome() {
         <AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={load}>{copy.retry}</Button>
       </Alert>}
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={copy.list}>
+      <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={copy.list}>
         {workspaces.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} />)}
         <li>
           <button type="button" disabled={status !== "ready"} onClick={() => setOpen(true)}
@@ -110,7 +110,7 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
     return () => { active = false; };
   }, [workspace.id]);
 
-  return <li className="relative flex min-h-40 flex-col rounded-xl border bg-card p-5 transition-colors hover:border-foreground/40 motion-reduce:transition-none">
+  return <li className="lift relative flex min-h-40 flex-col rounded-xl border bg-card p-5 hover:border-foreground/40">
     <div className="flex items-start justify-between gap-3">
       <WorkspaceMark workspace={workspace} className="size-12" />
       <Button asChild size="icon-sm" variant="ghost" className="relative z-[1]">

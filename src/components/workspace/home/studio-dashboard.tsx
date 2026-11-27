@@ -145,11 +145,11 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
               <Link href={`${workspaceHref("profiles", workspaceId)}&new=1`}><Plus data-icon="inline-start" />{messages.profiles.newProfile}</Link>
             </Button>
           </div>
-          {data.profiles.length ? <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.profiles.map((profile) => {
+          {data.profiles.length ? <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.profiles.map((profile) => {
             const count = videosByProfile.get(profile.id) ?? 0;
             return (
               <li key={profile.id}>
-                <Link href={profileHref(workspaceId, profile.id)} className="group flex h-full flex-col gap-2 rounded-xl border bg-card p-5 hover:border-primary">
+                <Link href={profileHref(workspaceId, profile.id)} className="group lift flex h-full flex-col gap-2 rounded-xl border bg-card p-5 hover:border-primary">
                   <span aria-hidden="true" className="mb-2 h-1.5 rounded-[2px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
                   <span className="font-heading text-[1.5rem] leading-tight font-[850] [font-variation-settings:'wdth'_112] group-hover:text-primary">{profile.name}</span>
                   {firstLine(profile.guidance) && <span className="line-clamp-2 text-muted-foreground">{firstLine(profile.guidance)}</span>}
@@ -239,7 +239,7 @@ function ContextNudge({ workspaceId }: { workspaceId: number }) {
   const name = agent ?? messages.contextResearch.agentFallback;
   return (
     <Link href={workspaceHref("context", workspaceId)}
-      className="group -mt-4 flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-primary sm:p-5">
+      className="group lift -mt-4 flex items-center gap-4 rounded-xl border bg-card p-4 hover:border-primary sm:p-5">
       <PluginIcon pluginId={agentId} className="size-10" />
       <span className="min-w-0 flex-1">
         <span className="block font-bold group-hover:text-primary">{messages.dashboard.contextTitle.replace("{agent}", name)}</span>

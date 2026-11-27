@@ -263,7 +263,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
           </EmptyHeader>
         </Empty>
         : <div className={cn("grid items-start gap-6", chosen && "xl:grid-cols-[minmax(0,1fr)_22rem]")}>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-4">
+          <ul className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-4">
             {(shown ?? []).map((item) => { const { id, settings } = item; const checked = picked.includes(id); return <ItemContextMenu key={id} label={settings.title} items={[
               { label: copy.showDetails, icon: PanelRight, onSelect: () => setChosenId(id) },
               { label: checked ? copy.unselect : copy.select, icon: checked ? SquareMinus : SquareCheck, onSelect: () => pick(id, !checked) },
@@ -276,7 +276,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
                 className={cn("absolute top-4 start-4 z-[1] size-5 border-2 border-white bg-card/90 shadow-md data-[state=checked]:border-white transition-opacity duration-150 motion-reduce:transition-none",
                   !checked && !picked.length && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} />
               <button type="button" aria-pressed={chosen?.id === id} onClick={() => picked.length ? pick(id, !checked) : setChosenId(chosenId === id ? null : id)}
-                className={cn("flex h-full w-full flex-col gap-3 rounded-xl border-2 border-border bg-card p-2 text-start transition-colors duration-150 hover:border-line-strong",
+                className={cn("lift flex h-full w-full flex-col gap-3 rounded-xl border-2 border-border bg-card p-2 text-start hover:border-line-strong",
                   chosen?.id === id && "border-primary hover:border-primary", checked && "border-primary ring-3 ring-primary/25 hover:border-primary")}>
                 <MotionClip mode="still" workspaceId={workspaceId} profileId={scope ? Number(scope) : null} itemId={id}
                   title={settings.title} revision={settings}

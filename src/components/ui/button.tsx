@@ -4,11 +4,11 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-[0.90625rem] font-bold whitespace-nowrap transition-colors duration-(--duration-press) motion-reduce:transition-none outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring active:not-aria-[haspopup]:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-[0.90625rem] font-bold whitespace-nowrap transition-[color,background-color,border-color,translate] duration-(--duration-press) motion-reduce:transition-none active:not-aria-[haspopup]:translate-y-px outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring active:not-aria-[haspopup]:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-cobalt-deep",
+        default: "bg-primary text-primary-foreground shadow-[inset_0_1px_0_oklch(100%_0_0/16%),0_1px_2px_oklch(23%_.08_268/22%)] hover:bg-cobalt-deep",
         outline:
           "border-foreground bg-card hover:bg-selected hover:text-selected-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input",
         secondary:

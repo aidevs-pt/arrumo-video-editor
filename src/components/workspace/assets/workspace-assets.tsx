@@ -317,7 +317,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {sections.length > 1 && <h2 className="font-sans flex items-center gap-2 text-base font-bold">
                   <Folder className="size-4" aria-hidden="true" />{group ?? messages.assets.ungrouped}
                 </h2>}
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] 2xl:gap-4">
+                <ul className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] 2xl:gap-4">
                   {items.map((asset) => {
                     const checked = selected.includes(asset.id);
                     const isNew = recent.includes(asset.id);

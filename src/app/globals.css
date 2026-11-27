@@ -129,6 +129,7 @@
     --scrim: oklch(22% .09 268 / 38%);
     /* Sheets inside the page: cards, grouped lists and panels lift off the paper a little. */
     --card-shadow: 0 1px 2px oklch(23% .05 268 / 5%), 0 12px 28px -22px oklch(23% .05 268 / 28%);
+    --card-shadow-raised: 0 2px 4px oklch(23% .05 268 / 6%), 0 18px 36px -20px oklch(23% .08 268 / 38%);
 }
 
 .dark {
@@ -171,6 +172,7 @@
     --sheet-shadow: 0 24px 48px -24px oklch(0% 0 0 / 75%), 0 0 0 1px oklch(100% 0 0 / 6%);
     --scrim: oklch(8% .04 268 / 55%);
     --card-shadow: inset 0 1px 0 oklch(100% 0 0 / 4%), 0 12px 28px -22px oklch(0% 0 0 / 60%);
+    --card-shadow-raised: inset 0 1px 0 oklch(100% 0 0 / 6%), 0 18px 36px -18px oklch(0% 0 0 / 75%);
     --cobalt-deep: oklch(49% .17 268);
     --ring: var(--attention);
 }
@@ -362,4 +364,32 @@ html:not([data-app-ready]):not([data-no-splash]) { overflow: hidden; }
 @keyframes shimmer {
   from { background-position: 100% 0; }
   to { background-position: -50% 0; }
+}
+
+/* Cards that open something: a soft shadow that deepens as the card rises toward the pointer. */
+@utility lift {
+  box-shadow: var(--card-shadow);
+  transition: translate 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms ease-out, border-color 140ms ease-out;
+  @media (hover: hover) {
+    &:hover {
+      translate: 0 -2px;
+      box-shadow: var(--card-shadow-raised);
+    }
+  }
+}
+
+/* Card grids arrive one card after another. Only the first few wait, so long lists are not slow. */
+@utility stagger {
+  & > * {
+    animation: rise 360ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+  & > :nth-child(2) { animation-delay: 40ms; }
+  & > :nth-child(3) { animation-delay: 80ms; }
+  & > :nth-child(4) { animation-delay: 120ms; }
+  & > :nth-child(5) { animation-delay: 160ms; }
+  & > :nth-child(n + 6) { animation-delay: 200ms; }
+}
+
+@keyframes rise {
+  from { opacity: 0; translate: 0 8px; }
 }
