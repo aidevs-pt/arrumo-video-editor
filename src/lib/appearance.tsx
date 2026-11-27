@@ -10,6 +10,8 @@ type Appearance = {
   theme: ThemePreference;
   motion: MotionPreference;
   systemReducesMotion: boolean;
+  /** The theme in effect, after following the system. */
+  dark: boolean;
   setTheme: (theme: ThemePreference) => void;
   setMotion: (motion: MotionPreference) => void;
 };
@@ -79,7 +81,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   return (
     <Context.Provider value={{
-      ...preferences, systemReducesMotion,
+      ...preferences, systemReducesMotion, dark,
       setTheme: (theme) => update({ theme }), setMotion: (motion) => update({ motion }),
     }}>
       <MotionConfig reducedMotion={reduce ? "always" : "never"}>{children}</MotionConfig>
