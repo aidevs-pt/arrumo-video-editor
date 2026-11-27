@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { StatusNote } from "@/components/ui/status-note";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
@@ -92,8 +93,10 @@ export function AgentSettingsPage() {
           const active = key === tab;
           return (
             <Link key={key} href={settingsHref(key)} aria-current={active ? "page" : undefined}
-              className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
-                active && "bg-selected text-selected-foreground hover:bg-selected hover:text-selected-foreground")}>
+              className={cn("relative isolate flex items-center gap-2.5 rounded-lg px-3 py-2 font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
+                active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground")}>
+              {active && <motion.span layoutId="settings-section-pill" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-selected"
+                transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}
               <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />{titles[key][0]}
             </Link>
           );

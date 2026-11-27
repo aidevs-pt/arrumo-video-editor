@@ -15,7 +15,7 @@
 
 /* Backdrop blur where it is drawn: Linux web views accept backdrop-filter but render nothing. */
 @custom-variant can-blur {
-  @supports (backdrop-filter: blur(1px)) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     html:not([data-platform="linux"]) & {
       @slot;
     }
@@ -282,7 +282,9 @@ html[data-reduce-motion] *::after {
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
   /* Linux web views accept backdrop-filter but draw nothing, at a cost. */
   html:not([data-platform="linux"]) & {
-    @supports (backdrop-filter: blur(1px)) {
+    /* macOS before Safari 18 knows only the prefixed property. */
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
       backdrop-filter: blur(18px) saturate(140%);
     }
   }
