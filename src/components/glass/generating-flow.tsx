@@ -47,7 +47,9 @@ export function GeneratingFlow({ working, className }: { working: boolean; class
   return (
     <div aria-hidden="true" className={cn("pointer-events-none", className)}>
       <ShaderCanvas key={working ? "working" : "resting"} fragment={FLOW} uniforms={{ u_working: working ? 1 : 0 }}
-        scale={0.5} fps={30} still={12} until={working ? undefined : 0.05} />
+        // Each frame repaints the page in the Linux web view (about 20% of a core at this rate), so
+        // the slow drift runs at a low frame rate and quarter resolution.
+        scale={0.25} fps={8} still={12} until={working ? undefined : 0.05} />
     </div>
   );
 }
