@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { useLocale } from "@/lib/locale-provider";
 
 type Notices = {
@@ -63,7 +63,7 @@ export function AboutSettings() {
         {notices === null ? <p className="text-muted-foreground">{copy.noticesMissing}</p>
           : notices === undefined ? null : <>
             <p className="max-w-[70ch] text-muted-foreground">{copy.noticesIntro.replace("{count}", String(notices.packages.length))}</p>
-            <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.search} aria-label={copy.search} className="max-w-sm" />
+            <SearchField value={query} onChange={setQuery} label={copy.search} className="max-w-sm" />
             <ul className="max-h-[28rem] divide-y overflow-y-auto rounded-lg border">
               {packages.map((pkg) => (
                 <li key={`${pkg.kind}:${pkg.name}@${pkg.version}`}>

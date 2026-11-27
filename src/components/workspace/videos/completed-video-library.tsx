@@ -1,13 +1,13 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Captions, Film, Puzzle, Search } from "lucide-react";
+import { ArrowUpRight, Captions, Film, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
 import { completedVideoHref, workspaceHref } from "@/components/workspace/home/workspace-links";
@@ -84,11 +84,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
         </Empty>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="relative w-full max-w-xs">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" className="ps-9" aria-label={copy.searchCompleted} placeholder={copy.searchCompleted}
-              value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div>
+          <SearchField value={search} onChange={setSearch} label={copy.searchCompleted} className="w-full max-w-xs" />
           <ul className="divide-y border-y" aria-label={copy.completedVideos}>
             {filtered.map((run) => (
               <ItemContextMenu key={run.id} label={title(run)} items={[

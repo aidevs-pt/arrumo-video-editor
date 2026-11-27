@@ -1,12 +1,12 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { AudioLines, Check, Film, ImageIcon, Layers, Search, TriangleAlert, Upload } from "lucide-react";
+import { AudioLines, Check, Film, ImageIcon, Layers, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -160,11 +160,7 @@ export function AssetPicker({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-48 flex-1">
-            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" value={search} placeholder={library.search} aria-label={library.search} className="ps-8"
-              onChange={(event) => setSearch(event.target.value)} />
-          </div>
+          <SearchField value={search} onChange={setSearch} label={library.search} className="min-w-48 flex-1" />
           {kinds.length > 1 && <ToggleGroup type="single" variant="outline" size="sm" value={kind} aria-label={library.kinds}
             onValueChange={(next) => { if (next) setKind(next as MediaKind | "all"); }}>
             <ToggleGroupItem value="all"><Layers aria-hidden="true" />{library.all}</ToggleGroupItem>

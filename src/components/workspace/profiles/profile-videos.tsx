@@ -2,13 +2,13 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { madeProfileFormats } from "@/lib/profile-formats";
-import { ChevronRight, Film, RectangleHorizontal, RectangleVertical, Search } from "lucide-react";
+import { ChevronRight, Film, RectangleHorizontal, RectangleVertical } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { runHref, runNeedsReview, runSummary, runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
 import { completedVideoHref, profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
@@ -116,11 +116,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
               </button>
             ))}
           </div>
-          <label className="relative w-full sm:w-72">
-            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search}
-              aria-label={copy.search} className="ps-9" />
-          </label>
+          <SearchField value={search} onChange={setSearch} label={copy.search} className="w-full sm:w-72" />
         </div>
         {counts.all === 0 ? (
           <Empty className="border">
