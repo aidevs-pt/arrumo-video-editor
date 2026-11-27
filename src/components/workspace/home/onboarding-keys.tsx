@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SecretInput, SecretStatus } from "@/components/ui/secret-input";
 import type { PluginSettingsManifest } from "@/components/workspace/settings/plugin-preferences";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -98,15 +98,11 @@ export function OnboardingKeys({ services, onBack, onDone }: {
               </div>
               <div className="flex flex-col gap-2">
                 <label htmlFor={`key-${key}`} className="font-semibold">{pluginText.setting(service.id, field.id, "label", field.label)}</label>
-                <Input id={`key-${key}`} type="password" autoComplete="new-password" spellCheck={false} maxLength={2048}
-                  placeholder={saved[key] ? "••••••••••••••" : copy.pasteKey} disabled={saving}
+                <SecretInput id={`key-${key}`} stored={Boolean(saved[key])} placeholder={copy.pasteKey} disabled={saving}
                   aria-describedby={`key-${key}-hint`} value={values[key] ?? ""}
                   onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} className="h-11" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p id={`key-${key}-hint`} className="text-sm text-muted-foreground">
-                    {saved[key] ? <span className="flex items-center gap-2 font-semibold text-approval">
-                      <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-approval" />{copy.keySaved}</span> : null}
-                  </p>
+                  <SecretStatus id={`key-${key}-hint`} stored={Boolean(saved[key])}>{saved[key] ? copy.keySaved : null}</SecretStatus>
                   <SettingHelpLink pluginId={service.id} settingId={field.id} helpUrl={field.helpUrl} className="ms-auto" />
                 </div>
               </div>
