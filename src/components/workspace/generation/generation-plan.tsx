@@ -182,10 +182,10 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
 
   function stepFace(stage: Stage, complete: boolean, current: boolean, hover?: string) {
     return <>
-      <span className={cn("h-[30px] rounded-xs border transition-colors", complete
+      <span className={cn("h-[30px] rounded-md border transition-[background-color,border-color,box-shadow] duration-300", complete
         ? cn("border-white/85 bg-white/85", hover) : current ? (runState === "paused"
           ? "border-white/85 bg-[repeating-linear-gradient(135deg,rgb(255_255_255_/_30%)_0,rgb(255_255_255_/_30%)_4px,transparent_4px,transparent_9px)]"
-          : "border-transparent bg-attention") : "border-white/35")} aria-hidden="true" />
+          : "border-transparent bg-attention shadow-[0_0_22px_-4px_var(--attention)]") : "border-white/35 bg-white/[.04]")} aria-hidden="true" />
       <span className={cn("min-w-0 px-1 text-xs font-bold wrap-anywhere",
         current && runState !== "paused" ? "text-attention" : "text-white/85")}>{copy[stage]}</span>
     </>;
@@ -211,7 +211,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
                   {canGoBack(index) ? (
                     <button type="button" onClick={() => setGoBackTo(index)}
                       aria-label={copy.goBackLabel.replace("{stage}", copy[step.stage])} title={copy.goBackLabel.replace("{stage}", copy[step.stage])}
-                      className="group flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-xs pt-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+                      className="group flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-md pt-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-white/80">
                       {stepFace(step.stage, complete, current, "group-hover:bg-white group-hover:border-white")}
                     </button>
                   ) : <div className="flex min-w-0 flex-col gap-1.5 pt-1.5">{stepFace(step.stage, complete, current)}</div>}
