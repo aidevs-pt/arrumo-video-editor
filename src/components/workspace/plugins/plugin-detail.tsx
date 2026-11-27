@@ -1,5 +1,6 @@
 "use client";
 
+import { pageTitleClass } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowLeft, Play } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +20,7 @@ import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { CanvasRenderer } from "./canvas-renderer";
 import { replayPluginTour } from "./plugin-tour";
 import { useLocale } from "@/lib/locale-provider";
+import { cn } from "@/lib/utils";
 import { PLUGINS_CHANGED, PluginIcon, usePluginText } from "@/lib/plugin-text";
 
 type Entry = {
@@ -93,7 +95,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
             {!entry.active && <Badge variant="outline">{copy.off}</Badge>}
             {entry.package?.release && <span>{copy.version.replace("{version}", entry.package.release.version)}</span>}
           </p>
-          <h1 className="flex items-center gap-4 text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] [font-variation-settings:'wdth'_135]">
+          <h1 className={cn(pageTitleClass(), "flex items-center gap-4")}>
             <PluginIcon pluginId={pluginId} className="size-12" />{name}
           </h1>
           <p className="text-lg text-muted-foreground">{pluginText.description(pluginId, manifest.description)}</p>

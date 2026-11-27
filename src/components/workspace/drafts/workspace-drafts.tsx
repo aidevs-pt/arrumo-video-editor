@@ -14,7 +14,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MarkdownEditor } from "@/components/markdown/editor";
 import { GenerationQueue } from "@/components/workspace/generation/generation-queue";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { useWorkspaceCatalog } from "../home/workspace-router";
 import { useStudioTrail } from "../home/studio-trail";
@@ -226,12 +226,9 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
               <li className="border-t-[6px] border-border pt-1.5">{messages.videoDetails.step3}</li>
             </ol>
           </div>
-          {sourceStep && <WorkspaceHeading>
-            <h1 ref={heading} tabIndex={-1}>{sourceStep
-              ? mode === "recordings" ? catalog.recordingsHeading : catalog.scratchHeading
-              : editing === null ? catalog.details : copy.edit}</h1>
-            {sourceStep && <p>{mode === "recordings" ? (editing === null ? messages.batch.intro : copy.sourcesHint) : catalog.scratchIntro}</p>}
-          </WorkspaceHeading>}
+          {sourceStep && <PageHeader headingRef={heading}
+            title={mode === "recordings" ? catalog.recordingsHeading : catalog.scratchHeading}
+            description={mode === "recordings" ? (editing === null ? messages.batch.intro : copy.sourcesHint) : catalog.scratchIntro} />}
         </>
       ) : <VideoCatalogHeader workspaceId={workspaceId} active={startInQueue ? "generations" : "drafts"} count={startInQueue ? undefined : drafts?.length} />}
       {loadError ? (

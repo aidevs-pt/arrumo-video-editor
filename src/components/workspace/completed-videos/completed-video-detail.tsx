@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { ActionSheet, PlacedPluginActions, usePlacedActionLabel, usePlacedActions } from "@/components/workspace/plugins/placed-actions";
 import type { InstalledAction } from "@/components/workspace/plugins/action-form";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
@@ -20,7 +21,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { WorkspaceHeading } from "@/components/workspace/layout";
+import { PageHeader, pageTitleClass } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { completedVideoHref, workspaceHref, type CompletedFile } from "../home/workspace-links";
@@ -99,7 +100,7 @@ export function CompletedVideoDetail({ workspaceId, runId, initialFormatId, file
   if (!video) {
     return (
       <>
-        <WorkspaceHeading><h1>{copy.details}</h1></WorkspaceHeading>
+        <PageHeader title={copy.details} />
         {loadError ? (
           <Alert variant="destructive">
             <AlertDescription>{copy.loadError}</AlertDescription>
@@ -236,12 +237,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const outputFormat = formats.find(({ format }) => format.id === (mediaOutput?.format_id ?? textOutput?.format_id))?.format;
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);
     return <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <WorkspaceHeading className="mb-0">
-          <h1>{filename}</h1>
-          <p>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</p>
-        </WorkspaceHeading>
-        <div className="flex flex-wrap gap-2">
+      <PageHeader title={filename} description={<>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</>}>
           <Button asChild size="sm" variant="outline">
             <Link href={completedVideoHref(workspaceId, runId, selected?.format_id)}>{copy.videoTab}</Link>
           </Button>
@@ -251,8 +247,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
               onDetach(attachmentId);
               router.replace(completedVideoHref(workspaceId, runId, selected?.format_id));
             }} />}
-        </div>
-      </div>
+      </PageHeader>
       {mediaOutput ? <SupplementalMediaPreview key={file}
         workspaceId={workspaceId} runId={runId} index={mediaIndex} media={mediaOutput} />
         : textOutput ? <article className="max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-lg border bg-card p-5">
@@ -264,15 +259,12 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
 
   if (file === "subtitles" && selected) {
     return <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <WorkspaceHeading className="mb-0">
-          <h1>{selected.subtitles ?? copy.subtitleText}</h1>
-          <p>{copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))}</p>
-        </WorkspaceHeading>
+      <PageHeader title={selected.subtitles ?? copy.subtitleText}
+        description={copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))}>
         <Button asChild variant="outline" size="sm">
           <Link href={completedVideoHref(workspaceId, runId, selected.format_id)}>{copy.videoTab}</Link>
         </Button>
-      </div>
+      </PageHeader>
       <CompletedOutputPreview key={selected.format_id} workspaceId={workspaceId} runId={runId}
         formatId={selected.format_id} label={outputName(selected)} subtitleName={selected.subtitles ?? `${selected.format_id}.srt`} showTranscript />
       <section className="mt-6 border-t pt-4">
@@ -298,7 +290,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
           </Button>
         </div>
         {error === "exportError" && <Alert className="mt-3" variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-        {notice === "exported" && <p className="mt-3 text-sm text-muted-foreground" role="status">{copy[notice]}</p>}
+        {notice === "exported" && <StatusNote tone="done" className="mt-3">{copy[notice]}</StatusNote>}
       </section>
     </>;
   }
@@ -317,9 +309,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
               {completedAt ? copy.completedAt.replace("{date}", completedAt) : queue.completed}
             </span>
           </p>
-          <WorkspaceHeading className="mb-0 border-0 pb-0">
-            <h1>{savedTitle}</h1>
-          </WorkspaceHeading>
+          <h1 className={pageTitleClass()}>{savedTitle}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={Boolean(action)} onClick={() => void exportZip()}>
@@ -333,7 +323,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
         </div>
       </div>
       {error === "exportError" && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-      {notice === "exported" && <p role="status" className="mb-4 text-sm text-muted-foreground">{copy[notice]}</p>}
+      {notice === "exported" && <StatusNote tone="done" className="mb-4">{copy[notice]}</StatusNote>}
       <div className="@container">
           {selected ? (
             <div className="grid items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_13rem]">
@@ -379,9 +369,9 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                     <Button size="sm" variant="outline" disabled={Boolean(action)} onClick={() => void saveCaptioned(selected.format_id)}>
                       <Download data-icon="inline-start" />{action === "captioned" ? copy.savingCaptioned : copy.saveCaptioned}
                     </Button>
-                    {action === "captioned" && <p role="status" className="text-sm text-muted-foreground">{copy.savingCaptionedHint}</p>}
+                    {action === "captioned" && <StatusNote>{copy.savingCaptionedHint}</StatusNote>}
                     {error === "captionedError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-                    {notice === "captionedSaved" && <p role="status" className="text-sm text-muted-foreground">{copy[notice]}</p>}
+                    {notice === "captionedSaved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
                   </>}
                   <Separator />
                   <OutputDateField key={selected.format_id} workspaceId={workspaceId} runId={runId}
@@ -456,7 +446,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                     </div>
                   </Field>
                   {error === "renameError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-                  {notice === "saved" && <p role="status" className="text-sm text-muted-foreground">{copy[notice]}</p>}
+                  {notice === "saved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
                 </FieldGroup>
               </form>
             </CardContent>

@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 export function WorkspaceShell({ className, ...props }: ComponentProps<"main">) {
@@ -8,13 +8,35 @@ export function WorkspaceShell({ className, ...props }: ComponentProps<"main">) 
   )} {...props} />;
 }
 
-export function WorkspaceHeading({ className, children, ...props }: ComponentProps<"div">) {
+/** The page title's type: wide, heavy Anybody. `compact` is for titles inside a page section. */
+export const pageTitleClass = (size: "page" | "compact" = "page") => cn(
+  "wrap-break-word font-[850] outline-none [font-variation-settings:'wdth'_135]",
+  size === "page" ? "text-[clamp(2.25rem,5vw,3.25rem)]" : "text-[2rem]",
+  // After the size: tailwind-merge drops a line height that comes before a font size.
+  "leading-[1]",
+);
+
+/** A page's title, the sentence under it, and its actions (children), which wrap below the title
+ * on narrow windows. Pass `headingRef` to move focus to the title on navigation. */
+export function PageHeader({ title, description, before, headingRef, size = "page", className, children }: {
+  title: ReactNode;
+  description?: ReactNode;
+  /** Shown above the title, such as a profile's colour mark. */
+  before?: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement>;
+  size?: "page" | "compact";
+  className?: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className={cn("mb-6 min-w-[min(100%,26rem)]", className)} {...props}>
-      <div className="min-w-0 [&>h1]:wrap-break-word [&>h1]:text-[clamp(2.25rem,5vw,3.25rem)] [&>h1]:leading-[1] [&>h1]:font-[850] [&>h1]:outline-none [&>h1]:[font-variation-settings:'wdth'_135] [&>p]:mt-2 [&>p]:max-w-[65ch] [&>p]:text-lg [&>p]:text-muted-foreground">
-        {children}
+    <header className={cn("mb-6 flex flex-wrap items-center justify-between gap-x-5 gap-y-3", className)}>
+      <div className="min-w-[min(100%,26rem)] flex-1">
+        {before}
+        <h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined} className={pageTitleClass(size)}>{title}</h1>
+        {description && <p className={cn("mt-2 max-w-[65ch] text-muted-foreground", size === "page" && "text-lg")}>{description}</p>}
       </div>
-    </div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+    </header>
   );
 }
 

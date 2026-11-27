@@ -1,11 +1,12 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { ArrowUpRight, Clapperboard, Layers, Pencil, Plus, Settings2 } from "lucide-react";
 import { ColorPicker, randomSwatch } from "@/components/workspace/color-picker";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -160,11 +161,7 @@ export function WorkspaceProfiles({
 
   return (
     <WorkspaceShell>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <WorkspaceHeading className="mb-0 flex-1">
-          <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
-          <p>{copy.emptyHint}</p>
-        </WorkspaceHeading>
+      <PageHeader title={copy.title} description={copy.emptyHint} headingRef={heading}>
         <Button type="button" disabled={disabled} onClick={(event) => {
           editButton.current = event.currentTarget;
           setEditing(null);
@@ -173,7 +170,7 @@ export function WorkspaceProfiles({
         }}>
           <Plus data-icon="inline-start" />{copy.form}
         </Button>
-      </div>
+      </PageHeader>
       <section className="min-w-0" aria-label={copy.list}>
         {status === "loading" && <Skeleton className="h-32 w-full" role="status" aria-label={copy.loading} />}
         {status === "error" && (
@@ -311,7 +308,7 @@ export function WorkspaceProfiles({
                   label={copy.color} customLabel={messages.profileHub.customColor} noneLabel={messages.profileHub.noColor} />
               </Field>
               {drafting && draftProblem && <Alert variant="destructive" role="alert"><AlertDescription>{copy[draftProblem]}</AlertDescription></Alert>}
-              {drafting && saving && <p role="status" className="text-sm text-muted-foreground">{copy.draftingHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}</p>}
+              {drafting && saving && <StatusNote>{copy.draftingHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}</StatusNote>}
               {saveError && <Alert variant="destructive" role="alert"><AlertDescription>{editing ? copy.updateError : copy.createError}</AlertDescription></Alert>}
               <DialogFooter>
                 <Button type="button" variant="outline" disabled={saving} onClick={() => {

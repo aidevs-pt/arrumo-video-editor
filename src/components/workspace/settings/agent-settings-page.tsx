@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight, Bot, Check, CircleAlert, DatabaseBackup, FolderOpen, Gauge, Info, KeyRound, LoaderCircle, Package, RefreshCw, RotateCcw, Settings2, UserRoundCheck } from "lucide-react";
@@ -14,7 +15,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceCatalog, workspaceHref } from "@/components/workspace/home/workspace-router";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
 import { useAppearance } from "@/lib/appearance";
 import { type AgentCliLocation, agentCliLocation, chooseAgentProgram, resetAgentProgram } from "@/lib/agent-cli";
@@ -99,10 +100,7 @@ export function AgentSettingsPage() {
         })}
       </nav>
       {pluginDetail ? <div className="min-w-0"><PluginDetail key={pluginDetail} pluginId={pluginDetail} backHref={settingsHref("plugins")} /></div> : <div className="min-w-0">
-        <header className="mb-6">
-          <h1 className="text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] [font-variation-settings:'wdth'_135]">{titles[tab][0]}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{titles[tab][1]}</p>
-        </header>
+        <PageHeader title={titles[tab][0]} description={titles[tab][1]} />
         {status === "browser" ? <Alert><AlertDescription>{workspaceCopy.desktop}</AlertDescription></Alert>
           : status === "error" ? <Alert variant="destructive">
             <AlertDescription>{workspaceCopy.loadError}</AlertDescription>
@@ -549,7 +547,7 @@ function ProviderForm({ workspaceId }: { workspaceId: number | null }) {
               {error && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={pending || choice === selected(settings)}>{copy.save}</Button>
-                {saved && <p role="status" className="text-sm text-muted-foreground">{copy.saved}</p>}
+                {saved && <StatusNote tone="done">{copy.saved}</StatusNote>}
               </div>
             </FieldGroup>
           </form>

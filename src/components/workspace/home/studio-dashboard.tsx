@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { runHref, runNeedsReview, runSummary, runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { pageTitleClass, WorkspaceShell } from "@/components/workspace/layout";
 import { StepTrack } from "@/components/workspace/step-track";
 import { VideoThumbnail } from "@/components/workspace/video-thumbnail";
 import { useLocale } from "@/lib/locale-provider";
@@ -86,7 +86,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
   return (
     <WorkspaceShell className="flex flex-col gap-10">
       <header className="flex flex-col items-start gap-6 border-b-2 border-foreground pb-8">
-        <h1 className="max-w-4xl text-[clamp(2.25rem,5vw,3.25rem)] leading-[.98] font-[850] tracking-[-.015em] text-balance [font-variation-settings:'wdth'_135]">{heading}</h1>
+        <h1 className={cn(pageTitleClass(), "max-w-4xl text-balance")}>{heading}</h1>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" asChild>
             <Link href={`${workspaceHref("drafts", workspaceId)}&compose=scratch`}>{messages.videoCatalog.scratch}</Link>

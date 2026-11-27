@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceCatalog, workspaceHref } from "@/components/workspace/home/workspace-router";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { completedFile } from "../home/workspace-links";
 import { CompletedVideoDetail } from "./completed-video-detail";
@@ -31,7 +31,7 @@ export function CompletedVideoRoute() {
         <CompletedVideoDetail key={`${workspace.id}-${runId}-${formatId}`} workspaceId={workspace.id} runId={runId} initialFormatId={formatId} file={completedFile(query.get("file"))} />
       ) : (
         <>
-          <WorkspaceHeading><h1>{messages.completedVideo.details}</h1></WorkspaceHeading>
+          <PageHeader title={messages.completedVideo.details} />
           <Alert variant="destructive"><AlertDescription>{messages.completedVideo.loadError}</AlertDescription></Alert>
         </>
       )}

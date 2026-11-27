@@ -1,7 +1,8 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { useLocale } from "@/lib/locale-provider";
-import { WorkspaceColumns, WorkspaceForm, WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { WorkspaceColumns, WorkspaceForm, PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowLeft, FileText, Film, Lock, Pencil, RotateCcw } from "lucide-react";
@@ -298,7 +299,7 @@ export function FormatDelivery({
           {row(copy.rowSpecs, copy.rowSpecsHint,
             <Textarea name="specifications" aria-label={copy.specifications} defaultValue={delivery.supplemental.specifications} className="min-h-20" />)}
           <div className="flex flex-wrap items-center justify-end gap-3 px-4 py-4 sm:px-5">
-            {result === "saved" && <p role="status" className="text-sm text-muted-foreground">{copy.saved}</p>}
+            {result === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
             {(result === "saveError" || result === "importReferenceError") && <p role="alert" className="text-sm text-destructive">{copy[result]}</p>}
             <Button type="submit">{copy.save}</Button>
           </div>
@@ -416,7 +417,7 @@ export function FormatDelivery({
               );
             })}
             <div className="flex flex-wrap items-center justify-end gap-3">
-              {result === "saved" && <p role="status" className="text-sm text-muted-foreground">{copy.saved}</p>}
+              {result === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
               {(result === "saveError" || result === "importReferenceError") && <p role="alert" className="text-sm text-destructive">{copy[result]}</p>}
               <Button type="submit">{copy.save}</Button>
             </div>
@@ -454,10 +455,7 @@ export function FormatDelivery({
         <ArrowLeft data-icon="inline-start" />
         {isProfile ? copy.backProfile : copy.back}
       </Button>
-      <WorkspaceHeading>
-        <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
-        <p>{format.name}</p>
-      </WorkspaceHeading>
+      <PageHeader title={copy.title} description={format.name} headingRef={heading} />
       {loadError ? (
         <Alert variant="destructive">
           <AlertDescription>{copy.loadError}</AlertDescription>

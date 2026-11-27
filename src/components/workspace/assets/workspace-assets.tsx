@@ -4,17 +4,17 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow, type DragDropEvent } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { GenerateAssetDialog } from "./generate-asset-dialog";
-import { AudioLines, Copy, Film, Folder, ImageIcon, Layers, PanelRight, Search, SquareCheck, SquareMinus, Tag, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { AudioLines, Copy, Film, Folder, ImageIcon, Layers, PanelRight, SquareCheck, SquareMinus, Tag, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
@@ -197,19 +197,13 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
 
   return (
     <WorkspaceShell>
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 ref={heading} tabIndex={-1} className="text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] outline-none [font-variation-settings:'wdth'_135]">{messages.assets.title}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{copy.intro.replace("{workspace}", workspace.name)}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <PageHeader title={messages.assets.title} description={copy.intro.replace("{workspace}", workspace.name)} headingRef={heading}>
           <GenerateAssetDialog workspaceId={workspaceId} disabled={!assets}
             onCreated={(ids) => { setRecent((current) => [...current, ...ids]); setAttempt((value) => value + 1); }} />
           <Button onClick={() => void importFiles()} disabled={!assets || progress !== undefined}>
             <Upload data-icon="inline-start" />{copy.upload}
           </Button>
-        </div>
-      </header>
+      </PageHeader>
       {loadError ? (
         <Alert variant="destructive">
           <AlertDescription>{messages.assets.loadError}</AlertDescription>
@@ -277,10 +271,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
           <section aria-label={messages.assets.list} data-dragging={dragging}
             className="flex min-w-0 flex-col gap-4 rounded-xl outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-primary">
             <div className="flex flex-wrap gap-3">
-              <label className="relative min-w-56 flex-1">
-                <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search} aria-label={copy.search} className="h-10 ps-9" />
-              </label>
+              <SearchField value={search} onChange={setSearch} label={copy.search} className="min-w-56 flex-1" inputClassName="h-10" />
               {groups.length > 0 && <NativeSelect aria-label={copy.groupBy} value={grouped ? "group" : ""}
                 onChange={(event) => setGrouped(event.target.value === "group")}>
                 <NativeSelectOption value="">{copy.noGrouping}</NativeSelectOption>

@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarHref, completedVideoHref, isCalendarMonth } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 
@@ -161,13 +161,8 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
   return (
     <Shell>
       <section aria-label={copy.title}>
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className={cn("leading-[1] font-[850] [font-variation-settings:'wdth'_135]", monthHref ? "text-[2rem]" : "text-[clamp(2.25rem,5vw,3.25rem)]")}>{monthLabel}</h1>
-            <p className={cn("mt-2 text-muted-foreground", !monthHref && "text-lg")}>{profileName && monthHref ? copy.profileIntro.replace("{profile}", profileName)
-              : copy.intro.replace("{workspace}", workspace?.name ?? "")}</p>
-          </div>
-          <div className="flex gap-2">
+        <PageHeader title={monthLabel} size={monthHref ? "compact" : "page"}
+          description={profileName && monthHref ? copy.profileIntro.replace("{profile}", profileName) : copy.intro.replace("{workspace}", workspace?.name ?? "")}>
             <Button variant="outline" size="icon" aria-label={copy.previousMonth} disabled={year === 1 && monthIndex === 0}
               onClick={() => showMonth(-1)}><ChevronLeft /></Button>
             <Button variant="outline" onClick={() => router.push(
@@ -175,8 +170,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
             )}>{copy.today}</Button>
             <Button variant="outline" size="icon" aria-label={copy.nextMonth} disabled={year >= 9999 && monthIndex === 11}
               onClick={() => showMonth(1)}><ChevronRight /></Button>
-          </div>
-        </header>
+        </PageHeader>
         <div role="group" aria-label={copy.filters} className="mb-6 flex flex-wrap items-center gap-2">
           {!monthHref && profiles.map((profile) => (
             <label key={profile.id} className="flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-1.5 font-semibold">

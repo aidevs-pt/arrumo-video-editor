@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { Upload } from "lucide-react";
 import Link from "next/link";
@@ -52,17 +53,13 @@ export function VideoCatalogHeader({ workspaceId, active, count }: {
 
   return (
     <header className="mb-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-        <div className="min-w-0">
-          <h1 className="wrap-anywhere font-heading text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] [font-variation-settings:'wdth'_135]">{copy.title}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{copy.description}</p>
-        </div>
+      <PageHeader title={copy.title} description={copy.description} className="mb-0 pb-4">
         <Button asChild>
           <Link href={`${workspaceHref("drafts", workspaceId)}&compose=1`}>
             <Upload data-icon="inline-start" />{copy.generate}
           </Link>
         </Button>
-      </div>
+      </PageHeader>
       <nav className="flex flex-wrap gap-x-5 border-b" aria-label={copy.title}>
         {sections.map(({ id, label }) => (
           <Link

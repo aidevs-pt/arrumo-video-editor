@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { Copy, PanelRight, Pencil, Plus, Sparkles, SquareCheck, SquareMinus, Trash2, Volume2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,7 +18,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmTitleDelete } from "@/components/workspace/confirm-title-delete";
 import { InspectorPanel } from "@/components/workspace/inspector-panel";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { workspaceHref, type Workspace } from "@/components/workspace/home/workspace-links";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -170,10 +171,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
   return (
     <Shell>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <WorkspaceHeading className="order-1 mb-0 basis-full">
-          <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
-          <p>{copy.intro}</p>
-        </WorkspaceHeading>}
+        {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <PageHeader title={copy.title} description={copy.intro} headingRef={heading} className="order-1 mb-0 basis-full" />}
         <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", embedded && !hasComponents && "invisible")}>
         <Field className={cn("w-60", embedded && "hidden")}>
           <FieldLabel htmlFor="motion-scope">{copy.scope}</FieldLabel>
@@ -256,7 +254,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
       </div>
       {loadError ? <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{copy.retry}</Button>
-      </Alert> : !items ? <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>
+      </Alert> : !items ? <StatusNote>{copy.loading}</StatusNote>
         : items.length === 0 ? <Empty className="min-h-56 rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Sparkles /></EmptyMedia>

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { WorkspaceOnboarding } from "./workspace-onboarding";
 import { useWorkspaceCatalog, workspaceHref } from "./workspace-router";
@@ -59,8 +59,7 @@ export function WorkspaceHome() {
 
   return (
     <WorkspaceShell>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-        <WorkspaceHeading className="mb-0 flex-1"><h1>{copy.title}</h1><p>{copy.intro}</p></WorkspaceHeading>
+      <PageHeader title={copy.title} description={copy.intro}>
         <Dialog open={open} onOpenChange={(next) => {
           if (pending) return;
           setOpen(next);
@@ -79,7 +78,7 @@ export function WorkspaceHome() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
+      </PageHeader>
       {status === "error" && <Alert variant="destructive">
         <AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={load}>{copy.retry}</Button>

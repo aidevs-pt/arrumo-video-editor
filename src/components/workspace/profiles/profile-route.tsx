@@ -15,7 +15,7 @@ import { firstLine } from "@/components/workspace/home/studio-dashboard";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell, pageTitleClass } from "@/components/workspace/layout";
 import { WorkspaceMotionLibrary } from "@/components/workspace/motion-library/workspace-motion-library";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -84,7 +84,7 @@ export function ProfileRoute() {
 
   return (
     <WorkspaceShell>
-      <WorkspaceHeading><h1>{copy.title}</h1></WorkspaceHeading>
+      <PageHeader title={copy.title} />
       {valid && !resolved ? <p role="status">{copy.loading}</p> : <>
         <Alert variant="destructive"><AlertDescription>{copy.missingProfile}</AlertDescription></Alert>
         <Button variant="outline" className="mt-4" onClick={() => navigate("profiles")}>{copy.back}</Button>
@@ -113,7 +113,7 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-3xl">
           <span aria-hidden="true" className="mb-3 block h-2 w-20 rounded-[2px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
-          <h1 className="text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] tracking-[-.015em] wrap-anywhere [font-variation-settings:'wdth'_135]">{profile.name}</h1>
+          <h1 className={pageTitleClass()}>{profile.name}</h1>
           <ProfileDescription workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
         </div>
         <div className="flex flex-wrap gap-3">
