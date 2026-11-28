@@ -237,7 +237,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const outputFormat = formats.find(({ format }) => format.id === (mediaOutput?.format_id ?? textOutput?.format_id))?.format;
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);
     return <>
-      <PageHeader title={filename} description={<>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</>}>
+      <PageHeader title={<span className="hyphens-none">{filename}</span>} description={<>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</>}>
           <Button asChild size="sm" variant="outline">
             <Link href={completedVideoHref(workspaceId, runId, selected?.format_id)}>{copy.videoTab}</Link>
           </Button>
@@ -259,7 +259,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
 
   if (file === "subtitles" && selected) {
     return <>
-      <PageHeader title={selected.subtitles ?? copy.subtitleText}
+      <PageHeader title={<span className="hyphens-none">{selected.subtitles ?? copy.subtitleText}</span>}
         description={copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))}>
         <Button asChild variant="outline" size="sm">
           <Link href={completedVideoHref(workspaceId, runId, selected.format_id)}>{copy.videoTab}</Link>
