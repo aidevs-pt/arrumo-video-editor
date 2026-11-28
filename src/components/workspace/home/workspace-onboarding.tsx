@@ -118,9 +118,9 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
 
   return (
     <div className="grid min-h-svh bg-background md:grid-cols-[minmax(17rem,36%)_minmax(0,1fr)]">
-      <aside className="relative isolate flex flex-col justify-between overflow-hidden bg-primary px-5 py-5 text-primary-foreground sm:px-9 md:sticky md:top-0 md:h-svh md:min-h-[32rem] md:px-[8%] md:py-10">
+      <aside className="glass-backdrop relative isolate flex flex-col justify-between overflow-hidden px-5 py-5 text-primary-foreground sm:px-9 md:sticky md:top-0 md:h-svh md:min-h-[32rem] md:px-[8%] md:py-10">
         <TileAssembly fallback={<AzulejoTilework />}
-          className="absolute inset-x-0 top-0 -z-10 h-[58%] [mask-image:linear-gradient(to_bottom,transparent_20%,#000_38%,#000_72%,transparent)]" />
+          className="absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,transparent_4%,#000_16%,#000_58%,transparent_76%)]" />
         <div className="flex items-center gap-2.5 font-heading text-2xl font-extrabold [font-stretch:135%]">
           <ArrumoFace />
           <span>Arrumo</span>
@@ -226,40 +226,22 @@ function SetupHeading({ title, children }: { title: string; children: ReactNode 
   </header>;
 }
 
-/** The still azulejo tiles, shown when the assembling tiles cannot render. The panel's mask fades
- * them out behind the logo and toward the tagline, so the wordmark and text sit on plain cobalt. */
+/** The window's lattice tile, still, shown when the assembling tiles cannot render. */
 function AzulejoTilework() {
   const id = useId();
   const pattern = `${id}-tile`;
   return (
     <svg aria-hidden="true" className="size-full">
       <defs>
-        <pattern id={pattern} width={84} height={84} patternUnits="userSpaceOnUse">
-          <g fill="none" stroke="white" strokeWidth={5} opacity={0.23}>
-            <circle cx={0} cy={0} r={24} />
-            <circle cx={84} cy={0} r={24} />
-            <circle cx={0} cy={84} r={24} />
-            <circle cx={84} cy={84} r={24} />
+        <pattern id={pattern} width={132} height={132} patternUnits="userSpaceOnUse">
+          <g fill="none" stroke="white" strokeWidth={1.5} opacity={0.16}>
+            <circle cx={0} cy={0} r={66} />
+            <circle cx={132} cy={0} r={66} />
+            <circle cx={0} cy={132} r={66} />
+            <circle cx={132} cy={132} r={66} />
+            <circle cx={66} cy={66} r={26.4} />
+            <rect x={0} y={0} width={132} height={132} />
           </g>
-          <g fill="none" stroke="white" strokeWidth={2} opacity={0.16}>
-            <circle cx={0} cy={0} r={13} />
-            <circle cx={84} cy={0} r={13} />
-            <circle cx={0} cy={84} r={13} />
-            <circle cx={84} cy={84} r={13} />
-          </g>
-          <g fill="white" opacity={0.23}>
-            <rect x={38} y={20} width={8} height={15} rx={4} />
-            <rect x={38} y={49} width={8} height={15} rx={4} />
-            <rect x={20} y={38} width={15} height={8} rx={4} />
-            <rect x={49} y={38} width={15} height={8} rx={4} />
-          </g>
-          <g fill="white" opacity={0.16}>
-            <path d="M42 -5 L47 0 L42 5 L37 0 Z" />
-            <path d="M42 79 L47 84 L42 89 L37 84 Z" />
-            <path d="M-5 42 L0 37 L5 42 L0 47 Z" />
-            <path d="M79 42 L84 37 L89 42 L84 47 Z" />
-          </g>
-          <circle cx={42} cy={42} r={4.5} fill="var(--attention)" />
         </pattern>
       </defs>
       <rect width="100%" height="100%" fill={`url(#${pattern})`} />
