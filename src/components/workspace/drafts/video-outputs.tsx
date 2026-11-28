@@ -139,7 +139,7 @@ export function VideoOutputs({ workspaceId, images, plan, choice, onChange, subt
                 ))}
               </ul>}
               <Collapsible>
-                <CollapsibleTrigger className="group ms-6.5 flex items-center gap-1 text-sm font-semibold text-primary">
+                <CollapsibleTrigger className="group ms-6.5 flex min-h-6 items-center gap-1 text-sm font-semibold text-anchor">
                   {customised ? copy.customised : copy.customise}
                   <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                 </CollapsibleTrigger>

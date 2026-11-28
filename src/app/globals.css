@@ -324,6 +324,13 @@ html[data-reduce-motion] *::after {
   }
 }
 
+/* On navy, cobalt text falls under 4.5:1: text and icons in the primary colour take the lighter
+   link colour in dark mode. Fills (bg-primary) keep the cobalt. */
+.dark .text-primary,
+.dark .hover\:text-primary:hover {
+  color: var(--anchor);
+}
+
 /* Links typed into the rich-text editor take the link colour, light enough on navy too. */
 .ProseMirror a[href] {
   color: var(--anchor);
