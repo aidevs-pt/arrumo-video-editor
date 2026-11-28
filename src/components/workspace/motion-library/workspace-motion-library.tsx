@@ -1,6 +1,5 @@
 "use client";
 
-import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { Copy, PanelRight, Pencil, Plus, Sparkles, SquareCheck, SquareMinus, Trash2, Volume2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmTitleDelete } from "@/components/workspace/confirm-title-delete";
 import { InspectorPanel } from "@/components/workspace/inspector-panel";
@@ -254,7 +254,11 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
       </div>
       {loadError ? <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{copy.retry}</Button>
-      </Alert> : !items ? <StatusNote>{copy.loading}</StatusNote>
+      </Alert> : !items ? (
+        <ul role="status" aria-label={copy.loading} className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-4">
+          {[0, 1, 2].map((index) => <li key={index}><Skeleton className="aspect-video" /><Skeleton className="mt-3 h-4 w-3/4" /><Skeleton className="mt-2 h-3 w-1/2" /></li>)}
+        </ul>
+      )
         : items.length === 0 ? <Empty className="min-h-56 rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Sparkles /></EmptyMedia>
