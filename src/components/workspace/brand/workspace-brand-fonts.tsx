@@ -93,7 +93,7 @@ export function WorkspaceBrandFonts({ workspaceId }: { workspaceId: number }) {
             const bold = drawn(role, "bold");
             const family = (font?: BrandFont) => font && loaded.has(font.sha256) ? `"arrumo-${font.sha256}", sans-serif` : undefined;
             return (
-              <article key={role} aria-labelledby={`brand-font-${role}`} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+              <article key={role} aria-labelledby={`brand-font-${role}`} className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4">
                 <header>
                   <h3 id={`brand-font-${role}`} className="font-semibold">{copy.roles[role]}</h3>
                   <p className="text-sm text-muted-foreground">{copy.uses[role]}</p>
