@@ -229,7 +229,15 @@
     html:not([data-platform="mac"]) {
       scrollbar-color: oklch(100% 0 0 / 32%) transparent;
     }
-    html[data-platform="mac"]::-webkit-scrollbar-thumb {
+    /* The window's own scrollbar, which WebKit styles from body: an opaque cobalt track, since a
+       transparent one shows whatever the web view paints behind the page. */
+    html[data-platform="mac"] body::-webkit-scrollbar {
+      width: 12px;
+      background: var(--backdrop-bottom);
+    }
+    html[data-platform="mac"] body::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
       background: oklch(100% 0 0 / 32%) padding-box;
     }
   }
