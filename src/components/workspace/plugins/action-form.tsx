@@ -296,7 +296,7 @@ export function ActionResult({ result }: { result: string }) {
   const fields = body && typeof body === "object" && !Array.isArray(body)
     ? Object.entries(body as Record<string, unknown>) : [[copy.result, body] as const];
   return <section className="flex min-w-0 flex-col gap-3" aria-label={copy.result}>
-    <h3 className="text-sm font-bold">{copy.result}</h3>
+    <h3 className="text-sm">{copy.result}</h3>
     {fields.map(([name, value]) => <ResultBlock key={name} name={name}
       text={typeof value === "string" ? value : JSON.stringify(value, null, 2)} />)}
   </section>;

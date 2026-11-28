@@ -117,7 +117,7 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
         <Link href={workspaceHref("appearance", workspace.id)} aria-label={`${copy.customize} · ${workspace.name}`} title={copy.customize}><Paintbrush /></Link>
       </Button>
     </div>
-    <h2 className="mt-4 text-[1.375rem] leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_125]">
+    <h2 className="mt-4 card-title wrap-anywhere">
       <Link href={`/?workspace=${workspace.id}`}
         className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
         {workspace.name}

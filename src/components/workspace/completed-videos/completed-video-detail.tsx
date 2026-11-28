@@ -266,7 +266,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
       <CompletedOutputPreview key={selected.format_id} workspaceId={workspaceId} runId={runId}
         formatId={selected.format_id} label={outputName(selected)} subtitleName={selected.subtitles ?? `${selected.format_id}.srt`} showTranscript />
       <section className="mt-6 border-t pt-4">
-        <h2 className="mb-2 text-[1.3125rem]">{copy.otherFiles}</h2>
+        <h2 className="mb-2 group-title">{copy.otherFiles}</h2>
         <div className="flex flex-wrap gap-2">
           {video.delivery.verified_outputs.map((output) => (
             <Button key={output.format_id} asChild variant="outline" size="sm">
@@ -384,7 +384,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
           )}
           {(selected || textLinks.length > 0 || mediaLinks.length > 0) && <section className="mt-6 border-t pt-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[1.3125rem]">{copy.otherFiles}</h2>
+              <h2 className="group-title">{copy.otherFiles}</h2>
               {selected && <div className="flex flex-wrap items-start gap-2">
                 <AttachCompletedMedia key={selected.format_id} workspaceId={workspaceId} runId={runId}
                   formatId={selected.format_id} formatName={outputName(selected)} onAttached={onAttach}
@@ -401,7 +401,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
       <div className="mt-10 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-labelledby="completed-story" className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="completed-story" className="text-[1.5rem]">{copy.story}</h2>
+            <h2 id="completed-story" className="section-title">{copy.story}</h2>
             <p className="text-sm text-muted-foreground">{copy.storyHint}</p>
           </div>
           <CompletedVideoFeedback workspaceId={workspaceId} runId={runId} initialFeedback={video.feedback}
@@ -418,7 +418,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
           </Collapsible>
         </section>
         <aside aria-labelledby="completed-settings" className="flex min-w-0 flex-col gap-5">
-          <h2 id="completed-settings" className="text-[1.5rem]">{copy.settingsUsed}</h2>
+          <h2 id="completed-settings" className="section-title">{copy.settingsUsed}</h2>
           <Card>
             <CardHeader><CardTitle>{copy.replaySettings}</CardTitle></CardHeader>
             <CardContent><CompletedVideoReplay workspaceId={workspaceId} runId={runId} footageRemoved={video.footage_removed} /></CardContent>

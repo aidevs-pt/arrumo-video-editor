@@ -83,7 +83,7 @@ export function WorkspaceContext({ workspace }: {
             }} />
             <form onSubmit={save} aria-busy={saving} aria-labelledby="context-about">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="context-about" className="text-[1.75rem]">{copy.aboutYou}</h2>
+                <h2 id="context-about" className="section-title">{copy.aboutYou}</h2>
                 <span role="status" className={cn("text-sm text-muted-foreground", dirty && "font-semibold text-foreground", result === "saveError" && "text-destructive")}>
                   {result === "saveError" ? copy.saveError : dirty ? copy.unsaved : result === "saved" ? copy.saved : ""}
                 </span>

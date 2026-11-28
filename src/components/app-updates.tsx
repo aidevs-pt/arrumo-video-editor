@@ -124,7 +124,7 @@ export function UpdateSettings() {
 
   return (
     <section aria-labelledby="settings-updates">
-      <h2 id="settings-updates" className="mb-3 text-[1.5rem]">{copy.heading}</h2>
+      <h2 id="settings-updates" className="mb-3 section-title">{copy.heading}</h2>
       {status ? <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-5 py-4">
         <div className="min-w-0 flex-1 basis-64">
           <p className="font-semibold">{copy.version.replace("{version}", status.version)}</p>

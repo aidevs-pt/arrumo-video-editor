@@ -267,7 +267,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             {runState === "completed" && (
               <Card size="sm">
                 <CardHeader>
-                  <CardTitle className="font-heading text-lg font-[850]">{copy.finishedTitle}</CardTitle>
+                  <CardTitle className="card-title">{copy.finishedTitle}</CardTitle>
                   <CardDescription>{copy.finishedDescription}</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -277,7 +277,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             )}
             {currentStage === "assets" && !awaiting && runState !== "completed" && runState !== "cancelled" && runState !== "running" && (
               <Card size="sm">
-                <CardHeader><CardTitle className="font-heading text-lg font-[850]">{copy.assets}</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="card-title">{copy.assets}</CardTitle></CardHeader>
                 <CardContent className="flex flex-col items-start gap-3">
                   <MotionArtifactAction workspaceId={workspaceId} runId={runId} available={runState === "queued"} />
                   <MotionRendererAction workspaceId={workspaceId} runId={runId} available={runState === "queued"} />
@@ -286,7 +286,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             )}
             {mediaStage && !awaiting && runState !== "completed" && runState !== "cancelled" && runState !== "running" && (
               <Card size="sm">
-                <CardHeader><CardTitle className="font-heading text-lg font-[850]">{copy[mediaStage]}</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="card-title">{copy[mediaStage]}</CardTitle></CardHeader>
                 <CardContent>
                   <MediaStageAction key={mediaStage} workspaceId={workspaceId} runId={runId} stage={mediaStage}
                     available={runState === "queued"} canImportSubtitles={runState === "queued" || runState === "failed"} formats={formats}
@@ -703,7 +703,7 @@ function AssetPlan({ workspaceId, runId, resultId, plan, agent }: { workspaceId:
   const sections = [...new Set(plan.map((entry) => entry.section || copy.assetPlanAnywhere))];
   return (
     <section aria-labelledby="asset-plan" className="flex flex-col gap-3">
-      <h3 id="asset-plan" className="font-bold">{agent ? copy.assetPlanTitle.replace("{agent}", agent) : copy.assetPlanTitleFallback}</h3>
+      <h3 id="asset-plan">{agent ? copy.assetPlanTitle.replace("{agent}", agent) : copy.assetPlanTitleFallback}</h3>
       {sections.map((section) => (
         <div key={section} className="flex flex-col gap-1.5">
           <p className="text-sm font-semibold text-muted-foreground">{section}</p>
@@ -758,7 +758,7 @@ function CutList({ cuts, notes, agent }: { cuts: unknown; notes: unknown; agent?
   return (
     <section aria-labelledby="cut-list" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="cut-list" className="font-bold">{agent ? copy.cutsTitle.replace("{agent}", agent) : copy.cutsTitleFallback}</h3>
+        <h3 id="cut-list">{agent ? copy.cutsTitle.replace("{agent}", agent) : copy.cutsTitleFallback}</h3>
         <p className="text-sm text-muted-foreground tabular-nums">
           {copy.cutsSummary.replace("{count}", String(cuts.length)).replace("{duration}", clock(total))}</p>
       </div>
@@ -798,7 +798,7 @@ function JoinReview({ review, agent, notes, onAdd }: { review: unknown; agent?: 
   return (
     <section aria-labelledby="join-review" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="join-review" className="font-bold">{agent ? copy.joinsTitle.replace("{agent}", agent) : copy.joinsTitleFallback}</h3>
+        <h3 id="join-review">{agent ? copy.joinsTitle.replace("{agent}", agent) : copy.joinsTitleFallback}</h3>
         <p className="text-sm text-muted-foreground">
           {problems ? copy.joinsProblems.replace("{count}", String(problems)).replace("{total}", String(review.joins.length)) : copy.joinsAllOk}
         </p>

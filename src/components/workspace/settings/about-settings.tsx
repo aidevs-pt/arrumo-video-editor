@@ -15,7 +15,7 @@ type Notices = {
 const SOURCE = "https://github.com/aidevs-pt/arrumo-video-editor";
 
 function External({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4">{children}<ArrowUpRight aria-hidden="true" className="size-3.5" /></a>;
+  return <a href={href} target="_blank" rel="noreferrer" className="text-link gap-1">{children}<ArrowUpRight aria-hidden="true" className="size-3.5" /></a>;
 }
 
 /** The app's version, its license and source, and the notices of everything it includes. */
@@ -42,7 +42,7 @@ export function AboutSettings() {
   return (
     <div className="flex flex-col gap-8">
       <section aria-labelledby="about-app" className="flex flex-col gap-2 text-sm">
-        <h2 id="about-app" className="text-[1.5rem]">Arrumo AI Video Editor{version && <span className="ms-2 text-base font-normal text-muted-foreground">{version}</span>}</h2>
+        <h2 id="about-app" className="section-title">Arrumo AI Video Editor{version && <span className="ms-2 text-base font-normal text-muted-foreground">{version}</span>}</h2>
         <p>{copy.copyright}</p>
         <p className="max-w-[70ch] text-muted-foreground">{copy.license}</p>
         <div className="flex flex-wrap gap-x-5 gap-y-1">
@@ -53,13 +53,13 @@ export function AboutSettings() {
       </section>
 
       {notices?.ffmpeg && <section aria-labelledby="about-ffmpeg" className="flex flex-col gap-2 text-sm">
-        <h2 id="about-ffmpeg" className="text-[1.25rem]">FFmpeg</h2>
+        <h2 id="about-ffmpeg" className="group-title">FFmpeg</h2>
         <p className="max-w-[70ch] text-muted-foreground">{copy.ffmpeg.replace("{version}", notices.ffmpeg.version)}</p>
         <div><External href={notices.ffmpeg.url}>{copy.ffmpegSource}</External></div>
       </section>}
 
       <section aria-labelledby="about-notices" className="flex flex-col gap-3 text-sm">
-        <h2 id="about-notices" className="text-[1.25rem]">{copy.notices}</h2>
+        <h2 id="about-notices" className="group-title">{copy.notices}</h2>
         {notices === null ? <p className="text-muted-foreground">{copy.noticesMissing}</p>
           : notices === undefined ? null : <>
             <p className="max-w-[70ch] text-muted-foreground">{copy.noticesIntro.replace("{count}", String(notices.packages.length))}</p>

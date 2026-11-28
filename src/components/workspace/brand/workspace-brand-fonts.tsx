@@ -83,7 +83,7 @@ export function WorkspaceBrandFonts({ workspaceId }: { workspaceId: number }) {
 
   return (
     <section aria-labelledby="brand-fonts" className="mt-12">
-      <h2 id="brand-fonts" className="text-[1.75rem]">{copy.title}</h2>
+      <h2 id="brand-fonts" className="section-title">{copy.title}</h2>
       <p className="mt-1 max-w-prose text-muted-foreground">{copy.description}</p>
       {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
       {!fonts ? !error && <p role="status" className="mt-4">{copy.loading}</p> : (
@@ -95,7 +95,7 @@ export function WorkspaceBrandFonts({ workspaceId }: { workspaceId: number }) {
             return (
               <article key={role} aria-labelledby={`brand-font-${role}`} className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4">
                 <header>
-                  <h3 id={`brand-font-${role}`} className="font-semibold">{copy.roles[role]}</h3>
+                  <h3 id={`brand-font-${role}`}>{copy.roles[role]}</h3>
                   <p className="text-sm text-muted-foreground">{copy.uses[role]}</p>
                 </header>
                 <div className="rounded-md bg-secondary px-4 py-3" aria-hidden="true">

@@ -201,7 +201,7 @@ export function WorkspaceProfiles({
                 <li className="group/card lift relative flex min-h-44 flex-col rounded-xl border bg-card p-5 hover:border-foreground/40">
                   <span aria-hidden="true" className="mb-4 h-1.5 w-14 rounded-[2px] bg-muted"
                     style={profile.color ? { backgroundColor: profile.color } : undefined} />
-                  <h2 className="text-[1.375rem] leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_125]">
+                  <h2 className="card-title wrap-anywhere">
                     <Link href={profileHref(workspace.id, profile.id)}
                       className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
                       {profile.name}

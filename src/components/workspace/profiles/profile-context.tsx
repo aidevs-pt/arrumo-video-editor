@@ -80,7 +80,7 @@ function SectionHeading({ title, state }: { title: string; state: SaveState | "d
   const { messages: { profileHub: copy } } = useLocale();
   return (
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="text-[1.5rem]">{title}</h2>
+      <h2 className="section-title">{title}</h2>
       <span role="status" className={cn("text-sm text-muted-foreground", state === "dirty" && "font-semibold text-foreground", state === "error" && "text-destructive")}>
         {state === "saved" ? copy.saved : state === "dirty" ? copy.unsaved : state === "error" ? copy.saveError : ""}
       </span>
@@ -185,7 +185,7 @@ function CascadeExplainer({ workspace, profile }: { workspace: Workspace; profil
   ] as const;
   return (
     <aside className="lg:sticky lg:top-20">
-      <h2 className="mb-3 text-[1.3125rem] leading-tight">{copy.reads.replace("{profile}", profile.name)}</h2>
+      <h2 className="mb-3 group-title">{copy.reads.replace("{profile}", profile.name)}</h2>
       <ol className="flex flex-col gap-1.5">
         {layers.map(({ layer, detail }, index) => (
           <li key={layer} style={{ marginInlineStart: `${index * 0.5}rem` }}

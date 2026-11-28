@@ -346,7 +346,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
                   itemId={chosen.id} title={chosen.settings.title} />
               </>}
             {chosen.settings.usage_markdown && <div>
-              <h3 className="mb-1 font-bold">{copy.usage}</h3>
+              <h3 className="mb-1">{copy.usage}</h3>
               <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">{chosen.settings.usage_markdown}</p>
             </div>}
             {!chosen.component && <MotionTemplateInputs workspaceId={workspaceId} itemId={chosen.id} revision={chosen.settings} />}

@@ -53,7 +53,7 @@ export function SupplementalReview({ workspaceId, runId, resultId, formats, prom
     const media = payload.media.map((item, index) => ({ item, index })).filter(({ item }) => item.format_id === id);
     if (!text.length && !media.length) return null;
     return <section key={id ?? "shared"} className="min-w-0">
-      <h3 className="border-b pb-2 text-base font-bold">{name}</h3>
+      <h3 className="border-b pb-2 text-base">{name}</h3>
       <dl className="divide-y">
         {text.map(({ item, index }) => <div key={index} className="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
           <dt className="text-sm font-semibold text-muted-foreground">{messages.completedVideo[`supplemental_${item.kind}`]}</dt>

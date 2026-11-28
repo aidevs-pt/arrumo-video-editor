@@ -253,6 +253,10 @@
     font-stretch: 125%;
     font-variation-settings: "wdth" 125;
   }
+  /* Headings inside a group: the body face, bold. */
+  h3 {
+    font-weight: 700;
+  }
   h2 {
     font-weight: 750;
     font-stretch: 112%;
@@ -275,6 +279,31 @@ html[data-reduce-motion] *::after {
 
 .glass-backdrop {
   background: linear-gradient(160deg, var(--backdrop-top), var(--backdrop-bottom));
+}
+
+/* Headings below the page title: a page's main sections, and the groups inside a section. */
+@utility section-title {
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+@utility group-title {
+  font-size: 1.3125rem;
+  line-height: 1.2;
+}
+
+/* A card's own title: smaller than the section around it, in the heavy wide headline face. */
+@utility card-title {
+  font-family: var(--font-heading), system-ui, sans-serif;
+  font-size: 1.25rem;
+  line-height: 1.15;
+  font-weight: 850;
+  font-stretch: 112%;
+  font-variation-settings: "wdth" 112;
+}
+
+/* A link standing on its own (not inside a sentence): one look, and a 24px target. */
+@utility text-link {
+  @apply inline-flex min-h-6 items-center font-semibold text-primary underline underline-offset-4;
 }
 
 @utility glass-panel {

@@ -181,7 +181,7 @@ function GeneralSettings() {
   const appearance = useAppearance();
   return (
     <section aria-labelledby="settings-appearance">
-      <h2 id="settings-appearance" className="mb-3 text-[1.5rem]">{text.appearance}</h2>
+      <h2 id="settings-appearance" className="mb-3 section-title">{text.appearance}</h2>
       <div className="divide-y rounded-xl border bg-card">
         <SettingRow label={text.language} hint={text.languageHint} labelId="settings-language">
           <Segmented labelledBy="settings-language" value={locale} onChange={setLocale}
@@ -224,7 +224,7 @@ function NotificationSettings() {
   }
   return (
     <section aria-labelledby="settings-notifications">
-      <h2 id="settings-notifications" className="mb-3 text-[1.5rem]">{text.notifications}</h2>
+      <h2 id="settings-notifications" className="mb-3 section-title">{text.notifications}</h2>
       <div className="rounded-xl border bg-card">
         <SettingRow label={copy.setting} hint={copy.settingHint} labelId="settings-system-notifications">
           {system === undefined && !failed ? <Skeleton className="h-6 w-11" />
@@ -260,7 +260,7 @@ function AgentSummary({ workspaceId, href }: { workspaceId?: number; href: strin
 
   return (
     <section aria-labelledby="settings-agent-summary">
-      <h2 id="settings-agent-summary" className="mb-3 text-[1.5rem]">{text.agentHeading}</h2>
+      <h2 id="settings-agent-summary" className="mb-3 section-title">{text.agentHeading}</h2>
       {agent ? <div className="rounded-xl border bg-card">
         <SettingRow label={agent.name ?? text.noAgent} labelId="settings-agent-name"
           hint={agent.name ? (agent.source === "workspace" ? text.agentFromWorkspace : text.agentFromApp) : text.noAgentHint}>
@@ -299,7 +299,7 @@ function PrivacySettings() {
 
   return (
     <section aria-labelledby="settings-privacy">
-      <h2 id="settings-privacy" className="mb-3 text-[1.5rem]">{text.privacy}</h2>
+      <h2 id="settings-privacy" className="mb-3 section-title">{text.privacy}</h2>
       {failed && <Alert variant="destructive" className="mb-3"><AlertDescription>{text.privacyError}</AlertDescription></Alert>}
       {privacy ? <div className="divide-y rounded-xl border bg-card">
         <SettingRow label={text.usageData} labelId="settings-usage"
@@ -441,7 +441,7 @@ function MediaOrderLimitSettings() {
   return (
     <section aria-labelledby="settings-media-limits" className="divide-y rounded-xl border bg-card">
       <div className="px-5 py-4">
-        <h3 id="settings-media-limits" className="font-bold">{text.mediaLimits}</h3>
+        <h3 id="settings-media-limits">{text.mediaLimits}</h3>
         <p className="text-sm text-muted-foreground">{text.mediaLimitsIntro}</p>
       </div>
       <SettingRow label={text.mediaLimitPieces} labelId="settings-media-pieces"

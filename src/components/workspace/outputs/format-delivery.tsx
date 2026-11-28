@@ -396,7 +396,7 @@ export function FormatDelivery({
                 <section key={group.key} aria-labelledby={`group-${group.key}-${format.id}`} className="rounded-xl border bg-card p-4 sm:p-5">
                   {/* A switch here read as turning the output off; inherited values stay shown below. */}
                   <div className="mb-3 flex flex-wrap items-center gap-3">
-                    <h3 id={`group-${group.key}-${format.id}`} className="min-w-0 flex-1 font-semibold">{group.title}</h3>
+                    <h3 id={`group-${group.key}-${format.id}`} className="min-w-0 flex-1">{group.title}</h3>
                     {on ? <>
                       <span className="rounded-md bg-attention px-2 py-1 text-xs font-semibold text-ink">
                         {copy.overriddenHere.replace("{value}", group.workspaceValue)}
@@ -425,7 +425,7 @@ export function FormatDelivery({
           </form>
         </div>
         <aside aria-labelledby={`summary-${format.id}`} className="lg:sticky lg:top-4">
-          <h3 id={`summary-${format.id}`} className="mb-3 font-semibold">
+          <h3 id={`summary-${format.id}`} className="mb-3">
             {copy.summaryTitle.replace("{format}", formatName).replace("{profile}", profileName ?? "")}
           </h3>
           <dl className="divide-y rounded-xl border bg-card px-4 text-sm">

@@ -62,7 +62,7 @@ export function CanvasRenderer({ pluginId }: { pluginId: string }) {
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex max-w-2xl flex-col gap-1">
-          <h2 className="text-[1.35rem]">{copy.title}</h2>
+          <h2 className="group-title">{copy.title}</h2>
           {!status.supported ? <p className="text-sm text-muted-foreground">{copy.unsupported}</p>
             : status.ready ? <p className="flex items-start gap-2 text-sm text-muted-foreground">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />

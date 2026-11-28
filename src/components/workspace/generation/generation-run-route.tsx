@@ -8,7 +8,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog, workspaceHref } from "@/components/workspace/home/workspace-router";
-import { BackLink, WorkspaceShell } from "@/components/workspace/layout";
+import { BackLink, pageTitleClass, WorkspaceShell } from "@/components/workspace/layout";
+import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
@@ -85,7 +86,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
               {profile.name}
             </span>}
             {run && <span className="[&_[data-slot=badge][data-variant=destructive]]:bg-destructive [&_[data-slot=badge][data-variant=destructive]]:text-white [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}
-            <h1 className="max-w-[24ch] text-[clamp(2rem,4.5vw,3rem)] leading-[1] font-[850] tracking-[-.01em] text-balance wrap-anywhere [font-variation-settings:'wdth'_130]">
+            <h1 className={cn(pageTitleClass(), "max-w-[24ch] text-balance wrap-anywhere")}>
               {run ? runTitle(run) : copy.runDetail}
             </h1>
           </div>

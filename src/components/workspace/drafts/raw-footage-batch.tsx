@@ -182,7 +182,7 @@ export function RawFootageBatch({ workspaceId, clips, pool, profiles, initialPro
       </section>
       <aside className="flex flex-col gap-4 xl:sticky xl:top-20" aria-labelledby="batch-videos">
         <div className="flex items-center justify-between">
-          <h2 id="batch-videos" className="text-[1.5rem]">{copy.videos}</h2>
+          <h2 id="batch-videos" className="section-title">{copy.videos}</h2>
           <span className="rounded-[5px] bg-secondary px-2 text-sm font-bold tabular-nums">{groups.length}</span>
         </div>
         {groups.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-muted-foreground">{copy.noVideos}</p> : (

@@ -153,7 +153,7 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
 
   return (
     <section aria-labelledby="usage-title" aria-busy={!usage}>
-      <h2 id="usage-title" className="mb-3 text-[1.5rem]">{copy.panelTitle}</h2>
+      <h2 id="usage-title" className="mb-3 section-title">{copy.panelTitle}</h2>
       <div className="rounded-xl border bg-card">
         <Table>
           <TableHeader>

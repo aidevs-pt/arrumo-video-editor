@@ -114,7 +114,7 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
   return (
     <header className={compact ? "mb-6" : "mb-8"}>
       <span aria-hidden="true" className={cn("block h-2 w-20 rounded-[2px]", compact ? "mb-2" : "mb-3")} style={{ backgroundColor: profile.color ?? "var(--border)" }} />
-      <h1 className={cn(pageTitleClass(compact ? "compact" : "page"), "tracking-[-.015em] wrap-anywhere", compact && "max-sm:text-[1.75rem]")}>{profile.name}</h1>
+      <h1 className={cn(pageTitleClass(compact ? "compact" : "page"), "wrap-anywhere", compact && "max-sm:text-[1.75rem]")}>{profile.name}</h1>
       {/* The actions share the description's line, so long profile names keep the full width. */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-[min(100%,22rem)] flex-1">

@@ -94,7 +94,7 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
 
   return (
     <section aria-labelledby="provider-order" className="flex flex-col gap-4">
-      <h2 id="provider-order" className="text-[1.5rem]">{copy.title}</h2>
+      <h2 id="provider-order" className="section-title">{copy.title}</h2>
       <p className="text-muted-foreground">{workspaceId === null ? copy.appIntro : copy.workspaceIntro}</p>
       {failed && <Alert variant="destructive"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
       <div className="grid gap-6 md:grid-cols-2">
@@ -112,7 +112,7 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
           return (
             <div key={capability} className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">{copy.capabilities[capability as keyof typeof copy.capabilities] ?? label ?? capability}</h3>
+                <h3>{copy.capabilities[capability as keyof typeof copy.capabilities] ?? label ?? capability}</h3>
                 {custom && <Button variant="ghost" size="sm" disabled={pending === capability} onClick={() => void save(capability, null)}>
                   <RotateCcw aria-hidden="true" />{workspaceId === null ? copy.resetApp : copy.resetWorkspace}
                 </Button>}

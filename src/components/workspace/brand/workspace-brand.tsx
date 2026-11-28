@@ -77,7 +77,7 @@ export function WorkspaceBrand({ workspace }: { workspace: Workspace }) {
       ) : !palette || !colors ? <p role="status">{copy.loading}</p> : (
         <section aria-labelledby="brand-colors">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id="brand-colors" className="text-[1.75rem]">{copy.colors}</h2>
+            <h2 id="brand-colors" className="section-title">{copy.colors}</h2>
             {palette.length > 0 && <p className="text-sm text-muted-foreground" role="status">
               {copy.forVideosCount.replace("{count}", String(palette.filter((color) => color.forVideos).length)).replace("{total}", String(palette.length))}
             </p>}

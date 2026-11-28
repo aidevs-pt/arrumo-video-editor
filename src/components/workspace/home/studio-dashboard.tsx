@@ -86,7 +86,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
   return (
     <WorkspaceShell className="flex flex-col gap-10">
       <header className="flex flex-col items-start gap-6 border-b-2 border-foreground pb-8">
-        <h1 className={cn(pageTitleClass(), "max-w-4xl tracking-[-.015em] text-balance leading-[.98]")}>{heading}</h1>
+        <h1 className={cn(pageTitleClass(), "max-w-4xl text-balance")}>{heading}</h1>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" asChild>
             <Link href={`${workspaceHref("drafts", workspaceId)}&compose=scratch`}>{messages.videoCatalog.scratch}</Link>
@@ -107,7 +107,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
                 <VideoThumbnail title={runTitle(run)} color={run.snapshot.profile?.color} className="w-36 sm:w-60" />
                 <span className="min-w-0 flex-1">
                   {run.snapshot.profile && <ProfileTag profile={run.snapshot.profile} />}
-                  <span className="mt-1 block font-heading text-[clamp(1.125rem,2vw,1.5rem)] leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_112] group-hover:text-primary">{runTitle(run)}</span>
+                  <span className="mt-1 block card-title wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
                   <span className="mt-1 block text-muted-foreground">{runSummary(run, messages)}</span>
                 </span>
               </Link>
@@ -140,7 +140,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
         </div>
         <section aria-labelledby="dashboard-profiles">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 id="dashboard-profiles" className="text-[1.75rem]">{messages.profiles.title}</h2>
+            <h2 id="dashboard-profiles" className="section-title">{messages.profiles.title}</h2>
             <Button variant="outline" asChild>
               <Link href={`${workspaceHref("profiles", workspaceId)}&new=1`}><Plus data-icon="inline-start" />{messages.profiles.newProfile}</Link>
             </Button>
@@ -151,7 +151,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
               <li key={profile.id}>
                 <Link href={profileHref(workspaceId, profile.id)} className="group lift flex h-full flex-col gap-2 rounded-xl border bg-card p-5 hover:border-primary">
                   <span aria-hidden="true" className="mb-2 h-1.5 rounded-[2px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
-                  <span className="font-heading text-[1.5rem] leading-tight font-[850] [font-variation-settings:'wdth'_112] group-hover:text-primary">{profile.name}</span>
+                  <span className="card-title group-hover:text-primary">{profile.name}</span>
                   {firstLine(profile.guidance) && <span className="line-clamp-2 text-muted-foreground">{firstLine(profile.guidance)}</span>}
                   <span className="mt-auto pt-2 text-sm text-muted-foreground">
                     {count === 0 ? copy.noVideos : count === 1 ? copy.oneVideo : copy.videoCount.replace("{count}", String(count))}
@@ -215,8 +215,8 @@ function PublishingWeek({ workspaceId, schedule }: { workspaceId: number; schedu
 
 function SectionHeader({ id, title, href, label }: { id: string; title: string; href: string; label: string }) {
   return <div className="mb-3 flex items-baseline justify-between gap-3">
-    <h2 id={id} className="min-w-0 text-[clamp(1.375rem,2.2vw,1.75rem)] leading-tight text-balance">{title}</h2>
-    <Link href={href} className="shrink-0 font-semibold text-primary underline underline-offset-4">{label}</Link>
+    <h2 id={id} className="min-w-0 section-title text-balance">{title}</h2>
+    <Link href={href} className="shrink-0 text-link">{label}</Link>
   </div>;
 }
 

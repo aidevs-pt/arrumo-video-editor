@@ -48,9 +48,9 @@ export function ProfileBrand({ workspaceId, profile }: {
       <section className="rounded-xl bg-secondary p-5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <LayerGauge layer="workspace" />
-          <Link href={workspaceHref("brand", workspaceId)} className="font-semibold text-primary underline underline-offset-4">{copy.editWorkspaceBrand}</Link>
+          <Link href={workspaceHref("brand", workspaceId)} className="text-link">{copy.editWorkspaceBrand}</Link>
         </div>
-        <h2 className="mb-1 text-[1.5rem]">{copy.workspaceBrand}</h2>
+        <h2 className="mb-1 section-title">{copy.workspaceBrand}</h2>
         <p className="mb-4 text-muted-foreground">{copy.workspaceBrandHint.replace("{profile}", profile.name)}</p>
         {brand.colors.length ? <ul className="mb-4 flex flex-wrap gap-2" aria-label={messages.brand.colors}>
           {brand.colors.map(({ hex, name }) => (
@@ -69,9 +69,9 @@ export function ProfileBrand({ workspaceId, profile }: {
       <section>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <LayerGauge layer="profile" />
-          <Link href={`${profileHref(workspaceId, profile.id)}&tab=assets`} className="font-semibold text-primary underline underline-offset-4">{messages.profiles.assets}</Link>
+          <Link href={`${profileHref(workspaceId, profile.id)}&tab=assets`} className="text-link">{messages.profiles.assets}</Link>
         </div>
-        <h2 className="mb-1 text-[1.5rem]">{copy.profileImages.replace("{profile}", profile.name)}</h2>
+        <h2 className="mb-1 section-title">{copy.profileImages.replace("{profile}", profile.name)}</h2>
         <p className="mb-4 text-muted-foreground">{copy.profileImagesHint}</p>
         {brand.profileImages.length ? <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {brand.profileImages.map((image) => (

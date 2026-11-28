@@ -39,7 +39,7 @@ export function ComponentDetails({ workspaceId, profileId, itemId, title, compon
         revision={revision} thumbnail={thumbnail} />
       <p className="text-sm text-muted-foreground">{copy.componentIntro}</p>
       <div>
-        <h3 className="mb-1 font-bold"><label htmlFor="component-import-path">{copy.importPath}</label></h3>
+        <h3 className="mb-1"><label htmlFor="component-import-path">{copy.importPath}</label></h3>
         <InputGroup>
           <InputGroupInput id="component-import-path" readOnly value={importPath} className="font-mono"
             onFocus={(event) => event.currentTarget.select()} />
@@ -49,7 +49,7 @@ export function ComponentDetails({ workspaceId, profileId, itemId, title, compon
         </InputGroup>
       </div>
       <div>
-        <h3 className="mb-1 font-bold">{copy.options}</h3>
+        <h3 className="mb-1">{copy.options}</h3>
         {component.options.length ? <dl className="flex flex-col gap-1.5 text-sm">
           {component.options.map((option) => <div key={option.name}>
             <dt className="font-mono font-semibold">{option.name}</dt>

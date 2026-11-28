@@ -136,7 +136,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
       </section>
       <aside className="flex flex-col gap-8">
         {data.cuts.length > 0 && <section>
-          <h2 className="mb-2 text-[1.3125rem]">{copy.portraitCuts}</h2>
+          <h2 className="mb-2 group-title">{copy.portraitCuts}</h2>
           <ul className="flex flex-col gap-2">
             {data.cuts.map(({ run, count }) => (
               <li key={run.id}>
@@ -156,7 +156,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
           </ul>
         </section>}
         <section>
-          <h2 className="mb-2 text-[1.3125rem]">{copy.formats}</h2>
+          <h2 className="mb-2 group-title">{copy.formats}</h2>
           <ul className="divide-y border-y">
             {data.formats.map((format) => {
               const Icon = format.height > format.width ? RectangleVertical : RectangleHorizontal;
@@ -173,19 +173,19 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
               );
             })}
           </ul>
-          <Link href={`${profileHref(workspaceId, profile.id)}&tab=outputs`} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">{copy.changeOutputs}</Link>
+          <Link href={`${profileHref(workspaceId, profile.id)}&tab=outputs`} className="mt-3 text-link">{copy.changeOutputs}</Link>
         </section>
         <section>
-          <h2 className="mb-2 text-[1.3125rem]">{data.agent ? copy.feedback.replace("{agent}", data.agent) : copy.feedbackFallback}</h2>
+          <h2 className="mb-2 group-title">{data.agent ? copy.feedback.replace("{agent}", data.agent) : copy.feedbackFallback}</h2>
           {data.feedback.length ? <>
             <ul className="flex flex-col gap-2">
               {data.feedback.slice(0, 3).map((item) => <li key={item.id} className="text-muted-foreground">“{item.title}”</li>)}
             </ul>
-            <Link href={workspaceHref("context", workspaceId)} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">{copy.seeContext}</Link>
+            <Link href={workspaceHref("context", workspaceId)} className="mt-3 text-link">{copy.seeContext}</Link>
           </> : <p className="text-muted-foreground">{copy.noFeedback}</p>}
         </section>
         <section>
-          <h2 className="mb-2 text-[1.3125rem]">{copy.nextUp}</h2>
+          <h2 className="mb-2 group-title">{copy.nextUp}</h2>
           {next ? <Link href={completedVideoHref(workspaceId, next.run_id, next.format_id)} className="text-muted-foreground hover:text-primary">
             {dateLabel.format(new Date(`${next.scheduled_date}T00:00:00Z`))}, <span className="font-semibold text-foreground">{next.title}</span> ({next.format_name})
           </Link> : <p className="text-muted-foreground">{copy.nothingScheduled}</p>}
@@ -203,7 +203,7 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
     <li className="flex items-center gap-5 py-5">
       <VideoThumbnail title={draft.title} color={profile.color} className="w-32 opacity-60 sm:w-48" />
       <div className="min-w-0 flex-1">
-        <p className="font-heading text-xl leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_112]">{draft.title}</p>
+        <p className="card-title wrap-anywhere">{draft.title}</p>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
           <span className="rounded-[5px] bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
           {clips === 0 ? messages.drafts.intentOnly : clips === 1 ? messages.videoCatalog.singleClip : messages.videoCatalog.clipCount.replace("{count}", String(clips))}
@@ -226,7 +226,7 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
       <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-5">
         <VideoThumbnail title={runTitle(run)} color={profile.color} className="w-32 sm:w-48" />
         <span className="min-w-0 flex-1">
-          <span className="block font-heading text-xl leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_112] group-hover:text-primary">{runTitle(run)}</span>
+          <span className="block card-title wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
           {!completed && <span className={cn("mt-2 inline-block rounded-[5px] px-2 py-0.5 text-sm font-semibold",
             review ? "bg-attention text-ink" : run.state === "failed" ? "bg-destructive/10 text-destructive" : "bg-secondary")}>
             {review ? messages.productionPlan.awaitingReview : messages.queue[run.state]}

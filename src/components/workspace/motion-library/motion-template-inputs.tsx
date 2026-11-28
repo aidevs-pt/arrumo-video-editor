@@ -31,7 +31,7 @@ export function MotionTemplateInputs({ workspaceId, itemId, revision }: { worksp
   if (!inputs.length) return null;
   return (
     <section aria-labelledby="motion-template-inputs" className="flex flex-col gap-2">
-      <h3 id="motion-template-inputs" className="font-bold">{copy.templateInputs}</h3>
+      <h3 id="motion-template-inputs">{copy.templateInputs}</h3>
       <p className="text-sm text-muted-foreground">{copy.templateHint}</p>
       <ul className="flex flex-col divide-y rounded-lg border">
         {inputs.map((input) => (

@@ -195,7 +195,7 @@ export function PluginCatalog() {
                 <li key={manifest.id} className="flex flex-wrap items-start gap-3 py-3 first:pt-0 last:pb-0">
                   <PluginIcon pluginId={manifest.id} className="size-9" />
                   <div className="min-w-32 flex-1 wrap-anywhere">
-                    <h3 className="text-sm font-semibold"><Link className="hover:underline" href={detailHref(manifest.id)}>{manifest.name}</Link></h3>
+                    <h3 className="text-sm"><Link className="hover:underline" href={detailHref(manifest.id)}>{manifest.name}</Link></h3>
                     <p className="text-sm text-muted-foreground">{manifest.description}</p>
                     {stored?.release && <p className="text-xs text-muted-foreground">{stored.release.version}</p>}
                     {pluginText.iconNotice(manifest.id) && <p className="mt-1 text-xs text-muted-foreground">{pluginText.iconNotice(manifest.id)}</p>}

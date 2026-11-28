@@ -246,7 +246,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
               </h2>
               <VideoOutputs workspaceId={workspaceId} images={images} plan={plan ?? []} choice={outputChoice} onChange={setOutputChoice} subtitles={withSubtitles} disabled={pending !== null} />
               <Link href={profile ? `${profileHref(workspaceId, profile.id)}&tab=outputs` : workspaceHref("outputs", workspaceId)}
-                className="mt-4 inline-block font-semibold text-primary underline underline-offset-4">
+                className="mt-4 text-link">
                 {copy.changeOutputs.replace("{name}", profile?.name ?? workspace.name)}
               </Link>
             </section>
