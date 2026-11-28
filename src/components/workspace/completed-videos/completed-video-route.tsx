@@ -18,17 +18,19 @@ export function CompletedVideoRoute() {
   const rawRun = query.get("run") ?? "";
   const runId = Number(rawRun);
   const formatId = Number(query.get("format"));
+  const file = completedFile(query.get("file"));
   if (!workspace) return null;
 
   return (
     <WorkspaceShell>
-      <Button asChild variant="ghost" className="mb-4">
+      {/* A file page leads back to its video instead, from the detail. */}
+      {!file && <Button asChild variant="ghost" className="mb-4">
         <Link href={workspaceHref("videos", workspace.id)}>
           <ArrowLeft data-icon="inline-start" />{messages.studio.videos}
         </Link>
-      </Button>
+      </Button>}
       {/^[1-9]\d*$/.test(rawRun) && Number.isSafeInteger(runId) ? (
-        <CompletedVideoDetail key={`${workspace.id}-${runId}-${formatId}`} workspaceId={workspace.id} runId={runId} initialFormatId={formatId} file={completedFile(query.get("file"))} />
+        <CompletedVideoDetail key={`${workspace.id}-${runId}-${formatId}`} workspaceId={workspace.id} runId={runId} initialFormatId={formatId} file={file} />
       ) : (
         <>
           <PageHeader title={messages.completedVideo.details} />

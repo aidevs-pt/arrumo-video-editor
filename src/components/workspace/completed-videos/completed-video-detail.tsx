@@ -7,7 +7,7 @@ import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { completedSubtitleTracks } from "./completed-subtitle-tracks";
 import { PluginSurfaces } from "@/components/workspace/plugins/plugin-surfaces";
 import { invoke } from "@tauri-apps/api/core";
-import { Archive, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
+import { Archive, ArrowLeft, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -141,12 +141,6 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
   const finished = [...video.activity].reverse().find((entry) => entry.state === "completed");
   const completedAt = finished ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(finished.created_at * 1000)) : null;
   const crumbOutput = video.delivery.verified_outputs.find((output) => output.format_id === initialFormatId) ?? video.delivery.verified_outputs[0];
-  const fileCrumb = file === "subtitles" ? crumbOutput?.subtitles ?? copy.subtitleText : undefined;
-  useStudioTrail([
-    { label: studio.videos, href: workspaceHref("videos", workspaceId) },
-    { label: savedTitle, href: fileCrumb ? completedVideoHref(workspaceId, runId, crumbOutput?.format_id) : undefined },
-    ...(fileCrumb ? [{ label: fileCrumb }] : []),
-  ]);
   const [formatId, setFormatId] = useState(video.delivery.verified_outputs.find((output) => output.format_id === initialFormatId)?.format_id
     ?? video.delivery.verified_outputs[0]?.format_id);
   const selected = video.delivery.verified_outputs.find((output) => output.format_id === formatId);
@@ -217,8 +211,9 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const Icon = item.kind === "image" ? Image : item.kind === "audio" ? Music : Film;
     const mediaFile: CompletedFile = item.attachment_id !== undefined
       ? `attachment-${item.attachment_id}` : `media-${index + 1}`;
-    return <Button key={mediaFile} asChild size="sm" variant="outline" className="max-w-full">
-      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, mediaFile)}>
+    const current = file === mediaFile;
+    return <Button key={mediaFile} asChild size="sm" variant={current ? "secondary" : "outline"} className="max-w-full">
+      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, mediaFile)} aria-current={current ? "page" : undefined}>
         <Icon data-icon="inline-start" /><span className="truncate" title={item.name}>{item.name}</span>
       </Link>
     </Button>;
@@ -227,20 +222,30 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
   const textOutput = textIndex === undefined ? undefined : textOutputs[textIndex];
   const textFilename = (item: TextOutput, index: number) => `supplemental-${item.kind}-${index + 1}.txt`;
   const textLinks = textOutputs.map((item, index) => (
-    <Button key={index} asChild size="sm" variant="outline">
-      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, `text-${index + 1}`)}>
+    <Button key={index} asChild size="sm" variant={textIndex === index ? "secondary" : "outline"}>
+      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, `text-${index + 1}`)} aria-current={textIndex === index ? "page" : undefined}>
         <FileText data-icon="inline-start" />{copy[`supplemental_${item.kind}`]} {index + 1}
       </Link>
     </Button>
   ));
+  const fileCrumb = file === "subtitles" ? crumbOutput?.subtitles ?? copy.subtitleText
+    : mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : undefined);
+  useStudioTrail([
+    { label: studio.videos, href: workspaceHref("videos", workspaceId) },
+    { label: savedTitle, href: fileCrumb ? completedVideoHref(workspaceId, runId, crumbOutput?.format_id) : undefined },
+    ...(fileCrumb ? [{ label: fileCrumb }] : []),
+  ]);
+  const backToVideo = <Button asChild variant="ghost" className="mb-4 max-w-full">
+    <Link href={completedVideoHref(workspaceId, runId, selected?.format_id)}>
+      <ArrowLeft data-icon="inline-start" /><span className="truncate">{savedTitle}</span>
+    </Link>
+  </Button>;
   if (textIndex !== undefined || mediaIndex !== undefined || attachmentId !== undefined) {
     const outputFormat = formats.find(({ format }) => format.id === (mediaOutput?.format_id ?? textOutput?.format_id))?.format;
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);
     return <>
+      {backToVideo}
       <PageHeader title={<span className="hyphens-none">{filename}</span>} description={<>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</>}>
-          <Button asChild size="sm" variant="outline">
-            <Link href={completedVideoHref(workspaceId, runId, selected?.format_id)}>{copy.videoTab}</Link>
-          </Button>
           {attachmentId !== undefined && mediaOutput && <DetachCompletedMedia key={attachmentId}
             workspaceId={workspaceId} runId={runId} attachmentId={attachmentId} name={mediaOutput.name}
             onDetached={() => {
@@ -259,12 +264,9 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
 
   if (file === "subtitles" && selected) {
     return <>
+      {backToVideo}
       <PageHeader title={<span className="hyphens-none">{selected.subtitles ?? copy.subtitleText}</span>}
-        description={copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))}>
-        <Button asChild variant="outline" size="sm">
-          <Link href={completedVideoHref(workspaceId, runId, selected.format_id)}>{copy.videoTab}</Link>
-        </Button>
-      </PageHeader>
+        description={copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))} />
       <CompletedOutputPreview key={selected.format_id} workspaceId={workspaceId} runId={runId}
         formatId={selected.format_id} label={outputName(selected)} subtitleName={selected.subtitles ?? `${selected.format_id}.srt`} showTranscript />
       <section className="mt-6 border-t pt-4">
