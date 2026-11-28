@@ -4,7 +4,7 @@ import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, Plus, RectangleHorizontal, RectangleVertical, Upload } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -179,13 +179,20 @@ function PublishingWeek({ workspaceId, schedule }: { workspaceId: number; schedu
   const { locale } = useLocale();
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const today = localDate(new Date());
+  const week = useRef<HTMLOListElement>(null);
+  // On phones the week scrolls sideways; start it at today rather than Monday.
+  useEffect(() => {
+    const list = week.current;
+    const day = list?.querySelector<HTMLElement>("[data-today]");
+    if (list && day && list.scrollWidth > list.clientWidth) list.scrollLeft = day.offsetLeft - list.offsetLeft - 16;
+  }, []);
   return (
-    <ol className="grid auto-cols-[minmax(5.5rem,1fr)] grid-flow-col gap-1.5 scroll-fade-x overflow-x-auto pb-1 [scrollbar-width:none] sm:grid-flow-row sm:grid-cols-7 sm:overflow-visible sm:pb-0">
+    <ol ref={week} className="grid auto-cols-[minmax(5.5rem,1fr)] grid-flow-col gap-1.5 scroll-fade-x overflow-x-auto pb-1 [scrollbar-width:none] sm:grid-flow-row sm:grid-cols-7 sm:overflow-visible sm:pb-0">
       {weekDays().map((day) => {
         const date = localDate(day);
         const outputs = schedule.filter((output) => output.scheduled_date === date);
         return (
-          <li key={date} className={cn("flex min-h-36 min-w-0 flex-col gap-2 rounded-xl p-2",
+          <li key={date} data-today={date === today ? "" : undefined} className={cn("flex min-h-36 min-w-0 flex-col gap-2 rounded-xl p-2",
             outputs.length ? "border bg-card shadow-(--card-shadow)" : "", date === today && "bg-primary/6 outline-2 outline-primary dark:bg-primary/15")}>
             <span className="text-sm"><span className="font-bold">{weekday.format(day)}</span> <span className="text-muted-foreground tabular-nums">{day.getDate()}</span></span>
             {outputs.map((output) => {
