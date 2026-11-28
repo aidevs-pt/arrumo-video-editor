@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import { invoke } from "@tauri-apps/api/core";
 import { GlassBackdrop } from "@/components/glass/glass-backdrop";
 import { SidebarFrost } from "@/components/glass/sidebar-frost";
+import { useSheetScroll } from "./sheet-scroll";
 import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { PluginTourHost } from "@/components/workspace/plugins/plugin-tour";
 import { PluginIcon } from "@/lib/plugin-text";
@@ -60,6 +61,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
   const { messages } = useLocale();
   const { setOpenMobile, setOpen } = useSidebar();
   const pathname = usePathname().replace(/\/$/, "");
+  const sheet = useSheetScroll<HTMLDivElement>();
 
   useEffect(() => {
     // Medium windows keep the rail as icons so pages get their width; the person can still expand it.
@@ -212,11 +214,12 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
         </SidebarFooter>
       </Sidebar>
 
-      {/* The page is a sheet floating on the backdrop. The window still scrolls, so keyboard
-          scrolling and scroll restoration stay native; clip (not hidden) keeps sticky headers working. */}
-      <div className="flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:min-h-[calc(100svh-1rem)] md:overflow-clip md:rounded-2xl md:shadow-(--sheet-shadow)">
+      {/* The page is a sheet floating on the backdrop. From tablet width up the sheet scrolls, not
+          the window, so its frame and rounded corners stay in place and its scrollbar sits inside
+          it; the scroll padding keeps Next.js scrolling clear of the sticky top bar. */}
+      <div ref={sheet} data-page-sheet="" className="flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:h-[calc(100svh-1rem)] md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:shadow-(--sheet-shadow) md:[scroll-padding-top:3.5rem]">
         {workspace && <UsageBanner key={workspace.id} workspaceId={workspace.id} />}
-        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-border/70 bg-background/92 px-3 can-blur:backdrop-blur-md sm:px-5">
+        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-border/70 bg-background px-3 sm:px-5">
           <SidebarTrigger aria-label={copy.navigation} />
           <Breadcrumb aria-label={copy.location} className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
