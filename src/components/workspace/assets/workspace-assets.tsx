@@ -226,7 +226,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                         active && "bg-selected text-selected-foreground hover:bg-selected")}>
                       <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />
                       <span className="flex-1">{copy[kind === "all" ? "all" : kind === "image" ? "images" : kind === "audio" ? "audio" : "videos"]}</span>
-                      <span className={cn("rounded-[5px] px-1.5 text-sm tabular-nums", active ? "bg-white/15" : "bg-secondary")}>{kindCount(kind)}</span>
+                      <span className={cn("rounded-[5px] px-1.5 text-sm tabular-nums", active ? "bg-black/25" : "bg-secondary")}>{kindCount(kind)}</span>
                     </button>
                   </li>
                 );

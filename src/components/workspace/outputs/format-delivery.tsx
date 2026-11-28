@@ -396,7 +396,7 @@ export function FormatDelivery({
                 <section key={group.key} aria-labelledby={`group-${group.key}-${format.id}`} className="rounded-xl border bg-card p-4 sm:p-5">
                   {/* A switch here read as turning the output off; inherited values stay shown below. */}
                   <div className="mb-3 flex flex-wrap items-center gap-3">
-                    <h3 id={`group-${group.key}-${format.id}`} className="min-w-0 flex-1">{group.title}</h3>
+                    <h3 id={`group-${group.key}-${format.id}`} className="min-w-[min(100%,12rem)] flex-1">{group.title}</h3>
                     {on ? <>
                       <span className="rounded-md bg-attention px-2 py-1 text-xs font-semibold text-ink">
                         {copy.overriddenHere.replace("{value}", group.workspaceValue)}

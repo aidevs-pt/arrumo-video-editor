@@ -186,7 +186,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
         </section>
         <section>
           <h2 className="mb-2 group-title">{copy.nextUp}</h2>
-          {next ? <Link href={completedVideoHref(workspaceId, next.run_id, next.format_id)} className="text-muted-foreground hover:text-primary">
+          {next ? <Link href={completedVideoHref(workspaceId, next.run_id, next.format_id)} className="inline-block py-0.5 text-muted-foreground hover:text-anchor">
             {dateLabel.format(new Date(`${next.scheduled_date}T00:00:00Z`))}, <span className="font-semibold text-foreground">{next.title}</span> ({next.format_name})
           </Link> : <p className="text-muted-foreground">{copy.nothingScheduled}</p>}
         </section>

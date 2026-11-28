@@ -309,7 +309,7 @@ function AgentOption({ agent, description, selected }: {
               : (detected === false || failed) && <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
             <span className={cn(!detected && "text-muted-foreground")}>{failed ? copy.checkFailed : detected === undefined ? copy.checking : detected ? copy.detected : copy.notDetected}</span>
           </span>
-          {detected === false && <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => {
+          {detected === false && <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-anchor underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => {
             setGuideError(false);
             void invoke("open_agent_setup_guide", { provider: agent.id }).catch(() => setGuideError(true));
           }}>{copy.guide}<ArrowUpRight aria-hidden="true" className="size-3.5" /></button>}

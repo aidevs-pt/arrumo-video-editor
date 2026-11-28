@@ -627,7 +627,7 @@ function AgentSetupHelp({ provider }: { provider: string }) {
             <span className={cn(!detected && "text-muted-foreground")}>{failed ? copy.checkFailed
               : detected === undefined ? copy.checking : detected ? copy.detected : copy.notDetected}</span>
           </span>
-          <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-anchor underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => {
               setGuideError(false);
               void invoke("open_agent_setup_guide", { provider }).catch(() => setGuideError(true));

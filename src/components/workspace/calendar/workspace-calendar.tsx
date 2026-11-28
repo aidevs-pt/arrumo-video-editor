@@ -217,7 +217,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                         outside && "bg-secondary/60", dropTarget === date && "bg-accent")}>
                       <time dateTime={date} aria-current={date === today ? "date" : undefined}
                         className={cn("mb-1.5 inline-grid size-7 place-items-center rounded-full text-sm tabular-nums aria-[current=date]:bg-primary aria-[current=date]:font-bold aria-[current=date]:text-primary-foreground",
-                          outside ? "text-muted-foreground/70" : "text-muted-foreground")}>{Number(date.slice(-2))}</time>
+                          "text-muted-foreground")}>{Number(date.slice(-2))}</time>
                       <OutputList rows={byDate.get(date) ?? []} workspaceId={workspaceId} />
                     </section>
                   );
