@@ -62,7 +62,7 @@ export function ProfileBrand({ workspaceId, profile }: {
         </ul> : <p className="mb-4 text-sm text-muted-foreground">{copy.noBrandColors}</p>}
         {brand.images.length > 0 && <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
           {brand.images.map((image) => (
-            <li key={image.asset_id}><AssetThumbnail workspaceId={workspaceId} assetId={image.asset_id} kind="image" className="aspect-square w-full" /></li>
+            <li key={image.asset_id}><AssetThumbnail workspaceId={workspaceId} assetId={image.asset_id} kind="image" fit="auto" className="aspect-square w-full" /></li>
           ))}
         </ul>}
       </section>
@@ -76,7 +76,7 @@ export function ProfileBrand({ workspaceId, profile }: {
         {brand.profileImages.length ? <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {brand.profileImages.map((image) => (
             <li key={image.id} className="min-w-0">
-              <AssetThumbnail workspaceId={workspaceId} assetId={image.id} kind="image" className="aspect-square w-full" />
+              <AssetThumbnail workspaceId={workspaceId} assetId={image.id} kind="image" fit="auto" className="aspect-square w-full" />
               <p className="mt-1 truncate text-sm">{image.name}</p>
             </li>
           ))}

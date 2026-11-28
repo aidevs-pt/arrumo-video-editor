@@ -22,7 +22,7 @@ import { ConfirmTitleDelete } from "@/components/workspace/confirm-title-delete"
 import { AssetDetailsPanel } from "./asset-details-panel";
 import { type DescribedAssets, type DescriptionPlan, type DescriptionState, DescriptionNotice } from "./asset-description-notice";
 import { type AssetRemoval, describeUses } from "./asset-removal";
-import { AssetThumbnail } from "./asset-thumbnail";
+import { AssetThumbnail, libraryFit } from "./asset-thumbnail";
 
 const kinds = ["image", "audio", "video"] as const;
 export type MediaKind = typeof kinds[number];
@@ -334,7 +334,8 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                           isNew && "border-attention hover:border-attention", checked && "border-primary hover:border-primary")}>
                           <button type="button" className="block text-start" onClick={() => setSelected([asset.id])}
                             aria-label={`${messages.assets.edit}, ${asset.name}`}>
-                            <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind} className="aspect-[4/3] w-full" />
+                            <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
+                              {...libraryFit(asset)} className="aspect-[4/3] w-full" />
                           </button>
                           {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-[5px] bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
                           <Checkbox className="absolute end-2.5 top-2.5 bg-card" checked={checked}

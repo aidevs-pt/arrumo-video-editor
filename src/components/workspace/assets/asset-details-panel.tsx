@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { IconAction } from "../icon-action";
 import { type AssetRemoval, removalOutcome } from "./asset-removal";
-import { AssetPlayer, AssetThumbnail } from "./asset-thumbnail";
+import { AssetPlayer, AssetThumbnail, libraryFit } from "./asset-thumbnail";
 import { AudioTransformDialog, type AudioTransformProvider } from "./audio-transform-dialog";
 import { DubDialog, type DubbingProvider } from "./dub-dialog";
 import type { Asset, AssetOrganization } from "./workspace-assets";
@@ -173,7 +173,8 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
           <li key={asset.id} className={single ? "w-full" : undefined}>
             {single && asset.kind !== "image"
               ? <AssetPlayer workspaceId={workspaceId} assetId={asset.id} kind={asset.kind} label={asset.name} />
-              : <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind} className={single ? "aspect-video w-full" : "aspect-[4/3] w-16"} />}
+              : <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
+                {...libraryFit(asset)} className={single ? "aspect-video w-full" : "aspect-[4/3] w-16"} />}
           </li>
         ))}
         {assets.length > 6 && <li className="grid aspect-[4/3] w-16 place-items-center rounded-thumb bg-secondary text-sm font-bold">+{assets.length - 6}</li>}

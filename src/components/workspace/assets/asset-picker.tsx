@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
-import { AssetThumbnail } from "./asset-thumbnail";
+import { AssetThumbnail, libraryFit } from "./asset-thumbnail";
 import type { Asset, AssetOrganization, MediaKind } from "./workspace-assets";
 
 const kindIcons = { image: ImageIcon, audio: AudioLines, video: Film };
@@ -200,7 +200,7 @@ export function AssetPicker({
                     "focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                     selected ? "border-primary" : "border-transparent hover:border-border")}>
                   <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
-                    fit={asset.kind === "image" ? "contain" : "cover"} transparency={asset.kind === "image"} className="aspect-[4/3] w-full" />
+                    {...libraryFit(asset)} className="aspect-[4/3] w-full" />
                   {selected && <span aria-hidden="true" className="absolute end-3 top-3 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm">
                     <Check className="size-4" />
                   </span>}
