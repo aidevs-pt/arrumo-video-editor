@@ -305,7 +305,7 @@ export function ActionResult({ result }: { result: string }) {
 function ResultBlock({ name, text }: { name: string; text: string }) {
   return <div className="flex min-w-0 flex-col gap-1.5">
     <div className="flex items-center justify-between gap-2">
-      <span className="text-xs font-bold text-muted-foreground uppercase">{name}</span>
+      <span className="text-sm font-bold text-muted-foreground">{name}</span>
       <CopyButton value={text} />
     </div>
     <pre tabIndex={0} className="max-h-72 overflow-auto rounded-md border bg-muted p-3 text-xs whitespace-pre-wrap">{text}</pre>

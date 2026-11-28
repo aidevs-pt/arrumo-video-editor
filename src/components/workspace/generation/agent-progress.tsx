@@ -102,7 +102,7 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
           <div className="max-h-96 scroll-fade overflow-y-auto pe-1" role="log" aria-live="polite">
             {groups.map((group, groupIndex) => (
               <div key={group.key} className="flex flex-col gap-3 pb-4 last:pb-0">
-                <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                <p className="text-sm font-bold text-muted-foreground">
                   {group.round > 1
                     ? copy.stageRound.replace("{stage}", stageLabel(group.stage)).replace("{round}", String(group.round))
                     : stageLabel(group.stage)}
