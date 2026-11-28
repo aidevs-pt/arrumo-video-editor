@@ -16,7 +16,7 @@ export type ShaderUniforms = Record<string, number | [number, number] | [number,
  * The shader receives `u_resolution` (render pixels), `u_ratio` (render pixels per CSS pixel),
  * `u_time` (seconds) and every entry of `uniforms`.
  * Write the colour to `out vec4 color`. */
-export function ShaderCanvas({ fragment, uniforms = {}, scale = 0.5, fps = 30, still = 2, until, fallback = null, className }: {
+export function ShaderCanvas({ fragment, uniforms = {}, scale = 0.5, fps = 30, still = 2, until, redraw, fallback = null, className }: {
   fragment: string;
   uniforms?: ShaderUniforms;
   /** Render size relative to the CSS size times the device pixel ratio. */
@@ -26,12 +26,15 @@ export function ShaderCanvas({ fragment, uniforms = {}, scale = 0.5, fps = 30, s
   still?: number;
   /** Stop after this many seconds and keep the last frame; for animations that come to rest. */
   until?: number;
+  /** A frame at rest is drawn again when this changes, with the current uniforms. */
+  redraw?: string | number;
   /** Shown instead when WebGL2 is missing or the shader does not compile. */
   fallback?: ReactNode;
   className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef(uniforms);
+  const repaint = useRef<() => void>(() => {});
   const [failed, setFailed] = useState(false);
   live.current = uniforms;
 
@@ -113,7 +116,8 @@ export function ShaderCanvas({ fragment, uniforms = {}, scale = 0.5, fps = 30, s
     }
 
     const resting = () => reduced() || (until !== undefined && (performance.now() - start) / 1000 >= until);
-    const observer = new ResizeObserver(() => { if (resting()) draw(reduced() ? still : until ?? still); });
+    repaint.current = () => { if (resting()) draw(reduced() ? still : until ?? still); };
+    const observer = new ResizeObserver(() => repaint.current());
     observer.observe(element);
     const motion = new MutationObserver(run);
     motion.observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduce-motion"] });
@@ -124,10 +128,13 @@ export function ShaderCanvas({ fragment, uniforms = {}, scale = 0.5, fps = 30, s
       observer.disconnect();
       motion.disconnect();
       document.removeEventListener("visibilitychange", run);
+      repaint.current = () => {};
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     };
   }, [fragment, scale, fps, still, until]);
+
+  useEffect(() => repaint.current(), [redraw]);
 
   if (failed) return fallback;
   return <canvas ref={canvas} aria-hidden="true" className={cn("pointer-events-none block size-full", className)} />;

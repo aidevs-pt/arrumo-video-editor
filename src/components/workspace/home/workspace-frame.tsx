@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { invoke } from "@tauri-apps/api/core";
 import { GlassBackdrop } from "@/components/glass/glass-backdrop";
+import { SidebarFrost } from "@/components/glass/sidebar-frost";
 import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { PluginTourHost } from "@/components/workspace/plugins/plugin-tour";
 import { PluginIcon } from "@/lib/plugin-text";
@@ -106,6 +107,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
     <>
       <GlassBackdrop />
       <Sidebar variant="floating" collapsible="icon" mobileTitle={copy.navigation}>
+        <SidebarFrost />
         <SidebarHeader className="relative gap-2 px-2 pt-3 pb-2 max-md:pe-12">
           <Button variant="ghost" size="icon" className="size-8 absolute end-2 top-5 text-sidebar-foreground hover:bg-white/15 hover:text-sidebar-foreground md:hidden"
             onClick={() => setOpenMobile(false)} aria-label={copy.closeNavigation}><X /></Button>
