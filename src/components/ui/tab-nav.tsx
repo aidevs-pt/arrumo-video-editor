@@ -13,7 +13,8 @@ export function TabNav({ label, items, className }: { label: string; items: TabN
   const underline = useId();
   return (
     <div className={cn("relative before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border", className)}>
-      <nav aria-label={label} className="relative z-[1] flex gap-x-1 scroll-fade-x overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* layoutScroll: the underline measures from the right place when the row is scrolled. */}
+      <motion.nav layoutScroll aria-label={label} className="relative z-[1] flex gap-x-1 scroll-fade-x overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map((item) => (
           <Link key={item.id} href={item.href} aria-current={item.current ? "page" : undefined}
             className={cn("relative inline-flex min-h-11 shrink-0 items-center gap-2 rounded-t-md px-3 font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
@@ -25,7 +26,7 @@ export function TabNav({ label, items, className }: { label: string; items: TabN
             )}
           </Link>
         ))}
-      </nav>
+      </motion.nav>
     </div>
   );
 }
