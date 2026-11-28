@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export function WorkspaceShell({ className, ...props }: ComponentProps<"main">) {
@@ -86,4 +87,25 @@ export function BackLink({ href, onClick, disabled, onColor, children }: {
   return href
     ? <Button asChild variant="ghost" className={className}><Link href={href}>{content}</Link></Button>
     : <Button type="button" variant="ghost" className={className} disabled={disabled} onClick={onClick}>{content}</Button>;
+}
+
+/** Placeholder shapes while a page or section loads, in the shape of what will arrive. */
+export function LoadingShapes({ label, shape, className }: { label: string; shape: "text" | "tiles" | "cards" | "page"; className?: string }) {
+  return (
+    <div role="status" aria-label={label} className={cn("flex flex-col gap-4", className)}>
+      {shape === "page" && <>
+        <Skeleton className="h-2 w-20" />
+        <Skeleton className="h-12 w-[min(32rem,80%)]" />
+        <Skeleton className="h-5 w-[min(24rem,70%)]" />
+        <Skeleton className="mt-6 h-10 w-full" />
+      </>}
+      {shape === "text" && ["w-full", "w-11/12", "w-4/5", "w-2/3"].map((width) => <Skeleton key={width} className={cn("h-4", width)} />)}
+      {shape === "tiles" && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-4">
+        {[0, 1, 2, 3, 4, 5].map((index) => <div key={index} className="flex flex-col gap-2"><Skeleton className="h-20" /><Skeleton className="h-4 w-2/3" /></div>)}
+      </div>}
+      {(shape === "cards" || shape === "page") && <div className="grid gap-4 md:grid-cols-2">
+        {[0, 1].map((index) => <Skeleton key={index} className="h-40 rounded-xl" />)}
+      </div>}
+    </div>
+  );
 }

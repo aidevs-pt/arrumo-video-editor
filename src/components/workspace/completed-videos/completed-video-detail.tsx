@@ -11,7 +11,7 @@ import { Archive, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -104,12 +104,10 @@ export function CompletedVideoDetail({ workspaceId, runId, initialFormatId, file
         {loadError ? (
           <Alert variant="destructive">
             <AlertDescription>{copy.loadError}</AlertDescription>
-            <AlertAction>
-              <Button size="sm" variant="outline" onClick={() => {
+            <Button variant="outline" onClick={() => {
                 setLoadError(false);
                 setAttempt((current) => current + 1);
               }}>{queue.retry}</Button>
-            </AlertAction>
           </Alert>
         ) : (
           <div className="flex flex-col gap-4" role="status" aria-label={copy.loading}>
@@ -251,7 +249,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
       </PageHeader>
       {mediaOutput ? <SupplementalMediaPreview key={file}
         workspaceId={workspaceId} runId={runId} index={mediaIndex} media={mediaOutput} />
-        : textOutput ? <article className="max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-lg border bg-card p-5">
+        : textOutput ? <article className="max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-xl border bg-card p-5">
         {textOutput.text}
       </article> : <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
       <div className="mt-6 flex flex-wrap gap-2">{textLinks}{mediaLinks}</div>

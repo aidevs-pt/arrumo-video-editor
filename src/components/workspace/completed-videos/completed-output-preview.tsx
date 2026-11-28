@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { StatusNote } from "@/components/ui/status-note";
 import { CodecHint } from "@/components/workspace/media/codec-hint";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -139,8 +139,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{copy[error]}{error === "playbackError" && <CodecHint />}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="sm" onClick={() => {
+          <Button variant="outline" onClick={() => {
               setPreview(undefined);
               setTrack(undefined);
               setSeekable(false);
@@ -148,7 +147,6 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
               setError(undefined);
               setAttempt((current) => current + 1);
             }}>{queue.retry}</Button>
-          </AlertAction>
         </Alert>
       ) : !preview ? (
         <div role="status" aria-label={copy.loadingPreview}>

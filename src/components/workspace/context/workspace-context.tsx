@@ -5,7 +5,7 @@ import { WorkspaceSettingsHeading } from "@/components/workspace/settings/worksp
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { LoadingShapes, WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -73,7 +73,7 @@ export function WorkspaceContext({ workspace }: {
                 setAttempt((current) => current + 1);
               }}>{copy.retry}</Button>
             </Alert>
-          ) : markdown === undefined ? <p role="status">{copy.loading}</p> : (
+          ) : markdown === undefined ? <LoadingShapes label={copy.loading} shape="text" /> : (
             <div className="flex flex-col gap-5">
             <ContextResearch workspaceId={workspace.id} startOpen={blank === true} onDraft={(draft) => {
               setMarkdown(draft);

@@ -40,7 +40,7 @@ export function WorkspaceAppearancePage({ workspace }: { workspace: Workspace })
   const { messages: { workspaces: copy } } = useLocale();
   return <WorkspaceShell>
     <WorkspaceSettingsHeading workspace={workspace} current="appearance" />
-    <p className="mb-6 flex max-w-[70ch] items-start gap-2.5 rounded-lg border bg-card px-4 py-3 text-sm">
+    <p className="mb-6 flex max-w-[70ch] items-start gap-2.5 rounded-xl border bg-card px-4 py-3 text-sm">
       <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /><span>{copy.customizeHint} {copy.appearanceNotGeneration}</span>
     </p>
     <WorkspaceAppearance workspace={workspace} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileType, Trash2 } from "lucide-react";
@@ -86,14 +87,14 @@ export function WorkspaceBrandFonts({ workspaceId }: { workspaceId: number }) {
       <h2 id="brand-fonts" className="section-title">{copy.title}</h2>
       <p className="mt-1 max-w-prose text-muted-foreground">{copy.description}</p>
       {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
-      {!fonts ? !error && <p role="status" className="mt-4">{copy.loading}</p> : (
+      {!fonts ? !error && <LoadingShapes label={copy.loading} shape="cards" className="mt-4" /> : (
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {ROLES.map((role) => {
             const regular = drawn(role, "regular");
             const bold = drawn(role, "bold");
             const family = (font?: BrandFont) => font && loaded.has(font.sha256) ? `"arrumo-${font.sha256}", sans-serif` : undefined;
             return (
-              <article key={role} aria-labelledby={`brand-font-${role}`} className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4">
+              <article key={role} aria-labelledby={`brand-font-${role}`} className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4">
                 <header>
                   <h3 id={`brand-font-${role}`}>{copy.roles[role]}</h3>
                   <p className="text-sm text-muted-foreground">{copy.uses[role]}</p>

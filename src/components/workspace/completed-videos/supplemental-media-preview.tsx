@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
@@ -29,11 +29,11 @@ export function SupplementalMediaPreview({ workspaceId, runId, index, media }: {
 
   if (failed) return <Alert variant="destructive">
     <AlertDescription>{messages.completedVideo.previewError}</AlertDescription>
-    <AlertAction><Button variant="outline" size="sm" onClick={() => {
+    <Button variant="outline" onClick={() => {
       setUrl(undefined);
       setFailed(false);
       setAttempt((current) => current + 1);
-    }}>{messages.queue.retry}</Button></AlertAction>
+    }}>{messages.queue.retry}</Button>
   </Alert>;
 
   if (!url) return <Skeleton className="h-36 max-w-xl" role="status" aria-label={messages.completedVideo.loadingPreview} />;

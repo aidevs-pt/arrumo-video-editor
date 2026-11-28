@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { LoadingShapes, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { useDesktopDeepLinks } from "./use-desktop-deep-links";
 import { useSystemNotifications } from "./use-system-notifications";
@@ -89,7 +89,7 @@ export function WorkspaceRouter({ children }: { children: ReactNode }) {
         onUpdate={(entry) => setWorkspaces((current) => current.map((item) => item.id === entry.id ? entry : item))}>
         {!view || workspace ? children : (
           <WorkspaceShell>
-            {status === "loading" ? <p role="status">{copy.loading}</p> : (
+            {status === "loading" ? <LoadingShapes label={copy.loading} shape="page" /> : (
               <Alert>
                 <AlertDescription>{status === "browser" ? copy.desktop : status === "error" ? copy.loadError : copy.missing}</AlertDescription>
                 {status === "error" ? <Button variant="outline" onClick={load}>{copy.retry}</Button>

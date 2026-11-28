@@ -59,7 +59,7 @@ export function ProfileBrand({ workspaceId, profile }: {
               {name ? <><span className="font-semibold">{name}</span><span className="text-muted-foreground">{hex}</span></> : hex}
             </li>
           ))}
-        </ul> : <p className="mb-4 text-sm text-muted-foreground">{copy.noBrandColors}</p>}
+        </ul> : <p className="mb-4 text-muted-foreground">{copy.noBrandColors}</p>}
         {brand.images.length > 0 && <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
           {brand.images.map((image) => (
             <li key={image.asset_id}><AssetThumbnail workspaceId={workspaceId} assetId={image.asset_id} kind="image" fit="auto" className="aspect-square w-full" /></li>
@@ -80,7 +80,7 @@ export function ProfileBrand({ workspaceId, profile }: {
               <p className="mt-1 truncate text-sm">{image.name}</p>
             </li>
           ))}
-        </ul> : <p className="border-y py-4 text-muted-foreground">{copy.noProfileImages}</p>}
+        </ul> : <p className="text-muted-foreground">{copy.noProfileImages}</p>}
       </section>
     </div>
   );

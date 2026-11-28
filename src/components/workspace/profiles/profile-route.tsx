@@ -16,7 +16,7 @@ import { firstLine } from "@/components/workspace/home/studio-dashboard";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
-import { PageHeader, WorkspaceShell, pageTitleClass } from "@/components/workspace/layout";
+import { LoadingShapes, PageHeader, WorkspaceShell, pageTitleClass } from "@/components/workspace/layout";
 import { WorkspaceMotionLibrary } from "@/components/workspace/motion-library/workspace-motion-library";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -85,10 +85,12 @@ export function ProfileRoute() {
 
   return (
     <WorkspaceShell>
-      <PageHeader title={copy.title} />
-      {valid && !resolved ? <p role="status">{copy.loading}</p> : <>
-        <Alert variant="destructive"><AlertDescription>{copy.missingProfile}</AlertDescription></Alert>
-        <Button variant="outline" className="mt-4" onClick={() => navigate("profiles")}>{copy.back}</Button>
+      {valid && !resolved ? <LoadingShapes label={copy.loading} shape="page" /> : <>
+        <PageHeader title={copy.title} />
+        <Alert variant="destructive">
+          <AlertDescription>{copy.missingProfile}</AlertDescription>
+          <Button variant="outline" onClick={() => navigate("profiles")}>{copy.back}</Button>
+        </Alert>
       </>}
     </WorkspaceShell>
   );

@@ -230,7 +230,7 @@ function FoundItems({ workspaceId, draft }: { workspaceId: number; draft: Draft 
   }
 
   return (
-    <section aria-labelledby="found-items" className="flex flex-col gap-4 rounded-lg border p-3">
+    <section aria-labelledby="found-items" className="flex flex-col gap-4 rounded-xl border p-3">
       <div>
         <h3 id="found-items" className="text-sm">{copy.foundTitle}</h3>
         <p className="text-sm text-muted-foreground">{copy.foundIntro}</p>
