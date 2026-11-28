@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { invoke } from "@tauri-apps/api/core";
 import { GlassBackdrop } from "@/components/glass/glass-backdrop";
 import { NavPill, navItemClass } from "@/components/glass/nav-pill";
@@ -217,15 +218,16 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
           <SidebarTrigger aria-label={copy.navigation} />
           <Breadcrumb aria-label={copy.location} className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
-              <BreadcrumbItem className="min-w-0">
+              {/* Phones keep the last two places; the page's back link covers the rest. */}
+              <BreadcrumbItem className={cn("min-w-0", (trail?.length ?? 0) >= 2 && "max-sm:hidden")}>
                 {workspace ? <BreadcrumbLink asChild className="truncate">
                   <Link href={`/?workspace=${workspace.id}`}>{workspace.name}</Link>
                 </BreadcrumbLink> : <BreadcrumbPage>{pathname === "/settings" ? sectionLabel : messages.workspaces.title}</BreadcrumbPage>}
               </BreadcrumbItem>
               {workspace && (trail ?? [{ label: sectionLabel }]).map((item, index, items) => (
                 <Fragment key={`${index}-${item.label}`}>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbSeparator className={cn(items.length >= 2 && index <= items.length - 2 && "max-sm:hidden")} />
+                  <BreadcrumbItem className={cn("min-w-0", index < items.length - 2 && "max-sm:hidden")}>
                     {item.href && index < items.length - 1
                       ? <BreadcrumbLink asChild className="truncate"><Link href={item.href}>{item.label}</Link></BreadcrumbLink>
                       : <BreadcrumbPage className="truncate font-semibold">{item.label}</BreadcrumbPage>}
