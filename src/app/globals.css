@@ -223,6 +223,16 @@
   html:not([data-platform="mac"]) body {
     scrollbar-color: var(--input) transparent;
   }
+  /* From tablet width up the window's scrollbar sits on the cobalt backdrop, beside the page sheet.
+     The window takes the root's colours; body keeps the paper ones for everything inside it. */
+  @media (width >= 48rem) {
+    html:not([data-platform="mac"]) {
+      scrollbar-color: oklch(100% 0 0 / 32%) transparent;
+    }
+    html[data-platform="mac"]::-webkit-scrollbar-thumb {
+      background: oklch(100% 0 0 / 32%) padding-box;
+    }
+  }
   /* Resolved here, like scrollbar-color, so dark panels keep the same thumb. */
   html[data-platform="mac"] body {
     --scrollbar-thumb: var(--input);
