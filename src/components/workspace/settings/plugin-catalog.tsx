@@ -2,7 +2,7 @@
 
 import { PluginIcon, usePluginText } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
-import { GitBranch, PackagePlus, Sparkles } from "lucide-react";
+import { GitBranch, PackagePlus, Play } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -173,7 +173,7 @@ export function PluginCatalog() {
             </DialogContent>
           </Dialog>
           <Button variant="ghost" onClick={() => replayPluginTour()} disabled={!plugins}>
-            <Sparkles data-icon="inline-start" />
+            <Play data-icon="inline-start" />
             {tourCopy.replay}
           </Button>
           </div>

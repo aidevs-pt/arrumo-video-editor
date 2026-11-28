@@ -4,7 +4,7 @@ import { StatusNote } from "@/components/ui/status-note";
 import { PlacedPluginActions } from "@/components/workspace/plugins/placed-actions";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Check, ChevronDown, MessageSquare, CircleCheck, Clapperboard, Film, Image as ImageIcon, Music, PencilLine, Sparkles, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, MessageSquare, CircleCheck, Clapperboard, Film, Image as ImageIcon, Music, PencilLine, Shapes, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { isScriptSections, ScriptSectionReview } from "./script-section-review";
 import { AgentProgress } from "./agent-progress";
@@ -709,7 +709,7 @@ function AssetPlan({ workspaceId, runId, resultId, plan, agent }: { workspaceId:
           <p className="text-sm font-semibold text-muted-foreground">{section}</p>
           <ul className="flex flex-col divide-y rounded-lg border">
             {plan.filter((entry) => (entry.section || copy.assetPlanAnywhere) === section).map((entry, index) => {
-              const Icon = placementIcons[entry.kind] ?? Sparkles;
+              const Icon = placementIcons[entry.kind] ?? Shapes;
               return (
                 <li key={index} className="flex flex-col gap-2 px-3 py-2 text-sm">
                   <div className="flex items-start gap-3">

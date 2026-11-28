@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { CalendarDays, FileText, Film, ImageIcon, MonitorPlay, Palette, Plus, Upload, WandSparkles } from "lucide-react";
+import { CalendarDays, FileText, Film, ImageIcon, MonitorPlay, Palette, Plus, Upload, Shapes } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -43,7 +43,7 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
             { label: messages.profiles.brand, icon: Palette, href: `${profileHref(workspaceId, profile.id)}&tab=brand` },
             { label: messages.profiles.assets, icon: ImageIcon, href: `${profileHref(workspaceId, profile.id)}&tab=assets` },
             { label: messages.profiles.outputs, icon: MonitorPlay, href: `${profileHref(workspaceId, profile.id)}&tab=outputs` },
-            { label: messages.profileHub.animations, icon: WandSparkles, href: `${profileHref(workspaceId, profile.id)}&tab=animations` },
+            { label: messages.profileHub.animations, icon: Shapes, href: `${profileHref(workspaceId, profile.id)}&tab=animations` },
             { label: messages.profileHub.calendar, icon: CalendarDays, href: `${profileHref(workspaceId, profile.id)}&tab=calendar` },
             { label: messages.profileHub.generate.replace("{profile}", profile.name), icon: Upload, group: true, href: `${workspaceHref("drafts", workspaceId, profile.id)}&compose=1` },
           ]}>

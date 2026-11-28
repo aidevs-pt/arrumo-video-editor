@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { madeProfileFormats } from "@/lib/profile-formats";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FileUp, RectangleHorizontal, RectangleVertical, Sparkles, Trash2, X } from "lucide-react";
+import { FileUp, RectangleHorizontal, RectangleVertical, ScanText, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -181,7 +181,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
       </ul>
       <div className="flex flex-col gap-1.5">
         <Button variant="outline" disabled={busy || describing} onClick={onDescribe}>
-          <Sparkles data-icon="inline-start" />{copy.describeWithAgent}
+          <ScanText data-icon="inline-start" />{copy.describeWithAgent}
         </Button>
         <p className="text-xs text-muted-foreground">{copy.describeHint}</p>
       </div>

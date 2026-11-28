@@ -2,7 +2,7 @@
 
 import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
-import { Blocks, Sparkles, WandSparkles } from "lucide-react";
+import { Blocks, Shapes, Wand } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -53,13 +53,13 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
     }
   }
 
-  const Icon = basedOn ? WandSparkles : making ? Blocks : Sparkles;
+  const Icon = making ? Blocks : Wand;
   const action = basedOn ? copy.changeWithAgent : copy.generate;
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!working) { setFailure(undefined); setOpen(next); } }}>
       <DialogTrigger asChild>
         <Button type="button" variant={basedOn ? "outline" : "default"} disabled={disabled} className={className}>
-          {basedOn ? <WandSparkles data-icon="inline-start" /> : <Sparkles data-icon="inline-start" />}{action}
+          <Wand data-icon="inline-start" />{action}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
@@ -76,7 +76,7 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
               className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2"
               onValueChange={(value) => { if (value) setChoice(value as typeof choice); }}>
               {(["motion", "component"] as const).map((value) => {
-                const ItemIcon = value === "motion" ? Sparkles : Blocks;
+                const ItemIcon = value === "motion" ? Shapes : Blocks;
                 return <ToggleGroupItem key={value} value={value}
                   className="h-auto flex-col items-start gap-1 rounded-lg! px-3 py-2.5 text-start whitespace-normal">
                   <span className="flex items-center gap-2 font-semibold"><ItemIcon aria-hidden="true" />{value === "motion" ? copy.makeMotion : copy.makeComponent}</span>

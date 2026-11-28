@@ -52,15 +52,15 @@ export function VideoCatalogHeader({ workspaceId, active, count }: {
   ] as const;
 
   return (
-    <header className="mb-5">
-      <PageHeader title={copy.title} description={copy.description} className="mb-0 pb-4">
+    <header className="mb-8">
+      <PageHeader title={copy.title} description={copy.description} className="mb-0">
         <Button asChild>
           <Link href={`${workspaceHref("drafts", workspaceId)}&compose=1`}>
             <Upload data-icon="inline-start" />{copy.generate}
           </Link>
         </Button>
       </PageHeader>
-      <TabNav label={copy.title} items={sections.map(({ id, label }) => ({
+      <TabNav label={copy.title} className="mt-8" items={sections.map(({ id, label }) => ({
         id, href: workspaceHref(id, workspaceId), current: id === active, label: <>
           {label}
           {counts && (id === "generations" && counts.reviews > 0

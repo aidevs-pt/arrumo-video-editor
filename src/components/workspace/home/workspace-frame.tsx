@@ -6,7 +6,7 @@ import { useSheetScroll } from "./sheet-scroll";
 import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { PluginTourHost } from "@/components/workspace/plugins/plugin-tour";
 import { PluginIcon } from "@/lib/plugin-text";
-import { CalendarDays, Check, ChevronDown, Download, Film, FolderCog, House, Images, Plus, Puzzle, Settings2, WandSparkles, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Download, Film, FolderCog, House, Images, Plus, Puzzle, Settings2, Shapes, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -183,7 +183,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
                   <SidebarMenuItem><NavLink href={workspaceHref("assets", workspace.id)} active={view === "assets" && !onProfile} label={messages.assets.title} icon={Images} /></SidebarMenuItem>
                   <SidebarMenuItem>
                     <NavLink href={workspaceHref("motion-library", workspace.id)}
-                      active={view === "motion-library" && !onProfile && !query.get("profile")} label={messages.profileHub.animations} icon={WandSparkles} />
+                      active={view === "motion-library" && !onProfile && !query.get("profile")} label={messages.profileHub.animations} icon={Shapes} />
                   </SidebarMenuItem>
                 </SidebarMenu>
               </SidebarGroupContent>

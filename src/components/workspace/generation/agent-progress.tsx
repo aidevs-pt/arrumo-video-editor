@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { BrainIcon, Clapperboard, FolderSearch, ImagesIcon, PackageSearch, SearchIcon, SparklesIcon, TriangleAlert } from "lucide-react";
+import { BrainIcon, Clapperboard, FolderSearch, ImagesIcon, PackageSearch, SearchIcon, BookOpenIcon, PenLineIcon, TriangleAlert } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -119,10 +119,10 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
                   return (
                     <div key={log.id} className="flex flex-col gap-3">
                       {material && <ChainOfThoughtStep icon={FolderSearch} label={copy.lookingAtMaterial} status="complete" />}
-                      {others.length === 0 && live && <ChainOfThoughtStep icon={SparklesIcon} label={copy.reading} status="active" />}
+                      {others.length === 0 && live && <ChainOfThoughtStep icon={BookOpenIcon} label={copy.reading} status="active" />}
                       {outcome && <ChainOfThoughtStep icon={outcome === "material" ? PackageSearch : ImagesIcon} label={copy[outcome === "material" ? "askedForMaterial" : outcome === "adjusted" ? "adjustedAnimations" : "checkedAnimations"]} status="complete" />}
                       {others.map((step, index) => (
-                        <ChainOfThoughtStep key={`${index}:${step.text}`} icon={step.kind === "thinking" ? BrainIcon : SparklesIcon}
+                        <ChainOfThoughtStep key={`${index}:${step.text}`} icon={step.kind === "thinking" ? BrainIcon : PenLineIcon}
                           label={step.text} status={live && index === others.length - 1 ? "active" : "complete"} />
                       ))}
                       {log.status === "failed" && log.problem && <ChainOfThoughtStep icon={TriangleAlert} label={log.problem} status="complete" />}
@@ -139,7 +139,7 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
                 {groupIndex === groups.length - 1 && !running && <ChainOfThoughtStep icon={Clapperboard} label={copy.hostWork} status="active" />}
               </div>
             ))}
-            {groups.length === 0 && <ChainOfThoughtStep icon={SparklesIcon} label={copy.reading} status="active" />}
+            {groups.length === 0 && <ChainOfThoughtStep icon={BookOpenIcon} label={copy.reading} status="active" />}
             <div ref={end} />
           </div>
         </ChainOfThoughtContent>

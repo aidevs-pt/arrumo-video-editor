@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { Copy, PanelRight, Pencil, Plus, Sparkles, SquareCheck, SquareMinus, Trash2, Volume2, X } from "lucide-react";
+import { Copy, PanelRight, Pencil, Plus, Shapes, SquareCheck, SquareMinus, Trash2, Volume2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -261,7 +261,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
       )
         : items.length === 0 ? <Empty className="min-h-56 rounded-xl border border-dashed">
           <EmptyHeader>
-            <EmptyMedia variant="icon"><Sparkles /></EmptyMedia>
+            <EmptyMedia variant="icon"><Shapes /></EmptyMedia>
             <EmptyTitle>{copy.empty}</EmptyTitle>
             <EmptyDescription>{videos.length ? copy.emptyGenerate : copy.emptyGenerateOnly}</EmptyDescription>
           </EmptyHeader>
