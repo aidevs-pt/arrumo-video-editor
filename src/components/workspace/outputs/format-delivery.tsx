@@ -2,10 +2,10 @@
 
 import { StatusNote } from "@/components/ui/status-note";
 import { useLocale } from "@/lib/locale-provider";
-import { WorkspaceColumns, WorkspaceForm, PageHeader, WorkspaceShell } from "@/components/workspace/layout";
+import { BackLink, WorkspaceColumns, WorkspaceForm, PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, FileText, Film, Lock, Pencil, RotateCcw } from "lucide-react";
+import { FileText, Film, Lock, Pencil, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
@@ -451,10 +451,7 @@ export function FormatDelivery({
 
   return (
     <WorkspaceShell>
-      <Button type="button" variant="ghost" onClick={onBack} disabled={pending}>
-        <ArrowLeft data-icon="inline-start" />
-        {isProfile ? copy.backProfile : copy.back}
-      </Button>
+      <BackLink onClick={onBack} disabled={pending}>{isProfile ? copy.backProfile : copy.back}</BackLink>
       <PageHeader title={copy.title} description={format.name} headingRef={heading} />
       {loadError ? (
         <Alert variant="destructive">

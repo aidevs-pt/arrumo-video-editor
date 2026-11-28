@@ -1,9 +1,12 @@
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import type { ComponentProps, ReactNode, Ref } from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function WorkspaceShell({ className, ...props }: ComponentProps<"main">) {
   return <main className={cn(
-    "mx-auto max-w-[96rem] px-4 py-6 sm:px-9 sm:py-9 2xl:px-12 [&>button]:mb-4",
+    "mx-auto max-w-[96rem] px-4 py-6 sm:px-9 sm:py-9 2xl:px-12",
     className,
   )} {...props} />;
 }
@@ -67,4 +70,20 @@ export function WorkspaceRows({ className, compact, ...props }: ComponentProps<"
     compact ? "[&>li]:py-1.5" : "[&>li]:py-[15px]",
     className,
   )} {...props} />;
+}
+
+/** The way back above a page's title: a link, or a button for steps inside one page. `onColor` is
+ * for pages drawn on the agent colour. */
+export function BackLink({ href, onClick, disabled, onColor, children }: {
+  href?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  onColor?: boolean;
+  children: ReactNode;
+}) {
+  const content = <><ArrowLeft data-icon="inline-start" /><span className="truncate">{children}</span></>;
+  const className = cn("mb-4 max-w-full self-start", onColor && "bg-white/12 text-white hover:bg-white/20 hover:text-white dark:bg-white/12 dark:hover:bg-white/20");
+  return href
+    ? <Button asChild variant="ghost" className={className}><Link href={href}>{content}</Link></Button>
+    : <Button type="button" variant="ghost" className={className} disabled={disabled} onClick={onClick}>{content}</Button>;
 }

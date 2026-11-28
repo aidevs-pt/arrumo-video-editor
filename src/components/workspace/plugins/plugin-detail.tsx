@@ -1,8 +1,8 @@
 "use client";
 
-import { pageTitleClass } from "@/components/workspace/layout";
+import { BackLink, pageTitleClass } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -87,7 +87,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
 
   return (
     <div className="flex flex-col gap-8">
-      <Button asChild variant="ghost" className="self-start"><Link href={backHref}><ArrowLeft data-icon="inline-start" />{copy.back}</Link></Button>
+      <BackLink href={backHref}>{copy.back}</BackLink>
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex min-w-0 max-w-2xl flex-col gap-3">
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

@@ -7,7 +7,7 @@ import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { completedSubtitleTracks } from "./completed-subtitle-tracks";
 import { PluginSurfaces } from "@/components/workspace/plugins/plugin-surfaces";
 import { invoke } from "@tauri-apps/api/core";
-import { Archive, ArrowLeft, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
+import { Archive, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { PageHeader, pageTitleClass } from "@/components/workspace/layout";
+import { BackLink, PageHeader, pageTitleClass } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { completedVideoHref, workspaceHref, type CompletedFile } from "../home/workspace-links";
@@ -235,11 +235,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     { label: savedTitle, href: fileCrumb ? completedVideoHref(workspaceId, runId, crumbOutput?.format_id) : undefined },
     ...(fileCrumb ? [{ label: fileCrumb }] : []),
   ]);
-  const backToVideo = <Button asChild variant="ghost" className="mb-4 max-w-full">
-    <Link href={completedVideoHref(workspaceId, runId, selected?.format_id)}>
-      <ArrowLeft data-icon="inline-start" /><span className="truncate">{savedTitle}</span>
-    </Link>
-  </Button>;
+  const backToVideo = <BackLink href={completedVideoHref(workspaceId, runId, selected?.format_id)}>{savedTitle}</BackLink>;
   if (textIndex !== undefined || mediaIndex !== undefined || attachmentId !== undefined) {
     const outputFormat = formats.find(({ format }) => format.id === (mediaOutput?.format_id ?? textOutput?.format_id))?.format;
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);

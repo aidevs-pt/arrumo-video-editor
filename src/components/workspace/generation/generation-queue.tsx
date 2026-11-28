@@ -2,9 +2,9 @@
 
 import { useSubtitleProviderPrompt } from "@/components/workspace/generation/subtitle-provider-prompt";
 import { useLocale } from "@/lib/locale-provider";
-import { PageHeader, WorkspaceRows, WorkspaceShell } from "@/components/workspace/layout";
+import { BackLink, PageHeader, WorkspaceRows, WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, ListVideo, Plus, Trash2 } from "lucide-react";
+import { ListVideo, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -117,10 +117,8 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
     <WorkspaceShell>
       {catalogView ? <VideoCatalogHeader workspaceId={workspaceId} active="generations" count={unfiltered?.length} /> : (
         <>
+          <BackLink disabled={pending} onClick={onBack}>{copy.back}</BackLink>
           <PageHeader title={selected?.title ?? copy.title} description={selected && copy.options} headingRef={heading} />
-          <Button type="button" variant="ghost" disabled={pending} onClick={onBack}>
-            <ArrowLeft data-icon="inline-start" />{copy.back}
-          </Button>
         </>
       )}
       <div className="flex flex-col gap-4">
