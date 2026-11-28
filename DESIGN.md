@@ -15,14 +15,17 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Profile colors are data only (squares, bars, calendar).
 
 ## Type
-- Anybody (variable width): headlines, wide and heavy like film title cards. H1 48px wght 850 wdth 135%; page H1 34px; H2 21px wdth 112%.
+- Anybody (variable width): headlines, wide and heavy like film title cards. One scale everywhere: page title 52px (34px on phones) wght 850 wdth 135%; section heading 24px and group heading 21px, wght 750 wdth 112%; card title 20px wght 850 wdth 112%. H3 is the body face, bold.
 - Atkinson Hyperlegible Next: everything else, 15px body, tabular numbers.
+- Links standing on their own are semibold, underlined, in the link colour (cobalt on paper, a lighter cobalt on navy, 4.5:1 either way), with a 24px target.
 - No monospace, no all-caps labels, no eyebrows, no "A · B · C" meta strings, no sparkle icons (the agent's icon is the face).
 
 ## Structure
-- Glass shell (from tablet width up): the window is cobalt with a still azulejo lattice; the sidebar floats on it as a glass panel (16px) and the page is a paper sheet (16px) beside it. On phones the page fills the screen and the sidebar opens as a floating cobalt panel.
+- Glass shell (from tablet width up): the window is cobalt with a still azulejo lattice; the sidebar floats on it as a frosted glass panel (16px: the lattice behind it blurred to a glow, drawn by the app so Linux gets it too) and the page is a paper sheet (16px) beside it. The sheet scrolls inside itself, so its 8px margin and corners never move and the opaque top bar stays one tone. On phones the page fills the screen and the sidebar opens as a floating cobalt panel.
+- A page starts with an optional back link (a ghost button with an arrow, above the title), then the title, its sentence and its actions.
 - The active sidebar item is a paper pill that slides from the old item to the new one.
-- Lists with hairlines over card grids; sheets 12px with a soft shadow, only for real groups; controls 10px; menus, popovers and dialogs 16–20px glass sheets over a cobalt scrim; thumbnails 6px; toggles and markers squared.
+- Lists with hairlines over card grids; cards 16px, only for real groups, with rows, chips and tiles inside them at 12px; controls 10px, and buttons side by side share one height (icon buttons included); menus, popovers and dialogs 16–20px glass sheets over a cobalt scrim; thumbnails 6px; toggles and markers squared.
+- States: loading shows placeholder shapes of what will arrive; a failure is an alert with its retry button under the message; an empty page is an empty panel, an empty section one muted line.
 - Tabs that switch a page's view are links with a sliding cobalt underline; tabs inside a panel are pills.
 - Layer gauge: 4 stacked bars, one filled, + "App / Workspace / Profile / Video" next to every inherited value.
 - Thumbnails: flat field, condensed Anybody title, creator silhouette.
@@ -30,7 +33,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 
 ## Inside the agent (the one bold moment)
 - Generation screens turn deep cobalt. The plan is an editing timeline (stage lanes, step clips, time ruler) with a yellow "now" playhead (one 1.1s ease-out-quart slide on load); the current stage glows yellow.
-- Behind a run, faint white streams drift like current in water while the agent works and stand still when it waits, is paused or has finished. Never yellow.
+- Behind a run, faint white streams drift like current in water while the agent works and stand still when it waits, is paused or has finished, seen through frosted glass (soft, with a milky veil and grain). Never yellow.
 - The agent's current thought is shown as a subtitle caption next to the face mark, whose eyes look at the work.
 - The user's review sits on a paper sheet on top of the cobalt; reasoning, tool calls and the queue stay on cobalt.
 
