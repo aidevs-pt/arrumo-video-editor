@@ -172,11 +172,14 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
               {copy.position.replace("{index}", String(position + 1)).replace("{total}", String(queue.length))}
             </p>}
             <label htmlFor="video-title" className="sr-only">{copy.title}</label>
-            {/* A textarea so long titles wrap like the page titles they become; it stays one line of text. */}
-            <textarea id="video-title" value={draft.title} maxLength={200} required placeholder={copy.title} rows={1}
-              ref={fitTitle} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
-              onChange={(event) => { onChange({ title: event.target.value.replace(/\s*\n\s*/g, " ") }); fitTitle(event.currentTarget); }}
-              className="block field-sizing-content w-full resize-none overflow-hidden rounded-md bg-transparent font-heading text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-[850] outline-none [font-variation-settings:'wdth'_130] placeholder:text-muted-foreground/50 focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring" />
+            {/* A textarea so long titles wrap like the page titles they become. The hidden copy of
+                the text sizes it in every web view; Enter still submits, as it did from an input. */}
+            <div data-value={`${draft.title || copy.title} `} className="grid font-heading text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-[850] [font-variation-settings:'wdth'_130] after:invisible after:col-start-1 after:row-start-1 after:whitespace-pre-wrap after:wrap-break-word after:content-[attr(data-value)]">
+              <textarea id="video-title" value={draft.title} maxLength={200} required placeholder={copy.title} rows={1}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
+                onChange={(event) => onChange({ title: event.target.value.replace(/\s*\n\s*/g, " ") })}
+                className="col-start-1 row-start-1 w-full resize-none overflow-hidden rounded-md bg-transparent outline-none placeholder:text-muted-foreground/50 focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring" />
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
               <span aria-hidden="true" className="size-3 rounded-[3px]" style={{ backgroundColor: profile?.color ?? "var(--border)" }} />
               <NativeSelect aria-label={messages.drafts.profile} value={draft.profile_id ?? ""} size="sm" className="font-semibold"
@@ -271,9 +274,3 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
   );
 }
 
-/** Grows the title box to its wrapped text; WebKitGTK has no field-sizing. */
-function fitTitle(element: HTMLTextAreaElement | null) {
-  if (!element) return;
-  element.style.height = "auto";
-  element.style.height = `${element.scrollHeight}px`;
-}
