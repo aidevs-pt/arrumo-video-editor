@@ -1318,7 +1318,9 @@
     "storyHint": "Comment on any step; the agent reads it when this video is generated again.",
     "settingsUsed": "Settings used",
     "replayFootageRemoved": "Its uploaded clips were deleted after it was finished, so it can't be made again from them. Start a new video with the clips instead.",
-    "typeDate": "Type a date, then press Enter"
+    "typeDate": "Type a date, then press Enter",
+    "dateFormat": "MM/DD/YYYY",
+    "dateInvalid": "That isn’t a date. Try 12/05/2026."
   },
   "productionPlan": {
     "addItemNote": "Add note",

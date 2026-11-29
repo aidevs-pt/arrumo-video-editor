@@ -1318,7 +1318,9 @@
     "storyHint": "Comenta qualquer passo; o agente lê-o quando este vídeo for gerado de novo.",
     "settingsUsed": "Definições usadas",
     "replayFootageRemoved": "Os clipes carregados foram apagados quando ficou concluído, por isso não pode voltar a ser feito a partir deles. Começa um vídeo novo com os clipes.",
-    "typeDate": "Escreve uma data e carrega em Enter"
+    "typeDate": "Escreve uma data e carrega em Enter",
+    "dateFormat": "DD/MM/AAAA",
+    "dateInvalid": "Isso não é uma data. Experimenta 05/12/2026."
   },
   "productionPlan": {
     "addItemNote": "Adicionar nota",

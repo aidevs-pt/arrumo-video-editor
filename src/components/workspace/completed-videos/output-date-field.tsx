@@ -23,6 +23,18 @@ function isoDay(value: Date) {
   return [value.getFullYear(), value.getMonth() + 1, value.getDate()].map((part, index) => String(part).padStart(index ? 2 : 4, "0")).join("-");
 }
 
+/** A typed day as `YYYY-MM-DD`, or null. Accepts ISO, or the locale's numeric order (month first in
+ * English, day first otherwise) with any separator; rejects days that do not exist. */
+export function parseTypedDay(text: string, locale: string) {
+  const parts = text.trim().split(/\D+/).filter(Boolean).map(Number);
+  if (parts.length !== 3) return null;
+  const [year, month, date] = String(parts[0]).length === 4 ? parts
+    : locale.startsWith("en") ? [parts[2], parts[0], parts[1]] : [parts[2], parts[1], parts[0]];
+  if (year < 2000 || year > 2100) return null;
+  const value = new Date(year, month - 1, date);
+  return value.getFullYear() === year && value.getMonth() === month - 1 && value.getDate() === date ? isoDay(value) : null;
+}
+
 /** The date one output is scheduled to publish. Picking a day saves it; the calendar follows the app's language. */
 export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSaved }: {
   workspaceId: number;
@@ -36,6 +48,8 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<"saved" | "failed">();
+  const [typed, setTyped] = useState("");
+  const [typedError, setTypedError] = useState(false);
 
   async function save(nextDate: string) {
     if (pending) return;
@@ -64,7 +78,7 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
       <Field>
         <FieldLabel htmlFor={id}>{copy.scheduleDate}</FieldLabel>
         <div className="flex items-center gap-1">
-          <Popover open={open} onOpenChange={setOpen}>
+          <Popover open={open} onOpenChange={(next) => { setOpen(next); setTyped(""); setTypedError(false); }}>
             <PopoverTrigger asChild>
               <Button id={id} type="button" variant="outline" size="sm" disabled={pending}
                 className="w-fit justify-start font-semibold tabular-nums">
@@ -73,17 +87,18 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
-              {/* Typing commits on Enter only: the native field reports partial years such as 0202 while typing. */}
-              <div className="border-b p-3">
-                <Input type="date" aria-label={copy.typeDate} title={copy.typeDate} defaultValue={savedDate} className="tabular-nums [&::-webkit-calendar-picker-indicator]:hidden"
-                  onKeyDown={(event) => {
-                    const value = event.currentTarget.value;
-                    if (event.key !== "Enter" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < 2000) return;
-                    event.preventDefault();
-                    setOpen(false);
-                    if (value !== savedDate) void save(value);
-                  }} />
-              </div>
+              <form className="flex flex-col gap-1.5 border-b p-3" onSubmit={(event) => {
+                event.preventDefault();
+                const value = parseTypedDay(typed, locale);
+                if (!value) { setTypedError(true); return; }
+                setOpen(false);
+                if (value !== savedDate) void save(value);
+              }}>
+                <Input aria-label={copy.typeDate} title={copy.typeDate} placeholder={copy.dateFormat} value={typed} inputMode="numeric"
+                  aria-invalid={typedError || undefined} className="tabular-nums"
+                  onChange={(event) => { setTyped(event.target.value); setTypedError(false); }} />
+                {typedError && <p role="alert" className="text-sm text-destructive">{copy.dateInvalid}</p>}
+              </form>
               <Calendar mode="single" selected={selected} defaultMonth={selected} weekStartsOn={1}
                 locale={calendarLocales[locale as keyof typeof calendarLocales] ?? enUS}
                 onSelect={(value) => {

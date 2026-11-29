@@ -1318,7 +1318,9 @@
     "storyHint": "Comenta cualquier paso; el agente lo lee cuando este vídeo se vuelva a generar.",
     "settingsUsed": "Ajustes usados",
     "replayFootageRemoved": "Sus clips subidos se eliminaron al terminarlo, así que no se puede volver a hacer a partir de ellos. Empieza un vídeo nuevo con los clips.",
-    "typeDate": "Escribe una fecha y pulsa Intro"
+    "typeDate": "Escribe una fecha y pulsa Intro",
+    "dateFormat": "DD/MM/AAAA",
+    "dateInvalid": "Eso no es una fecha. Prueba 05/12/2026."
   },
   "productionPlan": {
     "addItemNote": "Añadir nota",
