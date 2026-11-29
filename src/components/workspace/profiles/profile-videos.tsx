@@ -201,7 +201,7 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
   const clips = draft.source_ids.length;
   return (
     <li className="flex items-center gap-5 py-5">
-      <VideoThumbnail title={draft.title} color={profile.color} className="w-32 opacity-60 sm:w-48" />
+      <VideoThumbnail title={draft.title} color={profile.color} small className="w-24 opacity-70 sm:w-36" />
       <div className="min-w-0 flex-1">
         <p className="font-semibold wrap-anywhere">{draft.title}</p>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
@@ -224,7 +224,7 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
   return (
     <li>
       <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-5">
-        <VideoThumbnail title={runTitle(run)} color={profile.color} className="w-32 sm:w-48" />
+        <VideoThumbnail title={runTitle(run)} color={profile.color} small className="w-24 sm:w-36" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
           {!completed && <span className={cn("mt-2 inline-block rounded-sm px-2 py-0.5 text-sm font-semibold",
