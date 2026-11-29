@@ -55,4 +55,8 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Choices that each need a sentence of explanation are choice cards (bordered card, title, hint, radio mark), not a segmented track.
 - Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
 - Long forms that save as a whole keep Save as an outline button until something changes, so a page with several open forms still has one cobalt action.
+- Lists never carry a cobalt button per row: rows open with an outline button or a chevron, and a status badge marks the ones that need you.
+- Titles never hyphenate; a word that can't fit breaks without a hyphen.
+- Rows that scroll sideways (tabs, settings sections on phones, the home week, wide tables) fade the edge that has more to show.
+- A cancelled or failed run has no glowing stage.
 - Buttons in one row share a height: square icon buttons match the labelled buttons beside them (40px, or 32px for small ones), and each names itself with a tooltip.
