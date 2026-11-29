@@ -113,7 +113,7 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
         <RunStatus run={run} />
         {/* The open and delete buttons wrap together, so delete never sits alone on a line. */}
         <span className="flex items-center gap-2">
-          <Button asChild size="sm" variant={runNeedsReview(run) ? "default" : "outline"}>
+          <Button asChild size="sm" variant="outline">
             <Link href={href}>
               {completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun}
               <ChevronRight data-icon="inline-end" />

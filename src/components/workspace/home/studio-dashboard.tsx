@@ -107,7 +107,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
                 <VideoThumbnail title={runTitle(run)} color={run.snapshot.profile?.color} className="w-36 sm:w-60" />
                 <span className="min-w-0 flex-1">
                   {run.snapshot.profile && <ProfileTag profile={run.snapshot.profile} />}
-                  <span className="mt-1 block card-title wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
+                  <span className="mt-1 block font-semibold wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
                   <span className="mt-1 block text-muted-foreground">{runSummary(run, messages)}</span>
                 </span>
               </Link>

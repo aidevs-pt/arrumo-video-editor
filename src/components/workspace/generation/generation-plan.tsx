@@ -179,16 +179,18 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
     }
   }
 
+  // A cancelled or failed run has no stage at work, so its current stage gets no glow.
+  const stopped = runState === "cancelled" || runState === "failed";
   function stepFace(stage: Stage, complete: boolean, current: boolean, hover?: string) {
     return <>
       <span className={cn("flex h-[30px] items-center rounded-md border px-2 text-primary transition-[background-color,border-color,box-shadow] duration-300", complete
-        ? cn("border-white/85 bg-white/85", hover) : current ? (runState === "paused"
+        ? cn("border-white/85 bg-white/85", hover) : current && stopped ? "border-white/85 bg-white/10" : current ? (runState === "paused"
           ? "border-white/85 bg-[repeating-linear-gradient(135deg,rgb(255_255_255_/_30%)_0,rgb(255_255_255_/_30%)_4px,transparent_4px,transparent_9px)]"
           : "border-transparent bg-attention shadow-[0_0_22px_-4px_var(--attention)]") : "border-white/35 bg-white/[.04]")} aria-hidden="true">
         {complete && <Check className="size-4" strokeWidth={3} />}
       </span>
       <span className={cn("min-w-0 px-1 text-xs font-bold wrap-anywhere",
-        current && runState !== "paused" ? "text-attention" : "text-white/85")}>{copy[stage]}</span>
+        current && runState !== "paused" && !stopped ? "text-attention" : "text-white/85")}>{copy[stage]}</span>
     </>;
   }
 
@@ -205,7 +207,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             {plan.steps.map((step, index) => {
               const complete = index < (progress?.stage_index ?? 0);
               const current = index === progress?.stage_index;
-              const activeColor = runState === "paused" ? "bg-white" : "bg-attention";
+              const activeColor = runState === "paused" || stopped ? "bg-white" : "bg-attention";
               return (
                 <li key={step.stage} aria-current={current ? "step" : undefined}
                   className="relative flex min-w-0 flex-col pb-2.5">
