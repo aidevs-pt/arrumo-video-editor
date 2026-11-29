@@ -158,7 +158,7 @@ export function ProfileFormats({
           <Switch aria-labelledby={`profile-format-on-${format.id}`} checked={format.enabled}
             onCheckedChange={(enabled) => void setEnabled(format, enabled)} />
         </div>
-        {switchError && <p role="alert" className="text-sm text-destructive">{copy[switchError]}</p>}
+        {switchError && <Alert variant="destructive" role="alert"><AlertDescription>{copy[switchError]}</AlertDescription></Alert>}
       </div>
     );
   }
@@ -192,7 +192,7 @@ export function ProfileFormats({
         </fieldset>
         {result?.id === format.id && (
           result.saved ? <StatusNote tone="done" className="mt-2">{copy.saved}</StatusNote>
-            : <p role="alert" className="mt-2 text-sm text-destructive">{copy.saveError}</p>
+            : <Alert variant="destructive" role="alert" className="mt-2"><AlertDescription>{copy.saveError}</AlertDescription></Alert>
         )}
       </form>
     );

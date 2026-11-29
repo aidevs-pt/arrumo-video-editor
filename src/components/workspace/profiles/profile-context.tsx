@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invoke } from "@tauri-apps/api/core";
 import { madeProfileFormats } from "@/lib/profile-formats";
 import { ChevronDown, RectangleHorizontal, RectangleVertical } from "lucide-react";
@@ -54,7 +55,7 @@ export function ProfileContext({ workspace, profile, onUpdate }: {
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="flex min-w-0 flex-col gap-10">
-        {failed && <p role="alert" className="text-destructive">{copy.loadError}</p>}
+        {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
         <Collapsible className="rounded-xl bg-secondary">
           <CollapsibleTrigger className="group flex w-full items-center gap-3 p-4 text-start">
             <span className="min-w-0 flex-1">

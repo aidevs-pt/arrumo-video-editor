@@ -162,14 +162,14 @@ export function WorkspaceProfiles({
   return (
     <WorkspaceShell>
       <PageHeader title={copy.title} description={copy.emptyHint} headingRef={heading}>
-        <Button type="button" disabled={disabled} onClick={(event) => {
+        {status !== "error" && <Button type="button" disabled={disabled} onClick={(event) => {
           editButton.current = event.currentTarget;
           setEditing(null);
           setSaveError(false);
           setFormOpen(true);
         }}>
           <Plus data-icon="inline-start" />{copy.form}
-        </Button>
+        </Button>}
       </PageHeader>
       <section className="min-w-0" aria-label={copy.list}>
         {status === "loading" && <Skeleton className="h-32 w-full" role="status" aria-label={copy.loading} />}
@@ -242,7 +242,7 @@ export function WorkspaceProfiles({
             </li>
           </ul>
         ) : (
-          <Empty className="min-h-44 border border-dashed">
+          <Empty className="min-h-44">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Layers /></EmptyMedia>
               <EmptyTitle>{copy.empty}</EmptyTitle>

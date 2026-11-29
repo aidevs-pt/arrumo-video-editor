@@ -282,7 +282,7 @@ function SubtitlesField({ id, label, description, described, value, disabled, li
     </>}
     {source !== "" && value && <p className="text-xs text-muted-foreground tabular-nums">{copy.cues.replace("{count}", String(value.split(/\n\s*\n/).filter((cue) => cue.trim()).length))}</p>}
     {description}
-    {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+    {problem && <Alert variant="destructive" role="alert"><AlertDescription>{problem}</AlertDescription></Alert>}
   </Field>;
 }
 

@@ -119,7 +119,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
           <SearchField value={search} onChange={setSearch} label={copy.search} className="w-full sm:w-72" />
         </div>
         {counts.all === 0 ? (
-          <Empty className="border">
+          <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon"><Film /></EmptyMedia>
               <EmptyTitle>{copy.empty}</EmptyTitle>

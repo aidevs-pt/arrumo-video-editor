@@ -249,7 +249,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
       </PageHeader>
       {mediaOutput ? <SupplementalMediaPreview key={file}
         workspaceId={workspaceId} runId={runId} index={mediaIndex} media={mediaOutput} />
-        : textOutput ? <article className="max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-xl border bg-card p-5">
+        : textOutput ? <article className="w-full max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-xl border bg-card p-5">
         {textOutput.text}
       </article> : <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
       <div className="mt-6 flex flex-wrap gap-2">{textLinks}{mediaLinks}</div>

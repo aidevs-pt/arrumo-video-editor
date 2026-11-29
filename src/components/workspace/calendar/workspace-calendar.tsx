@@ -192,7 +192,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
         {scheduleError && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy.scheduleError}</AlertDescription></Alert>}
         {failed ? <Alert variant="destructive">
           <AlertDescription>{copy.loadError}</AlertDescription>
-          <Button size="sm" variant="outline" onClick={() => setRetry((current) => current + 1)}>{messages.queue.retry}</Button>
+          <Button variant="outline" onClick={() => setRetry((current) => current + 1)}>{messages.queue.retry}</Button>
         </Alert> : !rows ? <Skeleton className="min-h-96" aria-label={copy.loading} /> : (
           <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0">

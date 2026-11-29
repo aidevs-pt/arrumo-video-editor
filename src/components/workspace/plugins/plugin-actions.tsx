@@ -80,7 +80,7 @@ export function PluginActions({ workspaceId, revision = "" }: {
       </Accordion>
       {historyFailed && <Alert variant="destructive">
         <AlertDescription>{copy.jobsLoadError}</AlertDescription>
-        <Button type="button" variant="outline" size="sm" onClick={refreshHistory}>{workspaces.retry}</Button>
+        <Button type="button" variant="outline" onClick={refreshHistory}>{workspaces.retry}</Button>
       </Alert>}
       {history.length > 0 && <section aria-label={copy.recentJobs}>
         <h3 className="text-sm">{copy.recentJobs}</h3>

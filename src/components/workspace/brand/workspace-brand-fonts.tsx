@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -86,7 +87,7 @@ export function WorkspaceBrandFonts({ workspaceId }: { workspaceId: number }) {
     <section aria-labelledby="brand-fonts" className="mt-12">
       <h2 id="brand-fonts" className="section-title">{copy.title}</h2>
       <p className="mt-1 max-w-prose text-muted-foreground">{copy.description}</p>
-      {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
+      {error && <Alert variant="destructive" role="alert" className="mt-3"><AlertDescription>{error}</AlertDescription></Alert>}
       {!fonts ? !error && <LoadingShapes label={copy.loading} shape="cards" className="mt-4" /> : (
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {ROLES.map((role) => {

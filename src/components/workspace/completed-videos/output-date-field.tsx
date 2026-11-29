@@ -64,9 +64,9 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <Button id={id} type="button" variant="outline" disabled={pending} title={label}
-                className="min-w-0 flex-1 justify-start gap-2 text-start font-normal">
+                className="h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 py-1.5 text-start font-normal whitespace-normal">
                 <CalendarDays data-icon="inline-start" className="text-muted-foreground" />
-                <span className={selected ? "truncate" : "truncate text-muted-foreground"}>{label}</span>
+                <span className={selected ? "min-w-0" : "min-w-0 text-muted-foreground"}>{label}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">

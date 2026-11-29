@@ -111,7 +111,7 @@ export function WorkspaceBrand({ workspace }: { workspace: Workspace }) {
               </label>
             </li>
           </ul>
-          {result === "saveError" && <p role="alert" className="mt-3 text-destructive">{copy.saveError}</p>}
+          {result === "saveError" && <Alert variant="destructive" role="alert" className="mt-3"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
         </section>
       )}
       <WorkspaceBrandFonts workspaceId={workspace.id} />

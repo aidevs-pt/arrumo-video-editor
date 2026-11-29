@@ -299,7 +299,7 @@ function FoundItems({ workspaceId, draft }: { workspaceId: number; draft: Draft 
           <Button type="button" disabled={pending || chosen === 0} onClick={() => void apply()}>
             {pending ? <><LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />{copy.importing}</> : copy.importSelected.replace("{count}", String(chosen))}
           </Button>
-          {failed && <p role="alert" className="text-sm text-destructive">{copy.importError}</p>}
+          {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.importError}</AlertDescription></Alert>}
         </div>
       )}
     </section>

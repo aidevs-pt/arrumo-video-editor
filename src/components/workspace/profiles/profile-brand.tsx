@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invoke } from "@tauri-apps/api/core";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export function ProfileBrand({ workspaceId, profile }: {
     return () => { active = false; };
   }, [profile.id, workspaceId]);
 
-  if (failed) return <p role="alert" className="text-destructive">{copy.loadError}</p>;
+  if (failed) return <Alert variant="destructive" role="alert"><AlertDescription>{copy.loadError}</AlertDescription></Alert>;
   if (!brand) return <Skeleton className="h-48" role="status" aria-label={messages.queue.loading} />;
 
   return (

@@ -216,7 +216,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
                     ))}
                   </WorkspaceRows>
                 ) : (
-                  <Empty className="border">
+                  <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon"><ListVideo aria-hidden="true" /></EmptyMedia>
                       <EmptyTitle>{id === "all" ? copy.empty : copy.filterEmpty}</EmptyTitle>

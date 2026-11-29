@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -105,7 +106,7 @@ function ResultRow({ workspaceId, runId, resultId, index, title, kind, savedProf
         aria-label={`${copy.saveRunItem} · ${title}`} onClick={() => void save()}>
         {saving ? copy.saving : copy.saveRunItem}
       </Button>}
-      {error && <p role="alert" className="basis-full text-sm text-destructive">{copy.runItemError}</p>}
+      {error && <Alert variant="destructive" role="alert" className="basis-full"><AlertDescription>{copy.runItemError}</AlertDescription></Alert>}
     </li>
   );
 }

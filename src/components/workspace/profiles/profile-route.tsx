@@ -216,7 +216,7 @@ function ProfileColor({ workspaceId, profile, onUpdate }: {
         <p className="mb-3 text-sm text-muted-foreground">{copy.colorHint}</p>
         <ColorPicker value={profile.color ?? null} onChange={(color) => void choose(color)}
           label={copy.colorTitle} customLabel={copy.customColor} noneLabel={copy.noColor} />
-        {failed && <p role="alert" className="mt-2 text-sm text-destructive">{copy.saveError}</p>}
+        {failed && <Alert variant="destructive" role="alert" className="mt-2"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
       </PopoverContent>
     </Popover>
   );

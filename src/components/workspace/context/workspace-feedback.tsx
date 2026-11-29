@@ -121,7 +121,7 @@ export function WorkspaceFeedback({ workspaceId }: {
                           <FieldLabel htmlFor="feedback-edit-markdown">{copy.markdown}</FieldLabel>
                           <Textarea id="feedback-edit-markdown" name="markdown" defaultValue={card.markdown} required />
                         </Field>
-                        {saveError && <p role="alert" className="text-destructive">{copy.saveError}</p>}
+                        {saveError && <Alert variant="destructive" role="alert"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
                         <div className="flex flex-wrap items-baseline gap-2.5">
                           <Button type="submit">{copy.save}</Button>
                           <Button type="button" variant="outline" onClick={() => {

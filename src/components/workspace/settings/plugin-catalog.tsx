@@ -4,6 +4,7 @@ import { PluginIcon, usePluginText } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
 import { GitBranch, PackagePlus, Play } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -124,7 +125,7 @@ export function PluginCatalog() {
           <CardDescription>{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
+          <div className={cn("flex flex-wrap gap-2", error === "loadError" && !plugins && "hidden")}>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" disabled={pending || !plugins}>

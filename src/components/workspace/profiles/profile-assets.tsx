@@ -110,7 +110,7 @@ export function ProfileAssets({ workspaceId, profile }: { workspaceId: number; p
       </div>
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
       {catalog.shared.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon"><Upload /></EmptyMedia>
             <EmptyTitle>{copy.noAssets}</EmptyTitle>

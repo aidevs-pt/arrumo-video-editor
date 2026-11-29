@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Captions, ChevronDown, FileText, Image as ImageIcon, RectangleHorizontal, RectangleVertical, RotateCcw } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -84,7 +85,7 @@ export function VideoOutputs({ workspaceId, images, plan, choice, onChange, subt
   }
 
   return (<>
-    {importFailed && <p role="alert" className="mb-2 text-sm text-destructive">{delivery.importReferenceError}</p>}
+    {importFailed && <Alert variant="destructive" role="alert" className="mb-2"><AlertDescription>{delivery.importReferenceError}</AlertDescription></Alert>}
     <ul className="flex flex-col divide-y">
       {plan.map(({ format, supplemental }) => {
         const skipped = choice.skipped.includes(format.id);

@@ -233,8 +233,8 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
       ) : <VideoCatalogHeader workspaceId={workspaceId} active={startInQueue ? "generations" : "drafts"} count={startInQueue ? undefined : drafts?.length} />}
       {loadError ? (
         <Alert variant="destructive">
-          <AlertDescription>{copy.loadError}</AlertDescription>
-          <Button type="button" variant="outline" size="sm" onClick={() => {
+          <AlertDescription>{startInQueue ? messages.queue.loadError : copy.loadError}</AlertDescription>
+          <Button type="button" variant="outline" onClick={() => {
             setLoadError(false);
             setAttempt((value) => value + 1);
           }}>{copy.retry}</Button>

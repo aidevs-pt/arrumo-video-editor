@@ -63,7 +63,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
       {failed ? (
         <Alert variant="destructive">
           <AlertDescription>{messages.queue.loadError}</AlertDescription>
-          <Button size="sm" variant="outline" onClick={() => { setFailed(false); setLoad((value) => value + 1); }}>
+          <Button variant="outline" onClick={() => { setFailed(false); setLoad((value) => value + 1); }}>
             {messages.queue.retry}
           </Button>
         </Alert>
@@ -72,7 +72,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
           <Skeleton className="h-8 w-52" /><Skeleton className="h-32 w-full" />
         </div>
       ) : runs.length === 0 ? (
-        <Empty className="rounded-xl border">
+        <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon"><Film /></EmptyMedia>
             <EmptyTitle>{copy.noCompleted}</EmptyTitle>

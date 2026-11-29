@@ -300,7 +300,7 @@ export function FormatDelivery({
             <Textarea name="specifications" aria-label={copy.specifications} defaultValue={delivery.supplemental.specifications} className="min-h-20" />)}
           <div className="flex flex-wrap items-center justify-end gap-3 px-4 py-4 sm:px-5">
             {result === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
-            {(result === "saveError" || result === "importReferenceError") && <p role="alert" className="text-sm text-destructive">{copy[result]}</p>}
+            {(result === "saveError" || result === "importReferenceError") && <Alert variant="destructive" role="alert"><AlertDescription>{copy[result]}</AlertDescription></Alert>}
             <Button type="submit">{copy.save}</Button>
           </div>
         </fieldset>
@@ -418,7 +418,7 @@ export function FormatDelivery({
             })}
             <div className="flex flex-wrap items-center justify-end gap-3">
               {result === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
-              {(result === "saveError" || result === "importReferenceError") && <p role="alert" className="text-sm text-destructive">{copy[result]}</p>}
+              {(result === "saveError" || result === "importReferenceError") && <Alert variant="destructive" role="alert"><AlertDescription>{copy[result]}</AlertDescription></Alert>}
               <Button type="submit">{copy.save}</Button>
             </div>
           </fieldset>

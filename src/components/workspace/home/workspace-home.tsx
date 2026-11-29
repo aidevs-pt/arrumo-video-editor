@@ -65,7 +65,7 @@ export function WorkspaceHome() {
           setOpen(next);
           if (!next) { setName(""); setSaveError(false); }
         }}>
-          <DialogTrigger asChild><Button disabled={status !== "ready"}><Plus data-icon="inline-start" />{copy.form}</Button></DialogTrigger>
+          {status !== "error" && <DialogTrigger asChild><Button disabled={status !== "ready"}><Plus data-icon="inline-start" />{copy.form}</Button></DialogTrigger>}
           <DialogContent>
             <DialogHeader><DialogTitle>{copy.form}</DialogTitle><DialogDescription>{copy.intro}</DialogDescription></DialogHeader>
             <form className="flex flex-col gap-4" onSubmit={submit}>

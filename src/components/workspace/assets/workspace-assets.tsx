@@ -198,11 +198,13 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   return (
     <WorkspaceShell>
       <PageHeader title={messages.assets.title} description={copy.intro.replace("{workspace}", workspace.name)} headingRef={heading}>
+        {!loadError && <>
           <GenerateAssetDialog workspaceId={workspaceId} disabled={!assets}
             onCreated={(ids) => { setRecent((current) => [...current, ...ids]); setAttempt((value) => value + 1); }} />
           <Button onClick={() => void importFiles()} disabled={!assets || progress !== undefined}>
             <Upload data-icon="inline-start" />{copy.upload}
           </Button>
+        </>}
       </PageHeader>
       {loadError ? (
         <Alert variant="destructive">
@@ -299,7 +301,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
             </div>}
             {importError && <Alert variant="destructive"><AlertDescription>{messages.assets.importError}</AlertDescription></Alert>}
             {all.length === 0 ? (
-              <Empty className="min-h-64 rounded-xl border border-dashed">
+              <Empty className="min-h-64">
                 <EmptyHeader>
                   <EmptyMedia variant="icon"><Upload /></EmptyMedia>
                   <EmptyTitle>{copy.empty}</EmptyTitle>

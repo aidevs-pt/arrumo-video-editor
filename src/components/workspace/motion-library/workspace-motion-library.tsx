@@ -172,7 +172,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
     <Shell>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <PageHeader title={copy.title} description={copy.intro} headingRef={heading} className="order-1 mb-0 basis-full" />}
-        <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", embedded && !hasComponents && "invisible")}>
+        <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", (embedded && !hasComponents || loadError) && "invisible")}>
         <Field className={cn("w-60", embedded && "hidden")}>
           <FieldLabel htmlFor="motion-scope">{copy.scope}</FieldLabel>
           <NativeSelect id="motion-scope" className="w-60!" value={scope} disabled={!catalog || open}
@@ -193,7 +193,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
           </NativeSelect>
         </Field>}
         </div>
-        <div className="order-3 flex flex-wrap gap-2 self-end">
+        <div className={cn("order-3 flex flex-wrap gap-2 self-end", loadError && "hidden")}>
         <GenerateMotionDialog<Item> components={canvasReady} workspaceId={workspaceId} profileId={scope ? Number(scope) : null}
           disabled={!items || open} onCreate={(item) => { setItems((current) => [...(current ?? []), item]); setChosenId(item.id); setShow("everything"); }} />
 
@@ -259,7 +259,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
           {[0, 1, 2].map((index) => <li key={index}><Skeleton className="aspect-video" /><Skeleton className="mt-3 h-4 w-3/4" /><Skeleton className="mt-2 h-3 w-1/2" /></li>)}
         </ul>
       )
-        : items.length === 0 ? <Empty className="min-h-56 rounded-xl border border-dashed">
+        : items.length === 0 ? <Empty className="min-h-56">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Shapes /></EmptyMedia>
             <EmptyTitle>{copy.empty}</EmptyTitle>
