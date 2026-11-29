@@ -72,7 +72,7 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
-              <Calendar mode="single" selected={selected} defaultMonth={selected}
+              <Calendar mode="single" selected={selected} defaultMonth={selected} weekStartsOn={1}
                 locale={calendarLocales[locale as keyof typeof calendarLocales] ?? enUS}
                 onSelect={(value) => {
                   setOpen(false);
