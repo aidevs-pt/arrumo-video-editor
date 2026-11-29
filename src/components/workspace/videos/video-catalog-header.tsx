@@ -65,7 +65,7 @@ export function VideoCatalogHeader({ workspaceId, active, count }: {
           {label}
           {counts && (id === "generations" && counts.reviews > 0
             ? <span className="rounded-sm bg-attention px-1.5 text-xs font-bold text-ink tabular-nums"
-              aria-label={`${counts.generations}, ${counts.reviews} ${messages.productionPlan.reviewRequired}`}>{counts.generations}</span>
+              aria-label={`${counts.generations}, ${counts.reviews} ${messages.queue.reviewFilter}`}>{counts.generations}</span>
             : <span className="rounded-sm bg-secondary px-1.5 text-xs tabular-nums text-muted-foreground">{counts[id]}</span>)}
         </>,
       }))} />

@@ -167,7 +167,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
                     <NavLink href={workspaceHref(reviewCount ? "generations" : "drafts", workspace.id)}
                       active={videoSection || pathname === "/generation-run" || pathname === "/completed-video"}
                       label={copy.videos} icon={Film} count={reviewCount}
-                      countLabel={messages.productionPlan.reviewRequired} />
+                      countLabel={messages.queue.reviewFilter} />
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <NavLink href={workspaceHref("calendar", workspace.id)} active={view === "calendar" && !query.get("profile")}
