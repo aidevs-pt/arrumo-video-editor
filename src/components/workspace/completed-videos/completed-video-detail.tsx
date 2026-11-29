@@ -240,7 +240,9 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);
     return <>
       {backToVideo}
-      <PageHeader title={<span className="hyphens-none">{filename}</span>} description={<>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</>}>
+      {/* Text files read by what they are ("Title 2"); the file name stays as the caption. */}
+      <PageHeader title={<span className="hyphens-none wrap-anywhere">{textOutput && textIndex !== undefined ? textName(textOutput, textIndex) : filename}</span>}
+        description={<>{savedTitle}{outputFormat && `, ${outputFormat.name}`}{textOutput && <span className="mt-1 block text-sm">{filename}</span>}</>}>
           {attachmentId !== undefined && mediaOutput && <DetachCompletedMedia key={attachmentId}
             workspaceId={workspaceId} runId={runId} attachmentId={attachmentId} name={mediaOutput.name}
             onDetached={() => {
@@ -253,7 +255,10 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
         : textOutput ? <article className="w-full max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-xl border bg-card p-5">
         {textOutput.text}
       </article> : <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
-      <div className="mt-6 flex flex-wrap gap-2">{textLinks}{mediaLinks}</div>
+      <section className="mt-8 border-t pt-4">
+        <h2 className="mb-2 group-title">{copy.otherFiles}</h2>
+        <ul className="grid gap-x-6 sm:grid-cols-2">{textLinks}{mediaLinks}</ul>
+      </section>
     </>;
   }
 
@@ -266,26 +271,20 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
         formatId={selected.format_id} label={outputName(selected)} subtitleName={selected.subtitles ?? `${selected.format_id}.srt`} showTranscript />
       <section className="mt-6 border-t pt-4">
         <h2 className="mb-2 group-title">{copy.otherFiles}</h2>
-        <div className="flex flex-wrap gap-2">
+        <ul className="grid gap-x-6 sm:grid-cols-2">
           {video.delivery.verified_outputs.map((output) => (
-            <Button key={output.format_id} asChild variant="outline" size="sm">
-              <Link href={completedVideoHref(workspaceId, runId, output.format_id)}>
-                <Film data-icon="inline-start" />{output.video}
-              </Link>
-            </Button>
+            <FileRow key={`video-${output.format_id}`} href={completedVideoHref(workspaceId, runId, output.format_id)}
+              current={false} icon={Film} name={output.video} />
           ))}
           {video.delivery.verified_outputs.filter((output) => output.format_id !== selected.format_id && output.subtitles).map((output) => (
-            <Button key={output.format_id} asChild variant="outline" size="sm">
-              <Link href={completedVideoHref(workspaceId, runId, output.format_id, "subtitles")}>
-                <Captions data-icon="inline-start" />{output.subtitles}
-              </Link>
-            </Button>
+            <FileRow key={`subtitles-${output.format_id}`} href={completedVideoHref(workspaceId, runId, output.format_id, "subtitles")}
+              current={false} icon={Captions} name={output.subtitles ?? ""} />
           ))}
           {textLinks}{mediaLinks}
-          <Button variant="outline" size="sm" disabled={Boolean(action)} onClick={() => void exportZip()}>
-            <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
-          </Button>
-        </div>
+        </ul>
+        <Button variant="outline" className="mt-4" disabled={Boolean(action)} onClick={() => void exportZip()}>
+          <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
+        </Button>
         {error === "exportError" && <Alert className="mt-3" variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
         {notice === "exported" && <StatusNote tone="done" className="mt-3">{copy[notice]}</StatusNote>}
       </section>

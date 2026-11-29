@@ -7,9 +7,8 @@ import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { runHref, runNeedsReview, runSummary, runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
-import { pageTitleClass, WorkspaceShell } from "@/components/workspace/layout";
+import { pageTitleClass, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { StepTrack } from "@/components/workspace/step-track";
 import { VideoThumbnail } from "@/components/workspace/video-thumbnail";
 import { useLocale } from "@/lib/locale-provider";
@@ -99,7 +98,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
       </header>
       <ContextNudge workspaceId={workspaceId} />
       {failed && <Alert><AlertDescription>{messages.queue.loadError}</AlertDescription></Alert>}
-      {!data && !failed && <Skeleton className="h-40 w-full" aria-label={messages.queue.loading} />}
+      {!data && !failed && <LoadingShapes label={messages.queue.loading} shape="rows" />}
       {data && <>
         {reviews.length > 0 && <ul className="-mt-4 divide-y border-b" aria-label={messages.studio.reviewInbox}>
           {reviews.map((run) => (

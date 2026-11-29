@@ -13,8 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { SearchField } from "@/components/ui/search-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
@@ -212,7 +211,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
           <Button variant="outline" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{messages.assets.retry}</Button>
         </Alert>
       ) : !assets ? (
-        <Skeleton className="h-72" role="status" aria-label={messages.assets.loading} />
+        <LoadingShapes label={messages.assets.loading} shape="tiles" />
       ) : (
         <div className={cn("grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]",
           selectedAssets.length > 0 && "xl:grid-cols-[13rem_minmax(0,1fr)_22rem]")}>

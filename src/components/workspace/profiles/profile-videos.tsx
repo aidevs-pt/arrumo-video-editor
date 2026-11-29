@@ -9,7 +9,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { SearchField } from "@/components/ui/search-field";
-import { Skeleton } from "@/components/ui/skeleton";
 import { runHref, runNeedsReview, runSummary, runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
 import { completedVideoHref, profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
@@ -18,6 +17,7 @@ import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import type { Profile } from "./profile-route";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { LoadingShapes } from "@/components/workspace/layout";
 
 type Draft = { id: number; title: string; intent: string; profile_id: number | null; source_ids: number[] };
 type ProfileFormat = { id: number; name: string; width: number; height: number; overrides: { width: number | null; height: number | null } };
@@ -91,7 +91,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
       <Button type="button" variant="outline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>{messages.queue.retry}</Button>
     </Alert>
   );
-  if (!data) return <Skeleton className="h-64" role="status" aria-label={messages.queue.loading} />;
+  if (!data) return <LoadingShapes label={messages.queue.loading} shape="rows" />;
 
   const inProgress = data.runs.filter((run) => !["completed", "cancelled", "failed"].includes(run.state));
   const rows: Row[] = filter === "drafts" ? data.drafts.map((draft) => ({ kind: "draft", draft }))

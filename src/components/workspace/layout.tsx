@@ -90,7 +90,7 @@ export function BackLink({ href, onClick, disabled, onColor, children }: {
 }
 
 /** Placeholder shapes while a page or section loads, in the shape of what will arrive. */
-export function LoadingShapes({ label, shape, className }: { label: string; shape: "text" | "tiles" | "cards" | "page"; className?: string }) {
+export function LoadingShapes({ label, shape, className }: { label: string; shape: "text" | "tiles" | "cards" | "rows" | "page"; className?: string }) {
   return (
     <div role="status" aria-label={label} className={cn("flex flex-col gap-4", className)}>
       {shape === "page" && <>
@@ -101,10 +101,16 @@ export function LoadingShapes({ label, shape, className }: { label: string; shap
       </>}
       {shape === "text" && ["w-full", "w-11/12", "w-4/5", "w-2/3"].map((width) => <Skeleton key={width} className={cn("h-4", width)} />)}
       {shape === "tiles" && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-4">
-        {[0, 1, 2, 3, 4, 5].map((index) => <div key={index} className="flex flex-col gap-2"><Skeleton className="h-20" /><Skeleton className="h-4 w-2/3" /></div>)}
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => <div key={index} className="flex flex-col gap-2"><Skeleton className="aspect-[4/3] rounded-thumb" /><Skeleton className="h-4 w-2/3" /></div>)}
       </div>}
-      {(shape === "cards" || shape === "page") && <div className="grid gap-4 md:grid-cols-2">
-        {[0, 1].map((index) => <Skeleton key={index} className="h-40 rounded-xl" />)}
+      {(shape === "cards" || shape === "page") && <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((index) => <Skeleton key={index} className="h-40 rounded-xl" />)}
+      </div>}
+      {shape === "rows" && <div className="flex flex-col divide-y">
+        {[0, 1, 2].map((index) => <div key={index} className="flex items-center gap-4 py-4">
+          <Skeleton className="aspect-video w-28 shrink-0 rounded-thumb sm:w-40" />
+          <div className="flex flex-1 flex-col gap-2"><Skeleton className="h-5 w-1/2" /><Skeleton className="h-4 w-1/3" /></div>
+        </div>)}
       </div>}
     </div>
   );

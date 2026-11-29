@@ -2,7 +2,7 @@
 
 import { useSubtitleProviderPrompt } from "@/components/workspace/generation/subtitle-provider-prompt";
 import { useLocale } from "@/lib/locale-provider";
-import { BackLink, PageHeader, WorkspaceRows, WorkspaceShell } from "@/components/workspace/layout";
+import { BackLink, PageHeader, WorkspaceRows, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { ListVideo, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -12,7 +12,6 @@ import { Field, FieldDescription, FieldGroup, FieldLabel, FieldContent } from "@
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GenerationRunRow, runNeedsReview, runTitle, type Run } from "./generation-run-row";
@@ -232,7 +231,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
               </TabsContent>
             ))}
           </Tabs>
-        ) : !runs && !loadError && <Skeleton className="min-h-36" aria-label={copy.loading} />}
+        ) : !runs && !loadError && <LoadingShapes label={copy.loading} shape="rows" />}
       </div>
       {subtitles.dialog}
     </WorkspaceShell>

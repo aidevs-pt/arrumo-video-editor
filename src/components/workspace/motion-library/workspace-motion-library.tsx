@@ -172,7 +172,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
     <Shell>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <PageHeader title={copy.title} description={copy.intro} headingRef={heading} className="order-1 mb-0 basis-full" />}
-        <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", (embedded && !hasComponents || loadError) && "invisible")}>
+        <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", loadError ? "hidden" : embedded && !hasComponents && "invisible")}>
         <Field className={cn("w-60", embedded && "hidden")}>
           <FieldLabel htmlFor="motion-scope">{copy.scope}</FieldLabel>
           <NativeSelect id="motion-scope" className="w-60!" value={scope} disabled={!catalog || open}

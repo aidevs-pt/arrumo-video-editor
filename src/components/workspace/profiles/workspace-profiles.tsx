@@ -6,7 +6,7 @@ import { ColorPicker, randomSwatch } from "@/components/workspace/color-picker";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
-import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceCatalog } from "../home/workspace-router";
 import Link from "next/link";
@@ -172,7 +171,7 @@ export function WorkspaceProfiles({
         </Button>}
       </PageHeader>
       <section className="min-w-0" aria-label={copy.list}>
-        {status === "loading" && <Skeleton className="h-32 w-full" role="status" aria-label={copy.loading} />}
+        {status === "loading" && <LoadingShapes label={copy.loading} shape="cards" />}
         {status === "error" && (
           <Alert variant="destructive">
             <AlertDescription>{copy.loadError}</AlertDescription>

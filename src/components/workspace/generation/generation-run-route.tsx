@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GeneratingFlow } from "@/components/glass/generating-flow";
+import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref } from "@/components/workspace/home/workspace-links";
@@ -34,6 +35,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
   const [loadError, setLoadError] = useState(false);
   const [controlError, setControlError] = useState(false);
   const [pending, setPending] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (runId === null || pending) return;
@@ -52,7 +54,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
     }
     void refresh();
     return () => { active = false; clearTimeout(timer); };
-  }, [pending, runId, workspaceId]);
+  }, [attempt, pending, runId, workspaceId]);
 
   async function control(id: number, action: RunAction) {
     if (pending) return;
@@ -103,7 +105,9 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
             </div>
           )}
         </header>
-        {problem && <Alert variant="destructive"><AlertDescription>{problem}</AlertDescription></Alert>}
+        {problem && <Alert variant="destructive"><AlertDescription>{problem}</AlertDescription>
+          {loadError && run !== null && <Button type="button" variant="outline" onClick={() => setAttempt((value) => value + 1)}>{messages.workspaces.retry}</Button>}
+        </Alert>}
         {controlError && <Alert variant="destructive"><AlertDescription>{copy.controlError}</AlertDescription></Alert>}
         {run ? <GenerationRunPanels run={run} workspaceId={workspaceId} />
           : !problem && <Skeleton className="min-h-40 bg-white/15" aria-label={copy.loading} />}

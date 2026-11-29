@@ -11,10 +11,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
 import { MarkdownEditor } from "@/components/markdown/editor";
 import { GenerationQueue } from "@/components/workspace/generation/generation-queue";
-import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { useWorkspaceCatalog } from "../home/workspace-router";
 import { useStudioTrail } from "../home/studio-trail";
@@ -241,10 +240,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
           }}>{copy.retry}</Button>
         </Alert>
       ) : !drafts ? (
-        <div className="grid gap-3" role="status" aria-label={copy.loading}>
-          <Skeleton className="h-9 w-52" />
-          <Skeleton className="h-52 w-full" />
-        </div>
+        <LoadingShapes label={copy.loading} shape="rows" />
       ) : (
         composing && sourceStep && mode === "recordings" && editing === null ? (
           <RawFootageBatch workspaceId={workspaceId} clips={assets} pool={sources} profiles={profiles}

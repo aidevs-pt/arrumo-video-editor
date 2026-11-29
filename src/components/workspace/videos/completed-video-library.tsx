@@ -8,10 +8,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { SearchField } from "@/components/ui/search-field";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
 import { completedVideoHref, workspaceHref } from "@/components/workspace/home/workspace-links";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import type { InstalledAction } from "@/components/workspace/plugins/action-form";
@@ -68,9 +67,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
           </Button>
         </Alert>
       ) : !runs || !filtered ? (
-        <div className="flex flex-col gap-3" role="status" aria-label={messages.queue.loading}>
-          <Skeleton className="h-8 w-52" /><Skeleton className="h-32 w-full" />
-        </div>
+        <LoadingShapes label={messages.queue.loading} shape="rows" />
       ) : runs.length === 0 ? (
         <Empty>
           <EmptyHeader>
