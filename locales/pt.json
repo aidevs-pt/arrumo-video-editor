@@ -282,7 +282,7 @@
   },
   "dashboard": {
     "search": "Pesquisar no espaço",
-    "searchHint": "Encontra um perfil ou vídeo",
+    "searchHint": "Encontra uma página, um perfil ou um vídeo",
     "noMatches": "Sem resultados",
     "oneReview": "1 vídeo aguarda a tua revisão",
     "manyReviews": "{count} vídeos aguardam a tua revisão",
@@ -303,7 +303,9 @@
     "noVideos": "Ainda sem vídeos",
     "progressLabel": "Progresso da produção",
     "contextTitle": "Fala de ti a {agent}",
-    "contextHint": "Partilha o teu site ou canal para que cada guião, corte e título parta de quem é."
+    "contextHint": "Partilha o teu site ou canal para que cada guião, corte e título parta de quem é.",
+    "searchPages": "Páginas",
+    "searchCreate": "Criar"
   },
   "layers": {
     "app": "Aplicação",

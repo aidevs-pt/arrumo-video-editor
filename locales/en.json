@@ -282,7 +282,7 @@
   },
   "dashboard": {
     "search": "Search workspace",
-    "searchHint": "Find a profile or video",
+    "searchHint": "Find a page, profile or video",
     "noMatches": "No matches",
     "oneReview": "1 video is waiting for you",
     "manyReviews": "{count} videos are waiting for you",
@@ -303,7 +303,9 @@
     "noVideos": "No videos yet",
     "progressLabel": "Production progress",
     "contextTitle": "Tell {agent} about you",
-    "contextHint": "Share your website or channel so every script, cut and title starts from who you are."
+    "contextHint": "Share your website or channel so every script, cut and title starts from who you are.",
+    "searchPages": "Pages",
+    "searchCreate": "Create"
   },
   "layers": {
     "app": "App",
