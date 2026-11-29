@@ -87,13 +87,15 @@ export function AgentSettingsPage() {
 
   return (
     <WorkspaceShell className="grid items-start gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
-      <nav className="flex flex-wrap gap-1 md:sticky md:top-20 md:flex-col" aria-label={copy.title}>
+      {/* Phones get one scrolling row, like tabs, with the current section scrolled into view. */}
+      <nav className="flex gap-1 scroll-fade-x overflow-x-auto [scrollbar-width:none] max-md:-mx-1 max-md:px-1 md:sticky md:top-20 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden" aria-label={copy.title}>
         {sections.map((key) => {
           const Icon = sectionIcons[key];
           const active = key === tab;
           return (
             <Link key={key} href={settingsHref(key)} aria-current={active ? "page" : undefined}
-              className={cn("relative isolate flex items-center gap-2.5 rounded-lg px-3 py-2 font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
+              ref={active ? (link) => link?.scrollIntoView({ inline: "nearest", block: "nearest" }) : undefined}
+              className={cn("relative isolate flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
                 active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground")}>
               {active && <motion.span layoutId="settings-section-pill" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-selected"
                 transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}

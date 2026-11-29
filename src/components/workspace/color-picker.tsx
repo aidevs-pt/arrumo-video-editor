@@ -16,7 +16,7 @@ export function randomSwatch() {
   return SWATCHES[Math.floor(Math.random() * SWATCHES.length)];
 }
 
-const tile = "relative grid size-8 place-items-center rounded-thumb outline-offset-2 transition-transform duration-(--duration-press) hover:scale-105 focus-visible:outline-2 focus-visible:outline-attention disabled:opacity-50 disabled:hover:scale-100 motion-reduce:transition-none";
+const tile = "relative grid aspect-square w-full place-items-center rounded-thumb outline-offset-2 transition-transform duration-(--duration-press) hover:scale-105 focus-visible:outline-2 focus-visible:outline-attention disabled:opacity-50 disabled:hover:scale-100 motion-reduce:transition-none";
 
 /** Eight named presets and a ninth tile for any other color. The ninth tile stays an empty "add"
  * tile until a custom color is chosen, so no color is ever shown that the person did not pick.
@@ -39,7 +39,8 @@ export function ColorPicker({ value, onChange, label, customLabel, noneLabel, di
   const shownCustom = isCustom ? current : draft;
 
   return <div className="flex flex-col gap-3">
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+    {/* All nine tiles share one row; on narrow dialogs they shrink instead of wrapping one tile alone. */}
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-[repeat(9,minmax(0,2rem))] gap-[clamp(0.25rem,1.5vw,0.5rem)]">
       {SWATCHES.map((swatch, index) => {
         const selected = current === swatch;
         return <button key={swatch} type="button" role="radio" aria-checked={selected} disabled={disabled}
