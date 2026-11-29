@@ -199,7 +199,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
             </SidebarGroup>
           </SidebarContent>
         )}
-        <SidebarFooter className="mt-auto px-2 pb-3">
+        <SidebarFooter className="mt-auto px-2 pb-2">
           <SidebarMenu>
             <SidebarMenuItem>
               <NavLink href={workspace ? `/settings?workspace=${workspace.id}&scope=app&section=plugins` : "/settings?section=plugins"} active={pathname === "/settings" && query.get("section") === "plugins"}
@@ -284,7 +284,7 @@ function AgentStatus({ workspaceId, working }: { workspaceId: number; working: n
 
   return (
     <Link href={href} onClick={() => setOpenMobile(false)}
-      className="mt-2 me-2 flex items-center gap-3 rounded-lg group-data-[collapsible=icon]:me-0 bg-[color-mix(in_oklch,var(--sidebar)_55%,var(--ink))] p-2.5 text-sidebar-foreground outline-none hover:bg-[color-mix(in_oklch,var(--sidebar)_40%,var(--ink))] focus-visible:ring-2 focus-visible:ring-attention group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
+      className="mt-2 flex items-center gap-3 rounded-nested [--nest-radius:var(--radius-2xl)] [--nest-gap:9px] bg-[color-mix(in_oklch,var(--sidebar)_55%,var(--ink))] p-2.5 text-sidebar-foreground outline-none hover:bg-[color-mix(in_oklch,var(--sidebar)_40%,var(--ink))] focus-visible:ring-2 focus-visible:ring-attention group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
       <PluginIcon pluginId={agentId} tone="dark" className="size-9 group-data-[collapsible=icon]:size-8" />
       <span className="min-w-0 group-data-[collapsible=icon]:hidden">
         <span className="block truncate text-sm font-bold">{title}</span>
