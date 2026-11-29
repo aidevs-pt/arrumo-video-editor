@@ -445,6 +445,7 @@
     "runItems": "Animations and transitions",
     "saveRunItem": "Save to library",
     "openSavedItem": "Open motion library",
+    "inLibrary": "In the library",
     "runItemError": "Could not save this item. Check its media and try again.",
     "playPreview": "Play preview",
     "previewDescription": "The video loops during playback. Play linked sound separately.",

@@ -87,7 +87,7 @@ export function ConfirmTitleDelete({ title, disabled, copy, onConfirm, onDelete,
           <Field>
             <FieldLabel htmlFor={inputId}>{copy.confirmTitle}</FieldLabel>
             <div className="flex items-start gap-2 rounded-md border bg-muted/60 py-1.5 ps-3 pe-1.5">
-              <code className="min-w-0 flex-1 select-text py-1 font-mono text-sm wrap-anywhere">{title}</code>
+              <span className="min-w-0 flex-1 select-text py-1 font-semibold wrap-anywhere">{title}</span>
               <CopyButton iconOnly value={title} />
             </div>
             <Input id={inputId} value={confirmation} onChange={(event) => setConfirmation(event.target.value)}

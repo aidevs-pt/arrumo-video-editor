@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRightLeft, Check, Shapes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLocale } from "@/lib/locale-provider";
@@ -94,18 +94,23 @@ function ResultRow({ workspaceId, runId, resultId, index, title, kind, savedProf
     }
   }
 
+  const Icon = kind === "transition" ? ArrowRightLeft : Shapes;
+  const libraryHref = saved && workspaceHref("motion-library", workspaceId, saved.profileId ?? undefined);
+  // One quiet row per item: what it is and whether it is in the library. Saved items link to it there.
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Badge variant="secondary">{copy[kind]}</Badge>
-        <span className="wrap-anywhere text-sm font-medium">{title}</span>
-      </div>
-      {saved ? <Button asChild size="sm" variant="outline">
-        <Link href={workspaceHref("motion-library", workspaceId, saved.profileId ?? undefined)}>{copy.openSavedItem}</Link>
-      </Button> : <Button type="button" size="sm" variant="outline" disabled={saving}
-        aria-label={`${copy.saveRunItem} · ${title}`} onClick={() => void save()}>
-        {saving ? copy.saving : copy.saveRunItem}
-      </Button>}
+    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 py-1.5 first:pt-0 last:pb-0">
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        {libraryHref
+          ? <Link href={libraryHref} title={copy.openSavedItem} className="wrap-anywhere text-sm font-semibold underline-offset-4 hover:underline">{title}</Link>
+          : <span className="wrap-anywhere text-sm font-semibold">{title}</span>}
+        <span className="text-xs text-muted-foreground">{copy[kind]}</span>
+      </span>
+      {saved ? <span className="flex items-center gap-1.5 text-sm text-muted-foreground"><Check aria-hidden="true" className="size-4 text-approval" />{copy.inLibrary}</span>
+        : <Button type="button" size="sm" variant="outline" disabled={saving}
+          aria-label={`${copy.saveRunItem} · ${title}`} onClick={() => void save()}>
+          {saving ? copy.saving : copy.saveRunItem}
+        </Button>}
       {error && <Alert variant="destructive" role="alert" className="basis-full"><AlertDescription>{copy.runItemError}</AlertDescription></Alert>}
     </li>
   );

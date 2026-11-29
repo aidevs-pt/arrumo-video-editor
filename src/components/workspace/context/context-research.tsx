@@ -243,7 +243,7 @@ function FoundItems({ workspaceId, draft }: { workspaceId: number; draft: Draft 
               <label key={color} className="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-sm has-checked:border-primary">
                 <Checkbox checked={colors.has(color)} onCheckedChange={() => setColors((current) => toggle(current, color))} />
                 <span className="size-4 rounded-sm border" style={{ background: color }} aria-hidden="true" />
-                <span className="font-mono text-xs">{color}</span>
+                <span className="text-xs tabular-nums">{color}</span>
               </label>
             ))}
           </div>
