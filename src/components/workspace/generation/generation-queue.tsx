@@ -193,7 +193,8 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
         )}
         {runs && (catalogView || !selected) ? (
           <Tabs defaultValue="all" className="min-w-0 gap-4">
-            <TabsList className="max-w-full justify-start overflow-x-auto bg-secondary" aria-label={copy.filterRuns}>
+            {/* Nothing to filter in an empty queue, so the filter waits for the first run. */}
+            <TabsList className={cn("max-w-full justify-start overflow-x-auto bg-secondary", runs.length === 0 && "hidden")} aria-label={copy.filterRuns}>
               {groups.map(({ id, label, runs: group }) => (
                 <TabsTrigger value={id} key={id}>{label} <span className="tabular-nums text-muted-foreground">{group.length}</span></TabsTrigger>
               ))}

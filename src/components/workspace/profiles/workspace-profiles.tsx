@@ -211,7 +211,7 @@ export function WorkspaceProfiles({
                     {profile.guidance.trim() || copy.noGuidance}
                   </p>
                   <div className="relative z-[1] mt-auto flex items-center gap-2 pt-5">
-                    <Button type="button" size="sm" disabled={busy} onClick={() => onDrafts(profile.id)}
+                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDrafts(profile.id)}
                       aria-label={`${copy.drafts} · ${profile.name}`}>
                       <Clapperboard data-icon="inline-start" />{copy.drafts}
                     </Button>
