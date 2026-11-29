@@ -57,6 +57,9 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
   const [shares, setShares] = useState<Share[]>([]);
   const [formatNames, setFormatNames] = useState<Record<number, string>>({});
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  // Save is the panel's main action only once something changed; the page keeps Upload as its own.
+  const [dirty, setDirty] = useState(false);
+  const edited = () => { setState("idle"); setDirty(true); };
   const [transforms, setTransforms] = useState<AudioTransformProvider[]>([]);
   const [dubbing, setDubbing] = useState<DubbingProvider[]>([]);
   const hasSound = single !== null && (single.kind === "audio" || single.kind === "video");
@@ -119,6 +122,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
       }
       onSaved(updated, organization);
       setState("saved");
+      setDirty(false);
     } catch {
       setState("error");
     }
@@ -146,7 +150,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
         <Button variant="ghost" size="icon-sm" aria-label={copy.closePanel} onClick={onClose}><X /></Button>
       </>}
       footer={<div className="flex flex-wrap items-center gap-2">
-        <Button disabled={busy} className="min-w-0 flex-1" onClick={() => void save()}>
+        <Button disabled={busy} variant={dirty ? "default" : "outline"} className="min-w-0 flex-1" onClick={() => void save()}>
           {busy ? copy.saving : state === "saved" ? copy.saved : single ? copy.saveOne : copy.saveMany.replace("{count}", String(assets.length))}
         </Button>
         {single && <>
@@ -191,19 +195,19 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
           <Checkbox checked={!replaceNotes} onCheckedChange={(value) => setReplaceNotes(value !== true)} />{copy.keepContext}
         </label>}
         {replaceNotes && <MarkdownEditor id="asset-context" label={copy.context} value={notes} disabled={busy}
-          onChange={(value) => { setNotes(value); setState("idle"); }} />}
+          onChange={(value) => { setNotes(value); edited(); }} />}
         {!single && replaceNotes && <FieldDescription>{copy.contextHintMany}</FieldDescription>}
       </Field>
       <Field>
         <FieldLabel htmlFor="asset-group">{copy.group}</FieldLabel>
         <Input id="asset-group" value={group} maxLength={120} placeholder={copy.groupPlaceholder} disabled={busy}
-          onChange={(event) => { setGroup(event.target.value); setState("idle"); }} />
+          onChange={(event) => { setGroup(event.target.value); edited(); }} />
       </Field>
       <Field>
         <FieldLabel htmlFor="asset-labels">{copy.labels}</FieldLabel>
         <TagInput id="asset-labels" value={labels} disabled={busy} removeLabel={copy.removeLabel}
           suggestions={[...new Set(Object.values(organizations).flatMap((entry) => entry.labels))]}
-          onChange={(next) => { setLabels(next); setState("idle"); }} />
+          onChange={(next) => { setLabels(next); edited(); }} />
         <FieldDescription>{copy.labelsHint}</FieldDescription>
       </Field>
       <div className="flex flex-col gap-2 border-t pt-4">
@@ -213,7 +217,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
             : `${profileName(share.profile_id)} (${copy.onlyFormat.replace("{format}", formatNames[share.format_id] ?? "")})`).join(", ")}
         </p>}
         <NativeSelect id="asset-share-profile" value={profileId} disabled={busy}
-          onChange={(event) => { setProfileId(event.target.value); setScope(null); setState("idle"); }}>
+          onChange={(event) => { setProfileId(event.target.value); setScope(null); edited(); }}>
           <NativeSelectOption value="">{copy.noShare}</NativeSelectOption>
           {profiles.map((profile) => <NativeSelectOption key={profile.id} value={profile.id}>{profile.name}</NativeSelectOption>)}
         </NativeSelect>
@@ -224,7 +228,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
             const Icon = option.portrait ? RectangleVertical : RectangleHorizontal;
             return (
               <button key={option.id ?? "all"} type="button" role="radio" aria-checked={scope === option.id}
-                onClick={() => setScope(option.id)}
+                onClick={() => { setScope(option.id); edited(); }}
                 className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground",
                   scope === option.id && "bg-card text-foreground shadow-xs")}>
                 {option.id !== null && <Icon className="size-3.5" aria-hidden="true" />}{option.name}
