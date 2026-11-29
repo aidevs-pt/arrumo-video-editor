@@ -1,5 +1,6 @@
 {
   "common": {
+    "close": "Close",
     "copy": "Copy",
     "copied": "Copied",
     "clearSearch": "Clear search"

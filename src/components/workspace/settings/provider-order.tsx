@@ -97,7 +97,7 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
       <h2 id="provider-order" className="section-title">{copy.title}</h2>
       <p className="text-muted-foreground">{workspaceId === null ? copy.appIntro : copy.workspaceIntro}</p>
       {failed && <Alert variant="destructive"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr))]">
         {capabilities.map((capability) => {
           const entry = preferences[capability];
           const names = new Map(entry.available.map((provider) => [provider.id, pluginText.name(provider.id, provider.name)]));

@@ -154,23 +154,23 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
   return (
     <section aria-labelledby="usage-title" aria-busy={!usage}>
       <h2 id="usage-title" className="mb-3 section-title">{copy.panelTitle}</h2>
-      <div className="rounded-xl border bg-card">
+      <div className="@container rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-[32%] ps-4">{copy.columnService}</TableHead>
-              <TableHead className="sm:w-44">{copy.columnLeft}</TableHead>
-              <TableHead className="hidden sm:table-cell">{copy.columnDetails}</TableHead>
-              <TableHead className="hidden pe-4 sm:table-cell"><span className="sr-only">{copy.columnActions}</span></TableHead>
+              <TableHead className="@xl:w-44">{copy.columnLeft}</TableHead>
+              <TableHead className="hidden @xl:table-cell">{copy.columnDetails}</TableHead>
+              <TableHead className="hidden pe-4 @xl:table-cell"><span className="sr-only">{copy.columnActions}</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {!usage && Array.from({ length: expected }, (_, index) => (
               <TableRow key={index} className="h-[4.25rem]">
                 <TableCell className="ps-4"><span className="flex items-center gap-2.5"><Skeleton className="size-7 rounded-md" /><Skeleton className="h-4 w-24" /></span></TableCell>
-                <TableCell><span className="flex w-28 flex-col gap-1.5 sm:w-36"><Skeleton className="h-4 w-16" /><Skeleton className="h-1.5 w-full" /></span></TableCell>
-                <TableCell className="hidden sm:table-cell"><Skeleton className="h-4 w-40" /></TableCell>
-                <TableCell className="hidden pe-4 sm:table-cell" />
+                <TableCell><span className="flex w-28 flex-col gap-1.5 @xl:w-36"><Skeleton className="h-4 w-16" /><Skeleton className="h-1.5 w-full" /></span></TableCell>
+                <TableCell className="hidden @xl:table-cell"><Skeleton className="h-4 w-40" /></TableCell>
+                <TableCell className="hidden pe-4 @xl:table-cell" />
               </TableRow>
             ))}
             {usage?.providers.map((entry) => {
@@ -191,22 +191,22 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
                       <span className="truncate font-semibold">{name}</span>
                     </span>
                     {/* On phones the button sits under the name, as the details sit under the gauge. */}
-                    {!agent && <Button asChild size="sm" variant="outline" className="mt-2 sm:hidden"><Link href={keysHref}>{copy.manageKey}</Link></Button>}
+                    {!agent && <Button asChild size="sm" variant="outline" className="mt-2 @xl:hidden"><Link href={keysHref}>{copy.manageKey}</Link></Button>}
                   </TableCell>
                   <TableCell>
-                    {left !== null ? <span className="flex w-28 flex-col gap-1.5 sm:w-36">
+                    {left !== null ? <span className="flex w-28 flex-col gap-1.5 @xl:w-36">
                       <span className={cn("text-sm font-semibold tabular-nums", tone)}>{copy.left.replace("{percent}", percent(left, locale))}</span>
                       <Progress value={left} aria-label={copy.left.replace("{percent}", percent(left, locale))} className={cn(
                         "h-1.5",
                         entry.level === "danger" ? "*:data-[slot=progress-indicator]:bg-destructive"
                           : entry.level === "warning" ? "*:data-[slot=progress-indicator]:bg-[oklch(60%_.14_65)]" : "*:data-[slot=progress-indicator]:bg-[oklch(55%_.14_150)]")} />
-                      <span className="text-xs text-muted-foreground sm:hidden">{details}</span>
                     </span> : <span className="text-sm text-muted-foreground">{copy.unreadable}</span>}
+                    <span className="mt-1 block max-w-64 text-xs whitespace-normal text-muted-foreground @xl:hidden">{details}</span>
                   </TableCell>
-                  <TableCell className={cn("hidden max-w-80 text-sm whitespace-normal sm:table-cell", left !== null && entry.level !== "ok" ? tone : "text-muted-foreground")}>
+                  <TableCell className={cn("hidden max-w-80 text-sm whitespace-normal @xl:table-cell", left !== null && entry.level !== "ok" ? tone : "text-muted-foreground")}>
                     {details}
                   </TableCell>
-                  <TableCell className="hidden pe-4 text-end sm:table-cell">
+                  <TableCell className="hidden pe-4 text-end @xl:table-cell">
                     {!agent && <Button asChild size="sm" variant="outline"><Link href={keysHref}>{copy.manageKey}</Link></Button>}
                   </TableCell>
                 </TableRow>

@@ -1,5 +1,6 @@
 {
   "common": {
+    "close": "Fechar",
     "copy": "Copiar",
     "copied": "Copiado",
     "clearSearch": "Limpar pesquisa"

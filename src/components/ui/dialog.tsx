@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { keepContextMenuInside } from "@/lib/portal-events"
+import { useLocale } from "@/lib/locale-provider"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
@@ -79,7 +80,7 @@ function DialogContent({
             >
               <XIcon
               />
-              <span className="sr-only">Close</span>
+              <span className="sr-only"><CloseLabel /></span>
             </Button>
           </DialogPrimitive.Close>
         )}
@@ -118,7 +119,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="outline"><CloseLabel /></Button>
         </DialogPrimitive.Close>
       )}
     </div>
@@ -168,4 +169,9 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+}
+
+/** The close label in the person's language. */
+function CloseLabel() {
+  return useLocale().messages.common.close
 }

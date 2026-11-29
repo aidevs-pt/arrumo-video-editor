@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { keepContextMenuInside } from "@/lib/portal-events"
+import { useLocale } from "@/lib/locale-provider"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
@@ -80,7 +81,7 @@ function SheetContent({
             >
               <XIcon
               />
-              <span className="sr-only">Close</span>
+              <span className="sr-only"><CloseLabel /></span>
             </Button>
           </SheetPrimitive.Close>
         )}
@@ -147,4 +148,9 @@ export {
   SheetFooter,
   SheetTitle,
   SheetDescription,
+}
+
+/** The close label in the person's language. */
+function CloseLabel() {
+  return useLocale().messages.common.close
 }
