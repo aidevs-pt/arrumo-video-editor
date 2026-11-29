@@ -195,7 +195,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
           <AlertDescription>{copy.loadError}</AlertDescription>
           <Button variant="outline" onClick={() => setRetry((current) => current + 1)}>{messages.queue.retry}</Button>
         </Alert> : !rows ? <Skeleton className="min-h-96" aria-label={copy.loading} /> : (
-          <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className={cn("grid items-start gap-6", unscheduled.length > 0 && "2xl:grid-cols-[minmax(0,1fr)_18rem]")}>
             <div className="min-w-0">
               <div className="hidden overflow-hidden rounded-xl border bg-card lg:grid lg:grid-cols-7">
                 {Array.from({ length: 7 }, (_, index) => (
@@ -234,7 +234,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                 <EmptyTitle>{copy.empty}</EmptyTitle><EmptyDescription>{copy.emptyHint}</EmptyDescription>
               </EmptyHeader></Empty>}
             </div>
-            {unscheduled.length === 0 ? (rows.length > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground 2xl:pt-1">
+            {unscheduled.length === 0 ? (rows.length > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <CircleCheck className="size-4 shrink-0 text-approval" aria-hidden="true" />{copy.allScheduled}
             </p>) : <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
               <h2 id="calendar-unscheduled" className="flex items-center gap-2 panel-title">

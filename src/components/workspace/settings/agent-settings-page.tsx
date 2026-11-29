@@ -86,7 +86,7 @@ export function AgentSettingsPage() {
   };
 
   return (
-    <WorkspaceShell className="grid items-start gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
+    <WorkspaceShell className="grid items-start gap-8 md:max-w-[72rem] md:grid-cols-[12rem_minmax(0,1fr)]">
       {/* Phones get one scrolling row, like tabs, with the current section scrolled into view. */}
       <nav className="flex gap-1 scroll-fade-x overflow-x-auto [scrollbar-width:none] max-md:-mx-1 max-md:px-1 md:sticky md:top-20 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden" aria-label={copy.title}>
         {sections.map((key) => {
