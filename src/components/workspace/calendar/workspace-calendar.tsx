@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronLeft, ChevronRight, GripVertical, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
+import { ChevronLeft, CircleCheck, ChevronRight, GripVertical, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
@@ -234,13 +234,15 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                 <EmptyTitle>{copy.empty}</EmptyTitle><EmptyDescription>{copy.emptyHint}</EmptyDescription>
               </EmptyHeader></Empty>}
             </div>
-            <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
-              <div className="flex items-center justify-between">
-                <h2 id="calendar-unscheduled" className="font-sans text-[1.125rem] font-bold">{copy.unscheduled}</h2>
-                <span className="rounded-sm bg-secondary px-2 text-sm font-bold tabular-nums">{unscheduled.length}</span>
-              </div>
-              <p className="text-sm text-muted-foreground">{unscheduled.length ? copy.unscheduledHint : copy.allScheduled}</p>
-              {unscheduled.length > 0 && <ul className="divide-y rounded-xl border bg-card">
+            {unscheduled.length === 0 ? (rows.length > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground 2xl:pt-1">
+              <CircleCheck className="size-4 shrink-0 text-approval" aria-hidden="true" />{copy.allScheduled}
+            </p>) : <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
+              <h2 id="calendar-unscheduled" className="flex items-center gap-2 font-sans text-[1.125rem] font-bold">
+                {copy.unscheduled}
+                <span className="rounded-sm bg-attention px-1.5 text-sm text-ink tabular-nums">{unscheduled.length}</span>
+              </h2>
+              <p className="text-sm text-muted-foreground">{copy.unscheduledHint}</p>
+              <ul className="divide-y rounded-xl border bg-card">
                 {unscheduled.map((output) => {
                   const Icon = output.portrait ? RectangleVertical : RectangleHorizontal;
                   return (
@@ -255,8 +257,8 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                     </li>
                   );
                 })}
-              </ul>}
-            </aside>
+              </ul>
+            </aside>}
           </div>
         )}
       </section>

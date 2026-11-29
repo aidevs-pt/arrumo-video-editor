@@ -2,7 +2,7 @@
 
 import { useLocale } from "@/lib/locale-provider";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Ban, Check, Circle, Clock3, Ellipsis, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, Check, ChevronRight, Circle, Clock3, Ellipsis, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -116,7 +116,7 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
           <Button asChild size="sm" variant={runNeedsReview(run) ? "default" : "outline"}>
             <Link href={href}>
               {completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun}
-              <ArrowUpRight data-icon="inline-end" />
+              <ChevronRight data-icon="inline-end" />
             </Link>
           </Button>
           {actions}

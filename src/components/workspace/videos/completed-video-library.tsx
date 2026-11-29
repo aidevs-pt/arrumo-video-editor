@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Captions, Film, Puzzle } from "lucide-react";
+import { ArrowUpRight, Captions, ChevronRight, Film, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -97,7 +97,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
                     <span className="wrap-anywhere font-semibold">{title(run)}</span>
                     <span className="text-sm text-muted-foreground">{run.snapshot.profile?.name ?? messages.drafts.noProfile}</span>
                   </span>
-                  <ArrowUpRight className="me-2 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                  <ChevronRight className="me-2 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                 </Link>
               </li>
               </ItemContextMenu>
