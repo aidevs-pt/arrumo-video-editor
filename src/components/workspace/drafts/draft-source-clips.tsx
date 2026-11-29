@@ -29,13 +29,13 @@ export function DraftSourceClips({ assets, sources, disabled, importing, draggin
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.48fr)]">
       <section className="grid min-w-0 gap-4" aria-label={copy.sources}>
-        <div className={cn("flex flex-col items-start gap-2 rounded-xl border border-dashed bg-muted p-4",
+        <div className={cn("flex flex-wrap items-center gap-4 rounded-xl border border-dashed bg-secondary p-5 transition-colors duration-150",
           dragging && "border-primary bg-accent")}>
-          <div className="flex items-center gap-2 font-semibold">
-            <Upload className="size-4 text-primary" aria-hidden="true" />
-            {videoCatalog.drop}
+          <Upload className="size-6 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="font-semibold">{videoCatalog.drop}</p>
+            <p className="text-sm text-muted-foreground">{copy.sourcesHint}</p>
           </div>
-          <p className="text-sm text-muted-foreground">{copy.sourcesHint}</p>
           <Button type="button" variant="outline" disabled={disabled} onClick={onImport}>
             {importing ? copy.importing : copy.import}
           </Button>
