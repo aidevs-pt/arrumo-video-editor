@@ -16,7 +16,7 @@ export function randomSwatch() {
   return SWATCHES[Math.floor(Math.random() * SWATCHES.length)];
 }
 
-const tile = "relative grid aspect-square w-full place-items-center rounded-thumb outline-offset-2 transition-transform duration-(--duration-press) hover:scale-105 focus-visible:outline-2 focus-visible:outline-attention disabled:opacity-50 disabled:hover:scale-100 motion-reduce:transition-none";
+const tile = "relative grid aspect-square w-full place-items-center rounded-md outline-offset-2 transition-transform duration-(--duration-press) hover:scale-105 focus-visible:outline-2 focus-visible:outline-attention disabled:opacity-50 disabled:hover:scale-100 motion-reduce:transition-none";
 
 /** Eight named presets and a ninth tile for any other color. The ninth tile stays an empty "add"
  * tile until a custom color is chosen, so no color is ever shown that the person did not pick.

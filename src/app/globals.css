@@ -386,6 +386,12 @@ html[data-reduce-motion] *::after {
   border-radius: calc(var(--radius) + 4px - 5px / 2);
 }
 
+/* Editor toolbar buttons take the button radius, like every other button of their size. */
+.rte-root button.rte-control-button,
+.rte-root[data-variant] .rte-controls-group > button.rte-control-button {
+  border-radius: var(--radius-md);
+}
+
 /* Toolbars read left to right like the reference; the end leaves room for the Markdown source toggle. */
 div.rte-toolbar {
   justify-content: flex-start;

@@ -109,10 +109,10 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <section className="min-w-0" aria-label={copy.videos}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div role="radiogroup" aria-label={copy.filterLabel} className="inline-flex h-10 rounded-md bg-muted p-[3px]">
+          <div role="radiogroup" aria-label={copy.filterLabel} className="inline-flex h-10 rounded-md bg-muted p-[3px] [--nest-radius:var(--radius-md)] [--nest-gap:3px]">
             {(["all", "progress", "drafts"] as const).map((value) => (
               <button key={value} type="button" role="radio" aria-checked={filter === value} onClick={() => setFilter(value)}
-                className={cn("rounded-sm px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                className={cn("rounded-nested px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
                   filter === value && "bg-background text-foreground shadow-sm")}>
                 {copy[value === "all" ? "filterAll" : value === "progress" ? "filterProgress" : "filterDrafts"]} <span className="tabular-nums">{counts[value]}</span>
               </button>
