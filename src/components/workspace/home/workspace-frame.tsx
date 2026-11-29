@@ -216,8 +216,9 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
 
       {/* The page is a sheet floating on the backdrop. From tablet width up the sheet scrolls, not
           the window, so its frame and rounded corners stay in place and its scrollbar sits inside
-          it; the scroll padding keeps Next.js scrolling clear of the sticky top bar. */}
-      <div ref={sheet} data-page-sheet="" className="flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:h-[calc(100svh-1rem)] md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:shadow-(--sheet-shadow) md:[scroll-padding-top:3.5rem]">
+          it; the scroll padding keeps Next.js scrolling clear of the sticky top bar. It is positioned so
+          hidden form inputs that Radix places absolutely stay inside it instead of growing the window. */}
+      <div ref={sheet} data-page-sheet="" className="relative flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:h-[calc(100svh-1rem)] md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:shadow-(--sheet-shadow) md:[scroll-padding-top:3.5rem]">
         {workspace && <UsageBanner key={workspace.id} workspaceId={workspace.id} />}
         <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-border/70 bg-background px-3 sm:px-5">
           <SidebarTrigger aria-label={copy.navigation} />
