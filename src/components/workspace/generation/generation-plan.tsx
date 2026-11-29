@@ -252,9 +252,12 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
           <p className={cn("flex flex-wrap gap-x-2 text-sm font-bold", awaiting ? "text-attention" : "text-white/80")}>
             {awaiting ? copy.waitingFor.replace("{agent}", agent ?? copy.agentFallback) : <>{agent && <span>{agent}</span>}<span>{queue[runState]}</span></>}
           </p>
-          <p className="max-w-[60ch] rounded-thumb bg-caption px-2.5 py-0.5 text-[clamp(1.125rem,2vw,1.4375rem)] leading-[1.35] font-bold text-balance wrap-anywhere">
-            {currentStage ? agentCaption(currentStage) : copy.captionDone}
-          </p>
+          {(() => {
+            const caption = currentStage ? agentCaption(currentStage) : copy.captionDone;
+            // A short status reads as a caption; a long note from the agent steps down so the review below stays the focus.
+            return <p className={cn("max-w-[60ch] rounded-thumb bg-caption px-2.5 py-0.5 font-bold text-balance wrap-anywhere",
+              caption.length > 120 ? "text-base leading-normal font-semibold" : "text-[clamp(1.125rem,2vw,1.4375rem)] leading-[1.35]")}>{caption}</p>;
+          })()}
         </div>
       </div>}
       <div className="@container">
