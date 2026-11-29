@@ -1,0 +1,179 @@
+"use client";
+
+import { Check, TriangleAlert } from "lucide-react";
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotionConfig, useTransform } from "motion/react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import {
+  advanceClock, fillDuration, fillFor, segmentPhase, type RunState, type SegmentPhase, type StageClock,
+} from "./stage-track-machine";
+
+const ease = [0.22, 1, 0.36, 1] as const;
+
+type Step = { stage: string; review_required: boolean };
+
+/** The run's stages as a timeline. The current stage fills while the agent works, sweeps full when
+ * its output is ready, and holds still when the run pauses, fails or is cancelled; a playhead on
+ * the ruler marks how far it got. Every picture comes from `segmentPhase`, and only the move
+ * between two phases is animated, so missed or repeated updates can't leave it in a wrong state. */
+export function StageTrack({ runId, steps, stageIndex, runState, awaitingReview, label, completeLabel, reviewLabel, goBack }: {
+  runId: number;
+  steps: Step[];
+  stageIndex: number;
+  runState: RunState;
+  awaitingReview: boolean;
+  label: (stage: string) => string;
+  completeLabel: string;
+  reviewLabel: string;
+  /** Returns the go-back control's label when this stage can be reopened. */
+  goBack: (index: number) => { label: string; onSelect: () => void } | undefined;
+}) {
+  const reduceMotion = useReducedMotionConfig() ?? false;
+  const previousRun = useRef(runState);
+  const [sweep, setSweep] = useState(0);
+  useEffect(() => {
+    if (runState === "completed" && previousRun.current !== "completed" && !reduceMotion) setSweep((value) => value + 1);
+    previousRun.current = runState;
+  }, [runState, reduceMotion]);
+
+  return (
+    <ol className="relative grid grid-cols-2 gap-x-1 gap-y-3 sm:grid-cols-3 @min-[56rem]/plan:grid-cols-[repeat(var(--stage-count),minmax(0,1fr))]"
+      style={{ "--stage-count": steps.length } as CSSProperties}>
+      {steps.map((step, index) => (
+        <Segment key={step.stage} runId={runId} index={index} stage={step.stage} label={label(step.stage)}
+          phase={segmentPhase(index, stageIndex, runState, awaitingReview)} reduceMotion={reduceMotion}
+          srText={[index < stageIndex || runState === "completed" ? completeLabel : "", step.review_required && index === stageIndex ? reviewLabel : ""]}
+          goBack={goBack(index)} />
+      ))}
+      {sweep > 0 && <span key={sweep} aria-hidden="true" className="track-sweep pointer-events-none absolute inset-x-0 top-1.5 h-[30px] overflow-hidden rounded-md" />}
+    </ol>
+  );
+}
+
+const faceByPhase: Record<SegmentPhase, string> = {
+  upcoming: "border-white/35 bg-white/[.04]",
+  done: "border-white/85 bg-white/[.04]",
+  queued: "track-breathe border-dashed border-white/70 bg-white/[.06]",
+  working: "border-attention/80 bg-white/[.06] shadow-[0_0_22px_-4px_var(--attention)]",
+  review: "border-attention bg-white/[.06]",
+  paused: "border-white/85 bg-white/[.06]",
+  failed: "border-[oklch(78%_.13_25)] bg-white/[.06]",
+  cancelled: "border-white/40 bg-white/[.03]",
+};
+const fillByPhase: Record<SegmentPhase, string> = {
+  upcoming: "bg-white/85",
+  done: "bg-white/85",
+  queued: "bg-white/40",
+  working: "bg-attention",
+  review: "bg-attention",
+  paused: "bg-white/30",
+  failed: "bg-white/25",
+  cancelled: "bg-white/15",
+};
+const headByPhase: Partial<Record<SegmentPhase, string>> = {
+  queued: "bg-white/70",
+  working: "bg-attention",
+  review: "bg-attention",
+  paused: "bg-white",
+  failed: "bg-[oklch(78%_.13_25)]",
+};
+
+function Segment({ runId, index, stage, label, phase, reduceMotion, srText, goBack }: {
+  runId: number;
+  index: number;
+  stage: string;
+  label: string;
+  phase: SegmentPhase;
+  reduceMotion: boolean;
+  srText: string[];
+  goBack?: { label: string; onSelect: () => void };
+}) {
+  const key = `arrumo:stage-clock:${runId}:${index}`;
+  const clock = useRef<StageClock | undefined>(undefined);
+  const loaded = useRef(false);
+  if (!loaded.current) {
+    loaded.current = true;
+    try { clock.current = JSON.parse(localStorage.getItem(key) ?? "null") ?? undefined; } catch {}
+    clock.current = advanceClock(clock.current, phase, stage, Date.now() / 1000);
+  }
+  const fill = useMotionValue(fillFor(phase, stage, clock.current, Date.now() / 1000));
+  const clip = useTransform(fill, (value) => `inset(0 ${(1 - value) * 100}% 0 0)`);
+  const head = useTransform(fill, (value) => `calc(${value * 100}% - ${value * 3}px)`);
+  const previous = useRef<SegmentPhase | undefined>(undefined);
+  const [arrived, setArrived] = useState(false);
+
+  useEffect(() => {
+    const from = previous.current;
+    previous.current = phase;
+    const now = Date.now() / 1000;
+    const next = advanceClock(clock.current, phase, stage, now);
+    if (next !== clock.current || phase === "done") {
+      clock.current = phase === "done" ? undefined : next;
+      try {
+        if (clock.current) localStorage.setItem(key, JSON.stringify(clock.current));
+        else localStorage.removeItem(key);
+      } catch {}
+    }
+    if (from !== undefined && from !== phase && phase === "done") setArrived(true);
+    const target = fillFor(phase, stage, clock.current, now);
+    const duration = from === undefined ? 0 : fillDuration(from, phase);
+    const control = reduceMotion || duration === 0 ? (fill.set(target), undefined) : animate(fill, target, { duration, ease: [...ease] });
+    if (phase !== "working") return () => control?.stop();
+    // While the agent works, the fill glides from one second's estimate to the next.
+    const timer = setInterval(() => {
+      const value = fillFor("working", stage, clock.current, Date.now() / 1000);
+      if (reduceMotion) fill.set(value);
+      else animate(fill, value, { duration: 1, ease: "linear" });
+    }, reduceMotion ? 5000 : 1000);
+    return () => { control?.stop(); clearInterval(timer); };
+  }, [phase, stage, key, fill, reduceMotion]);
+
+  const current = phase !== "done" && phase !== "upcoming";
+  const face = (hover?: string) => <>
+    <span aria-hidden="true" className={cn("relative flex h-[30px] items-center overflow-hidden rounded-md border px-2 text-primary transition-[border-color,box-shadow,background-color] duration-300", faceByPhase[phase], hover && "group-hover:border-white")}>
+      <motion.span style={{ clipPath: clip }} className={cn("absolute inset-0 transition-colors duration-300", fillByPhase[phase], hover)}>
+        {phase === "working" && !reduceMotion && <span className="track-sheen absolute inset-y-0 start-0 w-1/2" />}
+      </motion.span>
+      {phase === "paused" && <span className="absolute inset-0 bg-[repeating-linear-gradient(135deg,rgb(255_255_255_/_30%)_0,rgb(255_255_255_/_30%)_4px,transparent_4px,transparent_9px)]" />}
+      {phase === "review" && !reduceMotion && <span className="track-glow absolute -inset-px rounded-md" />}
+      {phase === "done" && (
+        <motion.span className="relative" initial={arrived && !reduceMotion ? { scale: 0.4, opacity: 0 } : false}
+          animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.45, type: "spring", stiffness: 520, damping: 22 }}>
+          <Check className="size-4" strokeWidth={3} />
+        </motion.span>
+      )}
+      {phase === "failed" && <TriangleAlert className="relative size-4 text-[oklch(85%_.1_25)]" strokeWidth={2.5} />}
+    </span>
+    <span className={cn("min-w-0 px-1 text-xs font-bold wrap-anywhere transition-colors duration-300",
+      phase === "working" || phase === "review" ? "text-attention" : "text-white/85")}>{label}</span>
+  </>;
+
+  let body: ReactNode = <div className="flex min-w-0 flex-col gap-1.5 pt-1.5">{face()}</div>;
+  if (goBack) body = (
+    <button type="button" onClick={goBack.onSelect} aria-label={goBack.label} title={goBack.label}
+      className="group flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-md pt-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+      {face("group-hover:bg-white")}
+    </button>
+  );
+
+  return (
+    <li aria-current={current ? "step" : undefined} data-phase={phase} className="relative flex min-w-0 flex-col pb-2.5">
+      {body}
+      <span className="absolute inset-x-0 bottom-0 h-1.5 border-t border-white/30 bg-[repeating-linear-gradient(to_right,transparent_0,transparent_calc(25%_-_1px),rgb(255_255_255_/_20%)_calc(25%_-_1px),rgb(255_255_255_/_20%)_25%)]" aria-hidden="true" />
+      {srText.filter(Boolean).map((text) => <span key={text} className="sr-only">{text}</span>)}
+      <AnimatePresence initial={false}>
+        {headByPhase[phase] && (
+          <motion.span key="head" aria-hidden="true" style={{ insetInlineStart: head }}
+            initial={reduceMotion ? false : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: reduceMotion ? 0 : 0.5, ease: [...ease] }}
+            exit={reduceMotion ? undefined : { opacity: 0, transition: { duration: 0.3, delay: 0.5 } }}
+            className={cn("pointer-events-none absolute -top-1 bottom-0 w-[3px]", phase === "review" && !reduceMotion && "track-head-pulse")}>
+            {/* A bar through the stage box and a tick on the ruler, leaving the stage name readable. */}
+            <span className={cn("absolute inset-x-0 top-0 h-10 rounded-full transition-colors duration-300", headByPhase[phase])} />
+            <span className={cn("absolute inset-x-0 bottom-0 h-1.5 transition-colors duration-300", headByPhase[phase])} />
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </li>
+  );
+}

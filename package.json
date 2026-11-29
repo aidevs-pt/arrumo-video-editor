@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 1420",
     "build": "node scripts/check-radius.mjs && node scripts/third-party-licenses.mjs && next build && node scripts/sentry-source-maps.mjs",
+    "test": "node --test \"src/**/*.test.ts\"",
     "tauri": "tauri"
   },
   "dependencies": {

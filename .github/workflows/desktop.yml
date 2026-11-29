@@ -56,6 +56,8 @@ jobs:
       - if: needs.gate.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
       - if: needs.gate.outputs.run == 'true'
+        run: pnpm test
+      - if: needs.gate.outputs.run == 'true'
         run: pnpm build
       - if: needs.gate.outputs.run == 'true'
         run: cargo clippy --locked -p arrumo-desktop --features tauri/custom-protocol -- -D warnings

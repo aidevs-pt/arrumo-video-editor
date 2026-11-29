@@ -1448,7 +1448,12 @@
     "selected_menu": "Decidir {count} selecionados",
     "moreActions": "Mais",
     "templateValues": "Preenchido para este uso",
-    "resizeActivity": "Ajusta a largura do painel de atividade"
+    "resizeActivity": "Ajusta a largura do painel de atividade",
+    "waitingChip": "À tua espera",
+    "showMore": "Ver tudo",
+    "showLess": "Ver menos",
+    "captionFailed": "Algo falhou em: {stage}.",
+    "captionCancelled": "Cancelado durante: {stage}."
   },
   "markdownEditor": {
     "loading": "A carregar o editor de texto formatado…",

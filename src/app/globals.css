@@ -499,3 +499,44 @@ html[data-platform="linux"] .sheen {
   --control-h-lg: 2.5rem;
   --row-pad: 0.5rem;
 }
+
+/* Stage track. Only transforms and opacity move, so Linux never repaints the gradients; each loop
+   starts and ends at rest, so stopping it (reduced motion) leaves the resting picture. */
+.track-sheen {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent);
+  animation: track-sheen 2.6s cubic-bezier(.45, 0, .55, 1) infinite;
+  transform: translateX(-100%);
+}
+@keyframes track-sheen {
+  0% { transform: translateX(-100%); }
+  70%, 100% { transform: translateX(200%); }
+}
+.track-breathe { animation: track-breathe 2.4s ease-in-out infinite; }
+@keyframes track-breathe {
+  50% { opacity: .55; }
+}
+.track-glow {
+  box-shadow: 0 0 22px -2px var(--attention);
+  animation: track-glow 2.2s ease-in-out infinite;
+}
+@keyframes track-glow {
+  50% { opacity: .3; }
+}
+.track-head-pulse { animation: track-glow 2.2s ease-in-out infinite; }
+.track-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 70%), transparent);
+  transform: translateX(-100%);
+  animation: track-sweep 1.4s .5s cubic-bezier(.65, 0, .35, 1) forwards;
+}
+@keyframes track-sweep {
+  to { transform: translateX(340%); }
+}
+.typing-dot { animation: typing-dot 1.1s ease-in-out infinite; }
+@keyframes typing-dot {
+  0%, 60%, 100% { opacity: 1; transform: none; }
+  30% { opacity: .35; transform: translateY(-2px); }
+}

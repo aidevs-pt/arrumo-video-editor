@@ -1448,7 +1448,12 @@
     "selected_menu": "Decide {count} selected",
     "moreActions": "More",
     "templateValues": "Filled in for this use",
-    "resizeActivity": "Resize the activity panel"
+    "resizeActivity": "Resize the activity panel",
+    "waitingChip": "Waiting for you",
+    "showMore": "Show all",
+    "showLess": "Show less",
+    "captionFailed": "Something went wrong during the {stage}.",
+    "captionCancelled": "Cancelled during the {stage}."
   },
   "markdownEditor": {
     "loading": "Loading rich text editor…",

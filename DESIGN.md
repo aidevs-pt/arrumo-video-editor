@@ -31,7 +31,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Dates show as one-line weekday, day and month, with the year only when it is not this year's; a color button names the choice and the color itself shows where it marks things.
 - Weeks start on Monday in every calendar and date picker.
 - A single color value is a field: a swatch beside its hex code, never a bare colored rectangle.
-- A long note from the agent drops to body size; only short status captions keep the large caption style.
+- A short agent status reads large; a long note drops to body size and folds after four lines behind Show all.
 - Every way back is a ghost button with a back arrow.
 - States: loading shows placeholder shapes of what will arrive; a failure is an alert with its retry button under the message; an empty page is an empty panel, an empty section one muted line.
 - Tabs that switch a page's view are links with a sliding cobalt underline; tabs inside a panel are a segmented track (8px track, 5px segments). Dialogs sit on a cobalt scrim.
@@ -42,7 +42,8 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 ## Inside the agent (the one bold moment)
 - Generation screens turn deep cobalt. The plan is an editing timeline (stage lanes, step clips, time ruler) with a yellow "now" playhead (one 1.1s ease-out-quart slide on load); the current stage glows yellow.
 - Behind a run, faint white streams drift like current in water while the agent works and stand still when it waits, is paused or has finished, seen through frosted glass (soft, with a milky veil and grain). Never yellow.
-- The agent's current thought is shown as a subtitle caption next to the face mark, whose eyes look at the work.
+- The agent speaks in a frosted message beside its mark: its name, a state chip (yellow while working or waiting for you, red when failed, green when finished) and its words. A status dot on the mark matches the chip and pulses while it works. A new message fades in while the bubble resizes to fit.
+- Stage track phases: upcoming, queued (dashed, breathing), working (yellow fill that keeps creeping forward without reaching the end, with a sheen), review (full yellow, glowing), paused (fill frozen, hatched), failed (fill frozen, red edge and warning mark), cancelled (fill frozen, dimmed), done (white with a check that pops in). A playhead on the ruler marks the fill. Only moves between phases animate; reduced motion shows the same phases still.
 - The user's review sits on a paper sheet on top of the cobalt; reasoning, tool calls and the queue stay on cobalt.
 
 ## Interaction
@@ -56,7 +57,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
 - Video rows in every list (drafts, runs, finished, a profile's videos) use one thumbnail size: 96px wide on phones, 144px from `sm`. Only Home's "needs you" cards are larger.
 - List views (finished videos, drafts, a profile's videos, assets) share one grid/list switch and, in grid mode only, a three-step card-size slider. The choice is remembered per view on this computer. Grids add columns as the window grows; cards keep their size.
-- Run page on wide windows (84rem of page width and up, 120rem shell): the stage track becomes a sticky rail on the start side, the review stays in the centre with its sticky decision bar, and the activity docks at the end, sticky and resizable from 272 to 480px by drag or arrow keys. Narrower windows keep the stacked layout unchanged.
+- Run page on wide windows (84rem of page width and up, 120rem shell): the stage track stays across the top, and the activity docks beside the review, sticky and resizable from 272 to 480px by drag or arrow keys.
 - Density: control and row sizes come from `--control-h`, `--control-h-lg` and `--row-pad`. Comfortable (default) is 40/48px controls and 16px row padding; Compact steps down the scale to 32/40px and 8px. Text sizes never change. Primitives use the tokens, so call sites should not hard-code `h-10`/`size-10`.
 - Large windows: content stays in the 96rem shell, centred; the asset and animation libraries use 120rem so their grids keep adding columns. Prose in editors stops at 75ch while the editor frame fills its column. Settings uses a centred 72rem column; a page drops an aside column when it has nothing to show rather than leaving it empty.
 - A disabled main button is neutral grey with a hairline edge, not pale cobalt: cobalt always means "you can do this now".
