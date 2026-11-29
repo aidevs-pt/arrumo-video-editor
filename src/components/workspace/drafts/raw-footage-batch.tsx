@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight, Layers, Pencil, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Layers, Pencil, Plus, TriangleAlert, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -221,7 +221,7 @@ export function RawFootageBatch({ workspaceId, clips, pool, profiles, initialPro
             : copy.continueMany.replace("{count}", String(groups.length))}
           <ChevronRight data-icon="inline-end" />
         </Button>
-        <Button type="button" variant="ghost" className="self-start" disabled={saving} onClick={onBack}>{messages.videoCatalog.back}</Button>
+        <Button type="button" variant="ghost" className="self-start" disabled={saving} onClick={onBack}><ArrowLeft data-icon="inline-start" />{messages.videoCatalog.back}</Button>
       </aside>
     </div>
   );

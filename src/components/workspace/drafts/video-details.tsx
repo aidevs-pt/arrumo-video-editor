@@ -2,7 +2,7 @@
 
 import { PlacedPluginActions } from "@/components/workspace/plugins/placed-actions";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronDown, Zap } from "lucide-react";
+import { ArrowLeft, ChevronDown, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -266,7 +266,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
             <Button type="submit" size="lg" className="h-12 text-base">{pending === "generating" ? copy.generating : copy.generate}</Button>
             {next && <p className="text-center text-sm text-muted-foreground">{copy.thenNext.replace("{title}", next.title)}</p>}
             <Button type="button" variant="ghost" onClick={() => void saveAndStop()}>{copy.saveStop}</Button>
-            <Button type="button" variant="link" className="self-center" onClick={onBack}>{clips ? copy.backToFootage : copy.backToBrief}</Button>
+            <Button type="button" variant="ghost" className="self-center" onClick={onBack}><ArrowLeft data-icon="inline-start" />{clips ? copy.backToFootage : copy.backToBrief}</Button>
           </aside>
         </div>
       </fieldset>
