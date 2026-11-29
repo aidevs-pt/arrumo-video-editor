@@ -12,14 +12,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { WorkspaceCalendar } from "@/components/workspace/calendar/workspace-calendar";
-import { firstLine } from "@/components/workspace/home/studio-dashboard";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
 import { LoadingShapes, PageHeader, WorkspaceShell, pageTitleClass } from "@/components/workspace/layout";
 import { WorkspaceMotionLibrary } from "@/components/workspace/motion-library/workspace-motion-library";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
+import { cn, markdownPreview } from "@/lib/utils";
 import { ProfileAssets } from "./profile-assets";
 import { ProfileBrand } from "./profile-brand";
 import { ProfileContext } from "./profile-context";
@@ -146,7 +145,7 @@ function ProfileDescription({ workspaceId, profile, onUpdate }: {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(profile.description);
   const [state, setState] = useState<"idle" | "saving" | "error">("idle");
-  const shown = profile.description || firstLine(profile.guidance);
+  const shown = profile.description || markdownPreview(profile.guidance.split("\n").find((line) => line.trim() && !line.trim().startsWith("#")) ?? "");
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

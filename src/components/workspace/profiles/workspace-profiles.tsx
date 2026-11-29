@@ -5,7 +5,7 @@ import { ArrowUpRight, Clapperboard, Layers, Pencil, Plus, Settings2 } from "luc
 import { ColorPicker, randomSwatch } from "@/components/workspace/color-picker";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
+import { cn, markdownPreview } from "@/lib/utils";
 import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -208,7 +208,7 @@ export function WorkspaceProfiles({
                     </Link>
                   </h2>
                   <p className={cn("mt-1.5 line-clamp-2 text-sm", profile.guidance ? "text-muted-foreground" : "text-muted-foreground italic")}>
-                    {profile.guidance.trim() || copy.noGuidance}
+                    {markdownPreview(profile.guidance) || copy.noGuidance}
                   </p>
                   <div className="relative z-[1] mt-auto flex items-center gap-2 pt-5">
                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDrafts(profile.id)}

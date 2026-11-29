@@ -12,7 +12,7 @@ import { pageTitleClass, WorkspaceShell, LoadingShapes } from "@/components/work
 import { StepTrack } from "@/components/workspace/step-track";
 import { VideoThumbnail } from "@/components/workspace/video-thumbnail";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
+import { cn, markdownPreview } from "@/lib/utils";
 import { completedVideoHref, profileHref, workspaceHref, type Workspace } from "./workspace-links";
 import { useAgentChanges } from "@/lib/agent-changes";
 import { ProfileSwatch } from "@/components/workspace/profile-swatch";
@@ -35,11 +35,6 @@ function weekDays() {
 }
 
 /** Plain text from a Markdown string's first paragraph, for one-line descriptions. */
-export function firstLine(markdown: string) {
-  const line = markdown.split("\n").map((value) => value.trim()).find((value) => value && !value.startsWith("#"));
-  return line?.replace(/[*_`>#[\]]/g, "").replace(/\(([^)]*)\)/g, "") ?? "";
-}
-
 export function StudioDashboard({ workspace }: { workspace: Workspace }) {
   const { messages } = useLocale();
   const copy = messages.dashboard;
@@ -152,7 +147,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
                 <Link href={profileHref(workspaceId, profile.id)} className="group lift flex h-full flex-col gap-2 rounded-xl border bg-card p-5 hover:border-primary">
                   <span aria-hidden="true" className="mb-2 h-1.5 rounded-xs" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
                   <span className="card-title group-hover:text-primary">{profile.name}</span>
-                  {firstLine(profile.guidance) && <span className="line-clamp-2 text-muted-foreground">{firstLine(profile.guidance)}</span>}
+                  {markdownPreview(profile.guidance) && <span className="line-clamp-2 text-muted-foreground">{markdownPreview(profile.guidance)}</span>}
                   <span className="mt-auto pt-2 text-sm text-muted-foreground">
                     {count === 0 ? copy.noVideos : count === 1 ? copy.oneVideo : copy.videoCount.replace("{count}", String(count))}
                   </span>
