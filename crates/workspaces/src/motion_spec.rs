@@ -126,6 +126,9 @@ pub(crate) struct Layer {
     /// Moments when a clip layer dims all but one area of the clip.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spotlight: Vec<Spotlight>,
+    /// Where a clip layer's centre travels: it eases from one key to the next.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<PathKey>,
     /// The colour of a text layer's `*marked*` words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
@@ -168,6 +171,15 @@ pub(crate) struct Spotlight {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+/// A place a clip layer's centre passes through: at `at` seconds into the animation it sits at
+/// (`x`, `y`) as fractions of the frame.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+pub(crate) struct PathKey {
+    pub at: f64,
+    pub x: f64,
+    pub y: f64,
 }
 
 /// A point the view over a clip layer passes through: at `at` seconds into the animation it shows
@@ -336,8 +348,23 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
                 }
             }
         });
+        layer["properties"]["path"] = json!({
+            "type": "array",
+            "maxItems": MAX_ZOOM_KEYS,
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["at", "x", "y"],
+                "properties": {"at": {"type": "number", "minimum": 0}, "x": unit, "y": unit}
+            }
+        });
         if let Some(required) = layer["required"].as_array_mut() {
-            required.extend([json!("clipStart"), json!("zoom"), json!("spotlight")]);
+            required.extend([
+                json!("clipStart"),
+                json!("zoom"),
+                json!("spotlight"),
+                json!("path"),
+            ]);
         }
     }
     if let Some(canvas) = crate::canvas_render::active() {
@@ -496,7 +523,10 @@ on x and y as fractions of the clip; the view eases from key to key. Keep zoom f
 at full size, at most once or twice in a video, and ease back out; an empty list keeps the whole clip in \
 view. Each clip's notes say what happens at which second and where, so pick clipStart, spotlights and \
 zoom keys from them. Set text null, and color to the background's colour; it only shows under the clip's \
-rounded corners.";
+rounded corners. path moves the whole clip layer across the frame: each key says at which second of \
+the animation its centre sits at x and y, as fractions of the frame, and it eases from key to key. Use it \
+to carry one element into its next place without a cut, such as a logo that settles higher as a title \
+appears beneath it; an empty list keeps the layer where x and y put it.";
 
 fn hex_color(value: &str) -> Option<String> {
     let digits = value.strip_prefix('#')?;
@@ -688,6 +718,16 @@ impl MotionSpec {
                     key.scale = key.scale.clamp(1.0, MAX_ZOOM);
                 }
                 layer.zoom.sort_by(|a, b| a.at.total_cmp(&b.at));
+                layer
+                    .path
+                    .retain(|key| [key.at, key.x, key.y].iter().all(|value| value.is_finite()));
+                layer.path.truncate(MAX_ZOOM_KEYS);
+                for key in &mut layer.path {
+                    key.at = key.at.clamp(0.0, duration);
+                    key.x = key.x.clamp(0.0, 1.0);
+                    key.y = key.y.clamp(0.0, 1.0);
+                }
+                layer.path.sort_by(|a, b| a.at.total_cmp(&b.at));
                 layer.spotlight.retain_mut(|light| {
                     let values = [
                         light.from,
@@ -723,6 +763,7 @@ impl MotionSpec {
                 layer.clip_start = 0.0;
                 layer.zoom.clear();
                 layer.spotlight.clear();
+                layer.path.clear();
             }
             if layer.kind != LayerType::Canvas {
                 layer.canvas = None;
@@ -1606,10 +1647,33 @@ impl LayerTarget<'_> {
                         fades.push("null".into());
                     }
                     let fades = fades.join(",");
+                    let (centre_x, centre_y) = if layer.path.is_empty() {
+                        (
+                            format!("{:.2}", layer.x * frame_w),
+                            format!("{:.2}", layer.y * frame_h),
+                        )
+                    } else {
+                        let keys: Vec<PathKey> = layer
+                            .path
+                            .iter()
+                            .map(|key| PathKey {
+                                at: key.at + self.shift,
+                                ..*key
+                            })
+                            .collect();
+                        (
+                            format!(
+                                "({})*{frame_w:.2}",
+                                eased(&keys, "t", |key| key.at, |key| key.x)
+                            ),
+                            format!(
+                                "({})*{frame_h:.2}",
+                                eased(&keys, "t", |key| key.at, |key| key.y)
+                            ),
+                        )
+                    };
                     let place = format!(
-                        "x='{:.2}-overlay_w/2+{dx}':y='{:.2}-overlay_h/2+{dy}':enable='{enable}':eof_action=pass",
-                        layer.x * frame_w,
-                        layer.y * frame_h,
+                        "x='{centre_x}-overlay_w/2+{dx}':y='{centre_y}-overlay_h/2+{dy}':enable='{enable}':eof_action=pass",
                     );
                     let mut still = |file: &str| -> usize {
                         args.extend(["-loop", "1", "-framerate", "30", "-t"].map(String::from));
@@ -2130,6 +2194,13 @@ fn follow_clip(layer: &mut Layer, shift: f64) {
 /// An FFmpeg expression of the stream time `it` that eases a value through `keys`: it holds the
 /// first key's value before it, eases between neighbouring keys and holds the last value after.
 fn keyed(keys: &[ZoomKey], value: impl Fn(&ZoomKey) -> f64) -> String {
+    eased(keys, "it", |key| key.at, value)
+}
+
+/// An FFmpeg expression of the time variable `time` that eases a value through `keys`, each at
+/// `at(key)` seconds: it holds the first key's value before it, eases between neighbouring keys and
+/// holds the last value after.
+fn eased<K>(keys: &[K], time: &str, at: impl Fn(&K) -> f64, value: impl Fn(&K) -> f64) -> String {
     let Some(last) = keys.last() else {
         return "1".into();
     };
@@ -2137,21 +2208,21 @@ fn keyed(keys: &[ZoomKey], value: impl Fn(&ZoomKey) -> f64) -> String {
     for pair in keys.windows(2).rev() {
         let (from, to) = (&pair[0], &pair[1]);
         let (a, b) = (value(from), value(to));
-        let gap = to.at - from.at;
+        let gap = at(to) - at(from);
         let between = if gap < 0.01 {
             format!("{b:.4}")
         } else {
             format!(
-                "{a:.4}+({:.4})*(1-cos(PI*(it-{:.3})/{gap:.3}))/2",
+                "{a:.4}+({:.4})*(1-cos(PI*({time}-{:.3})/{gap:.3}))/2",
                 b - a,
-                from.at
+                at(from)
             )
         };
-        expression = format!("if(lt(it,{:.3}),{between},{expression})", to.at);
+        expression = format!("if(lt({time},{:.3}),{between},{expression})", at(to));
     }
     format!(
-        "if(lt(it,{:.3}),{:.4},{expression})",
-        keys[0].at,
+        "if(lt({time},{:.3}),{:.4},{expression})",
+        at(&keys[0]),
         value(&keys[0])
     )
 }
@@ -3392,6 +3463,80 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
         assert!(
             centre[0] > 150 && centre[1] < 80,
             "zoomed into the red corner: {centre:?}"
+        );
+    }
+
+    #[test]
+    fn clip_layers_travel_along_their_path() {
+        if crate::quiet_command(crate::media_tools::ffmpeg())
+            .arg("-version")
+            .launch_output()
+            .is_err()
+        {
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let clip = directory.path().join("clip.mp4");
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=160x100:r=30:d=4",
+            ])
+            .args(["-pix_fmt", "yuv420p", "-y"])
+            .arg(&clip)
+            .launch_status()
+            .unwrap();
+        assert!(made.success());
+        let mut layer = clip_layer();
+        layer["zoom"] = json!([]);
+        layer["radius"] = json!(0);
+        layer["shadow"] = json!(false);
+        layer["enter"] = json!("none");
+        layer["start"] = json!(0);
+        layer["width"] = json!(0.25);
+        layer["height"] = json!(0.25);
+        layer["path"] = json!([{"at": 2, "x": 0.5, "y": 0.25}, {"at": 1, "x": 0.5, "y": 0.75}]);
+        let mut value = answer();
+        value["durationSeconds"] = json!(3);
+        value["layers"] = json!([layer]);
+        let spec = MotionSpec::from_answer_with_clips(&value, |_| false, |_| true).unwrap();
+        assert_eq!(
+            spec.layers[0].path[0].at, 1.0,
+            "path keys are sorted by time"
+        );
+        let resolve = |id: i64| (id == 7).then(|| clip.clone());
+        render_spec(
+            &spec,
+            (640, 360),
+            directory.path(),
+            "out.mp4",
+            &resolve,
+            &BrandKit::default(),
+            &mut || Ok(()),
+        )
+        .unwrap();
+        let red_at = |at: &str, y: usize| {
+            let frame = crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-ss", at, "-i"])
+                .arg(directory.path().join("out.mp4"))
+                .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+                .launch_output()
+                .unwrap()
+                .stdout;
+            let at = (y * 640 + 320) * 3;
+            frame[at] > 150 && frame[at + 1] < 80
+        };
+        assert!(
+            red_at("0.5", 270) && !red_at("0.5", 90),
+            "holds the first key before it"
+        );
+        assert!(
+            red_at("2.5", 90) && !red_at("2.5", 270),
+            "settles on the last key"
         );
     }
 
