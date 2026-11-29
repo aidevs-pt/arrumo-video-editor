@@ -58,7 +58,7 @@ const faceByPhase: Record<SegmentPhase, string> = {
   upcoming: "border-white/35 bg-white/[.04]",
   done: "border-white/85 bg-white/[.04]",
   queued: "track-breathe border-dashed border-white/70 bg-white/[.06]",
-  working: "border-attention/80 bg-white/[.06] shadow-[0_0_22px_-4px_var(--attention)]",
+  working: "border-white bg-white/[.06] shadow-[0_0_20px_-6px_rgb(255_255_255_/_70%)]",
   review: "border-attention bg-white/[.06]",
   paused: "border-white/85 bg-white/[.06]",
   failed: "border-[oklch(78%_.13_25)] bg-white/[.06]",
@@ -68,7 +68,7 @@ const fillByPhase: Record<SegmentPhase, string> = {
   upcoming: "bg-white/85",
   done: "bg-white/85",
   queued: "bg-white/40",
-  working: "bg-attention",
+  working: "bg-white/45",
   review: "bg-attention",
   paused: "bg-white/30",
   failed: "bg-white/25",
@@ -76,7 +76,7 @@ const fillByPhase: Record<SegmentPhase, string> = {
 };
 const headByPhase: Partial<Record<SegmentPhase, string>> = {
   queued: "bg-white/70",
-  working: "bg-attention",
+  working: "bg-white",
   review: "bg-attention",
   paused: "bg-white",
   failed: "bg-[oklch(78%_.13_25)]",
@@ -178,7 +178,7 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, startedAt, s
       {phase === "failed" && <TriangleAlert className="relative size-4 text-[oklch(85%_.1_25)]" strokeWidth={2.5} />}
     </span>
     <span className={cn("min-w-0 px-1 text-xs font-bold wrap-anywhere transition-colors duration-300",
-      phase === "working" || phase === "review" ? "text-attention" : "text-white/85")}>{label}</span>
+      phase === "review" ? "text-attention" : phase === "working" ? "text-white" : "text-white/85")}>{label}</span>
   </>;
 
   let body: ReactNode = <div className="flex min-w-0 flex-col gap-1.5 pt-1.5">{face()}</div>;

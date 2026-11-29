@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 
 export type AgentMood = "working" | "review" | "queued" | "paused" | "failed" | "cancelled" | "done";
 
+// Yellow is kept for what needs the person: waiting for a decision. Working is busy but calm.
 const dot: Record<AgentMood, string> = {
-  working: "bg-attention",
+  working: "bg-white",
   review: "bg-attention",
   queued: "bg-white/70",
   paused: "bg-white",
@@ -17,7 +18,7 @@ const dot: Record<AgentMood, string> = {
   done: "bg-[oklch(78%_.15_150)]",
 };
 const chip: Record<AgentMood, string> = {
-  working: "bg-attention text-ink",
+  working: "bg-white/15 text-white ring-1 ring-white/30 ring-inset",
   review: "bg-attention text-ink",
   queued: "bg-white/15 text-white",
   paused: "bg-white text-ink",
