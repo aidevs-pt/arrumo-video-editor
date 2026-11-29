@@ -111,16 +111,15 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
   };
   useStudioTrail([{ label: profile.name, href }, { label: labels[tab] }]);
   // Videos introduces the profile; the other tabs shrink the header so their content starts sooner.
-  const compact = tab !== "videos";
 
   return (
-    <header className={compact ? "mb-6" : "mb-8"}>
-      <span aria-hidden="true" className={cn("block h-2 w-20 rounded-xs", compact ? "mb-2" : "mb-3")} style={{ backgroundColor: profile.color ?? "var(--border)" }} />
-      <h1 className={cn(pageTitleClass(compact ? "compact" : "page"), "wrap-anywhere", compact && "max-sm:text-[1.75rem]")}>{profile.name}</h1>
+    <header className="mb-8">
+      <span aria-hidden="true" className="mb-3 block h-2 w-20 rounded-xs" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
+      <h1 className={cn(pageTitleClass(), "wrap-anywhere")}>{profile.name}</h1>
       {/* The actions share the description's line, so long profile names keep the full width. */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-[min(100%,22rem)] flex-1">
-          <ProfileDescription workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} compact={compact} />
+          <ProfileDescription workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
         </div>
         <div className="flex flex-wrap gap-3">
           <ProfileColor workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
@@ -131,18 +130,17 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
           </Button>
         </div>
       </div>
-      <TabNav label={copy.tabs} className={compact ? "mt-6" : "mt-8"} items={tabIds.map((id) => ({
+      <TabNav label={copy.tabs} className="mt-8" items={tabIds.map((id) => ({
         id, href: id === "videos" ? href : `${href}&tab=${id}`, label: labels[id], current: id === tab,
       }))} />
     </header>
   );
 }
 
-function ProfileDescription({ workspaceId, profile, onUpdate, compact }: {
+function ProfileDescription({ workspaceId, profile, onUpdate }: {
   workspaceId: number;
   profile: Profile;
   onUpdate: (profile: Profile) => void;
-  compact?: boolean;
 }) {
   const { messages: { profileHub: copy } } = useLocale();
   const [editing, setEditing] = useState(false);
@@ -175,7 +173,7 @@ function ProfileDescription({ workspaceId, profile, onUpdate, compact }: {
 
   return (
     <button type="button" onClick={() => { setValue(profile.description || shown); setEditing(true); }}
-      className={cn("group flex max-w-2xl items-baseline gap-2 text-start text-muted-foreground hover:text-foreground", compact ? "mt-2" : "mt-3 text-lg")}
+      className="group mt-3 flex max-w-2xl items-baseline gap-2 text-start text-lg text-muted-foreground hover:text-foreground"
       aria-label={shown ? `${copy.editDescription}: ${shown}` : copy.addDescription}>
       <span className={cn(!shown && "underline decoration-dotted underline-offset-4")}>{shown || copy.addDescription}</span>
       <Pencil aria-hidden="true" className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />

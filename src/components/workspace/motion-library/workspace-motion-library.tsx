@@ -194,7 +194,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
         </Field>}
         </div>
         <div className={cn("order-3 flex flex-wrap gap-2 self-end", loadError && "hidden")}>
-        <GenerateMotionDialog<Item> components={canvasReady} workspaceId={workspaceId} profileId={scope ? Number(scope) : null}
+        <GenerateMotionDialog<Item> secondary={embedded} components={canvasReady} workspaceId={workspaceId} profileId={scope ? Number(scope) : null}
           disabled={!items || open} onCreate={(item) => { setItems((current) => [...(current ?? []), item]); setChosenId(item.id); setShow("everything"); }} />
 
         <Dialog open={open} onOpenChange={(next) => {

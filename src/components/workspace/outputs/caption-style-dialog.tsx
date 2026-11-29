@@ -9,11 +9,11 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/lib/locale-provider";
+import { ColorField } from "@/components/workspace/color-picker";
 
 export type CaptionStyle = {
   font: "sans" | "serif" | "mono";
@@ -128,13 +128,11 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
             <div className="grid grid-cols-2 gap-3">
               <Field>
                 <FieldLabel htmlFor="caption-color">{copy.color}</FieldLabel>
-                <Input id="caption-color" type="color" value={draft.color.toLowerCase()} className="h-10 p-1"
-                  onChange={(event) => set("color", event.target.value.toUpperCase())} />
+                <ColorField id="caption-color" value={draft.color} onChange={(color) => set("color", color)} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="caption-outline-color">{draft.background ? copy.boxColor : copy.outlineColor}</FieldLabel>
-                <Input id="caption-outline-color" type="color" value={draft.outline_color.toLowerCase()} className="h-10 p-1"
-                  onChange={(event) => set("outline_color", event.target.value.toUpperCase())} />
+                <ColorField id="caption-outline-color" value={draft.outline_color} onChange={(color) => set("outline_color", color)} />
               </Field>
             </div>
             <label className="flex items-center justify-between gap-3 text-sm font-medium">

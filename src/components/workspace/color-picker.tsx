@@ -69,3 +69,19 @@ export function ColorPicker({ value, onChange, label, customLabel, noneLabel, di
     </div>}
   </div>;
 }
+
+/** A single color as a field: the swatch and its hex value, opening the system picker on click. */
+export function ColorField({ id, value, onChange, disabled }: {
+  id: string;
+  value: string;
+  onChange: (color: string) => void;
+  disabled?: boolean;
+}) {
+  return <div className="relative flex h-10 items-center gap-2.5 rounded-md border border-input bg-card px-2 text-sm tabular-nums focus-within:outline-2 focus-within:outline-attention has-disabled:opacity-50">
+    <span aria-hidden="true" className="size-6 shrink-0 rounded-xs border border-black/10" style={{ backgroundColor: value }} />
+    <span>{value.toUpperCase()}</span>
+    <input id={id} type="color" disabled={disabled} value={value.toLowerCase()}
+      className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      onChange={(event) => onChange(event.target.value.toUpperCase())} />
+  </div>;
+}

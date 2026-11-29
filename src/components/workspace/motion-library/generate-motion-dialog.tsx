@@ -17,8 +17,10 @@ type Failure = "agent_unavailable" | "agent_timed_out" | "agent_failed" | "motio
 
 /** Asks the workspace's agent for a new animation, transition or canvas component, or a changed
  * copy of `basedOn`. */
-export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, components = false, disabled, onCreate, className }: {
+export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, components = false, disabled, onCreate, className, secondary }: {
   className?: string;
+  /** Outline when another button on the screen is the main action. */
+  secondary?: boolean;
   workspaceId: number;
   profileId: number | null;
   basedOn?: { id: number; title: string };
@@ -58,7 +60,7 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!working) { setFailure(undefined); setOpen(next); } }}>
       <DialogTrigger asChild>
-        <Button type="button" variant={basedOn ? "outline" : "default"} disabled={disabled} className={className}>
+        <Button type="button" variant={basedOn || secondary ? "outline" : "default"} disabled={disabled} className={className}>
           <Wand data-icon="inline-start" />{action}
         </Button>
       </DialogTrigger>
