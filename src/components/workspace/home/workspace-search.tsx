@@ -9,6 +9,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
 import { useLocale } from "@/lib/locale-provider";
 import { platform } from "@/lib/platform";
+import { cn } from "@/lib/utils";
 import { completedVideoHref, profileHref, workspaceHref } from "./workspace-links";
 
 type SearchProfile = { id: number; name: string };
@@ -21,6 +22,9 @@ export function WorkspaceSearch({ workspaceId }: { workspaceId: number }) {
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<SearchResults>();
   const [failed, setFailed] = useState(false);
+  // Read after mount: the pre-rendered page cannot know the platform.
+  const [shortcut, setShortcut] = useState("Ctrl K");
+  useEffect(() => { if (platform() === "mac") setShortcut("⌘K"); }, []);
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent) {
@@ -61,7 +65,6 @@ export function WorkspaceSearch({ workspaceId }: { workspaceId: number }) {
     { id: "scratch", label: messages.videoCatalog.scratch, icon: PenLine, href: `${workspaceHref("drafts", workspaceId)}&compose=scratch` },
     { id: "profile", label: messages.profiles.newProfile, icon: Plus, href: `${workspaceHref("profiles", workspaceId)}&new=1` },
   ];
-  const shortcut = platform() === "mac" ? "⌘K" : "Ctrl K";
 
   function go(path: string) {
     setOpen(false);
@@ -79,7 +82,7 @@ export function WorkspaceSearch({ workspaceId }: { workspaceId: number }) {
       <Command>
         <CommandInput aria-label={copy.searchHint} placeholder={copy.searchHint} />
         <CommandList>
-          <CommandEmpty>{failed ? messages.queue.loadError : results ? copy.noMatches : messages.queue.loading}</CommandEmpty>
+          <CommandEmpty>{copy.noMatches}</CommandEmpty>
           {[{ heading: copy.searchCreate, items: creates }, { heading: copy.searchPages, items: pages }].map(({ heading, items }) => (
             <CommandGroup key={heading} heading={heading}>
               {items.map(({ id, label, icon: Icon, href }) => (
@@ -89,6 +92,10 @@ export function WorkspaceSearch({ workspaceId }: { workspaceId: number }) {
               ))}
             </CommandGroup>
           ))}
+          {/* Pages always match, so the empty state never shows; profiles and videos say why they are missing. */}
+          {!results && <p role="status" className={cn("px-3 py-2 text-sm", failed ? "text-destructive" : "text-muted-foreground")}>
+            {failed ? messages.queue.loadError : messages.queue.loading}
+          </p>}
           <CommandGroup heading={messages.profiles.title}>
             {results?.profiles.map((profile) => (
               <CommandItem key={profile.id} value={`profile-${profile.id}`} keywords={[profile.name]} onSelect={() => go(profileHref(workspaceId, profile.id))}>

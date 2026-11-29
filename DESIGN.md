@@ -26,7 +26,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - The active sidebar item is a paper tab (8px) that slides from the old item to the new one.
 - Lists with hairlines over card grids; cards only for real groups.
 - One radius per job, never a pill: markers 2px, video frames and images 4px, chips, badges, counts, keys and switches 5px, buttons, fields and menu items 8px, cards, panels, menus, popovers, alerts and empty panels 12px, dialogs 14px, the glass sidebar and page sheet 16px. A box inside another takes the outer radius minus the padding between them, which is the next step down. App and plugin icons round at 25% of their size, like the app icon; only true circles (avatars, radio dots) are round.
-- Control heights 24 / 32 / 40 / 48px: 40px by default, 32px for small and in-row actions; a button beside a field matches the field, and buttons side by side share one height (icon buttons included). Dialog footer buttons also share one width, set by the longest label.
+- Control heights 24 / 32 / 40 / 48px: 40px by default, 32px for small and in-row actions; a button beside a field matches the field, and buttons side by side share one height (icon buttons included). Dialog footer buttons split the footer into equal columns from `sm` up (a lone button spans it); footers that also hold a count or toggle keep a flex row.
 - Filters and pickers share one selected state (ink fill, light text) across kinds, groups and labels; a profile's color is one shared 12px square marker, dashed when it has none.
 - Dates show as one-line weekday, day and month, with the year only when it is not this year's; a color button names the choice and the color itself shows where it marks things.
 - Weeks start on Monday in every calendar and date picker.
@@ -55,6 +55,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Choices that each need a sentence of explanation are choice cards (bordered card, title, hint, radio mark), not a segmented track.
 - Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
 - Video rows in every list (drafts, runs, finished, a profile's videos) use one thumbnail size: 96px wide on phones, 144px from `sm`. Only Home's "needs you" cards are larger.
+- Large windows: content stays in the 96rem shell, centred. Settings uses a centred 72rem column; a page drops an aside column when it has nothing to show rather than leaving it empty.
 - A disabled main button is neutral grey with a hairline edge, not pale cobalt: cobalt always means "you can do this now".
 - The selected item in a list of filters or sections is ink with a yellow icon in light mode and its inverse in dark mode (pale fill, dark text, cobalt icon), so it never reads as a second main action. Use `bg-selected`, `text-selected-foreground` and `text-selected-accent`.
 - Notices that ask for attention without being an error use the caution tokens (`bg-caution-surface`, `border-caution-border`, `text-caution`), never hard-coded amber.
