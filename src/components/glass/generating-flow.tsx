@@ -12,7 +12,7 @@ const FLOW = `#version 300 es
 precision highp float;
 uniform vec2 u_resolution;
 uniform float u_time;
-uniform float u_working;
+uniform float u_speed;
 uniform float u_ratio;
 out vec4 color;
 
@@ -37,7 +37,7 @@ void main() {
   float off = abs(fract(phase) - 0.5);
   float haze = fbm(q * 1.3 + t);
   // A glint sweeping across the streams while the agent works.
-  float glint = exp(-pow((uv.x - (fract(u_time * 0.05) * 1.6 - 0.3)) * 6.0, 2.0)) * u_working;
+  float glint = exp(-pow((uv.x - (fract(u_time * 0.05) * 1.6 - 0.3)) * 6.0, 2.0)) * u_speed;
   // Seen through frosted glass: the streams blur into soft light under a milky veil, a sheen
   // from the top left and, where the canvas is sharp enough to show it, a fine grain.
   // A fixed share of the stream spacing: a pixel-based width steps in 2×2 blocks once blurred.
@@ -48,16 +48,16 @@ void main() {
   color = vec4(vec3(white), white);
 }`;
 
-/** The current behind a generation run. It flows while the agent works and stands still, without
- * the glint, when the run waits for review, is paused or has finished. */
+/** The current behind a generation run. It flows while the agent works; when the run waits for
+ * review, is paused or has finished, it slows to a stop and the glint fades, and it picks up
+ * again from the same frame when the agent goes back to work. */
 export function GeneratingFlow({ working, className }: { working: boolean; className?: string }) {
   // Each frame repaints the page in the Linux web view (about 20% of a core at 8 fps), so the slow
   // drift runs there at a low rate and quarter resolution; GPU compositing elsewhere takes 30 fps.
   const [rate] = useState(() => softwareCompositing() ? { scale: 0.25, fps: 8 } : { scale: 0.5, fps: 30 });
   return (
     <div aria-hidden="true" className={cn("pointer-events-none", className)}>
-      <ShaderCanvas key={working ? "working" : "resting"} fragment={FLOW} uniforms={{ u_working: working ? 1 : 0 }}
-        {...rate} still={12} until={working ? undefined : 0.05} />
+      <ShaderCanvas fragment={FLOW} {...rate} still={12} playing={working} />
     </div>
   );
 }
