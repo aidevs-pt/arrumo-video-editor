@@ -335,12 +335,12 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                         { label: messages.assets.copyName, icon: Copy, group: true, onSelect: () => void navigator.clipboard.writeText(asset.name).catch(() => undefined) },
                       ]}>
                       <li className="min-w-0">
-                        <div className={cn("group/asset relative flex flex-col gap-1.5 rounded-md border-2 border-transparent p-1 transition-colors duration-150 hover:border-border group-data-[layout=list]/view:flex-row group-data-[layout=list]/view:flex-wrap group-data-[layout=list]/view:items-center group-data-[layout=list]/view:gap-x-3 group-data-[layout=list]/view:py-1.5",
+                        <div className={cn("group/asset relative flex flex-col gap-1.5 rounded-md border-2 border-transparent p-1 [--nest-radius:var(--radius-md)] [--nest-gap:6px] transition-colors duration-150 hover:border-border group-data-[layout=list]/view:flex-row group-data-[layout=list]/view:flex-wrap group-data-[layout=list]/view:items-center group-data-[layout=list]/view:gap-x-3 group-data-[layout=list]/view:py-1.5",
                           isNew && "border-attention hover:border-attention", checked && "border-primary hover:border-primary")}>
                           <button type="button" className="block text-start group-data-[layout=list]/view:w-20 group-data-[layout=list]/view:shrink-0" onClick={() => setSelected([asset.id])}
                             aria-label={`${messages.assets.edit}, ${asset.name}`}>
                             <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
-                              {...libraryFit(asset)} className="aspect-[4/3] w-full" />
+                              {...libraryFit(asset)} className="aspect-[4/3] w-full rounded-nested!" />
                           </button>
                           {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-sm bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
                           <Checkbox className={cn("absolute end-2.5 top-2.5 bg-card transition-opacity duration-(--duration-press) group-data-[layout=list]/view:static group-data-[layout=list]/view:order-last",

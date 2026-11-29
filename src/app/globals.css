@@ -313,6 +313,14 @@ html[data-reduce-motion] *::after {
 }
 
 /* Headings below the page title: a page's main sections, and the groups inside a section. */
+/* A box set inside another rounds at the outer radius minus half the gap between their edges
+   (border plus padding). Strictly concentric corners (minus the whole gap) read too sharp once the
+   gap grows; half the gap keeps both curves visibly related. The container sets --nest-radius and
+   --nest-gap. */
+@utility rounded-nested {
+  border-radius: max(var(--radius-xs), calc(var(--nest-radius) - var(--nest-gap) / 2));
+}
+
 @utility section-title {
   font-size: 1.5rem;
   line-height: 1.15;
@@ -371,6 +379,11 @@ html[data-reduce-motion] *::after {
 .ProseMirror a[href],
 .rte-content .ProseMirror a[href] {
   color: var(--anchor);
+}
+
+/* The editor body sits 5px inside its 12px frame. */
+.rte-root > .rte-content {
+  border-radius: calc(var(--radius) + 4px - 5px / 2);
 }
 
 /* Toolbars read left to right like the reference; the end leaves room for the Markdown source toggle. */

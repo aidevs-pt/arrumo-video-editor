@@ -43,7 +43,7 @@ function ToggleGroup({
       className={cn(
         "group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch",
         // Outline groups are segmented tracks, the same as tabs and the settings switches.
-        "data-[variant=outline]:h-(--control-h) data-[variant=outline]:rounded-md data-[variant=outline]:bg-muted data-[variant=outline]:p-[3px] data-[variant=outline]:data-[size=sm]:h-8",
+        "data-[variant=outline]:h-(--control-h) data-[variant=outline]:rounded-md data-[variant=outline]:bg-muted data-[variant=outline]:p-[3px] [--nest-radius:var(--radius-md)] [--nest-gap:3px] data-[variant=outline]:data-[size=sm]:h-8",
         className
       )}
       {...props}
@@ -79,7 +79,7 @@ function ToggleGroupItem({
           variant: context.variant || variant,
           size: context.size || size,
         }),
-        (context.variant || variant) === "outline" && "h-full rounded-sm border-0 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm",
+        (context.variant || variant) === "outline" && "h-full rounded-nested border-0 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm",
         className
       )}
       {...props}

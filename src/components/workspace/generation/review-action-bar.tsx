@@ -39,14 +39,14 @@ export function DecisionToggles({ value, label, disabled, onChange, className }:
   return (
     <TooltipProvider delayDuration={250}>
       <div role="group" aria-label={copy.decisionFor.replace("{label}", label)}
-        className={cn("inline-flex h-8 items-center gap-0.5 rounded-md border bg-card p-0.5", className)}>
+        className={cn("inline-flex h-8 items-center gap-0.5 rounded-md border bg-card p-0.5 [--nest-radius:var(--radius-md)] [--nest-gap:3px]", className)}>
         {decisionStyles.map(({ value: option, icon: Icon, fill }) => {
           const active = value === option;
           return <Tooltip key={option}>
             <TooltipTrigger asChild>
               <Button type="button" variant="ghost" disabled={disabled} aria-pressed={active}
                 aria-label={copy[`item_${option}`]} onClick={() => onChange(option)}
-                className={cn("h-full gap-1.5 rounded-sm text-xs", active ? cn(fill, "px-2") : "w-7 px-0")}>
+                className={cn("h-full gap-1.5 rounded-nested text-xs", active ? cn(fill, "px-2") : "w-7 px-0")}>
                 <Icon />{active && <span aria-hidden="true">{copy[`item_${option}`]}</span>}
               </Button>
             </TooltipTrigger>

@@ -280,10 +280,10 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
                 className={cn("absolute top-4 start-4 z-[1] size-5 border-2 border-white bg-card/90 shadow-md data-[state=checked]:border-white transition-opacity duration-150 motion-reduce:transition-none",
                   !checked && !picked.length && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} />
               <button type="button" aria-pressed={chosen?.id === id} onClick={() => picked.length ? pick(id, !checked) : setChosenId(chosenId === id ? null : id)}
-                className={cn("lift flex h-full w-full flex-col gap-3 rounded-xl border-2 border-border bg-card p-2 text-start hover:border-line-strong",
+                className={cn("lift flex h-full w-full flex-col gap-3 rounded-xl border-2 border-border bg-card p-2 [--nest-radius:var(--radius-xl)] [--nest-gap:10px] text-start hover:border-line-strong",
                   chosen?.id === id && "border-primary hover:border-primary", checked && "border-primary ring-3 ring-primary/25 hover:border-primary")}>
                 <MotionClip mode="still" workspaceId={workspaceId} profileId={scope ? Number(scope) : null} itemId={id}
-                  title={settings.title} revision={settings}
+                  title={settings.title} revision={settings} className="rounded-nested!"
                   thumbnail={{ kind: settings.thumbnail_asset_id ? "image" : "video", assetId: settings.thumbnail_asset_id ?? settings.preview_asset_id }} />
                 <span className="flex flex-col items-start gap-2 px-1.5 pb-1.5">
                   <span className="flex w-full items-center gap-2 font-semibold wrap-anywhere">
