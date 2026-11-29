@@ -140,7 +140,7 @@ function AgentLogDetail({ workspaceId, logId }: { workspaceId: number; logId: nu
     return () => { active = false; clearTimeout(timer); };
   }, [workspaceId, logId]);
 
-  if (failed) return <Alert variant="destructive"><AlertDescription>{copy.error}</AlertDescription></Alert>;
+  if (failed) return <Alert variant="destructive" className="self-start"><AlertDescription>{copy.error}</AlertDescription></Alert>;
   if (log === undefined) return <Skeleton className="h-48" aria-label={copy.loading} />;
   if (log === null) return <p className="text-sm text-muted-foreground">{copy.empty}</p>;
 
