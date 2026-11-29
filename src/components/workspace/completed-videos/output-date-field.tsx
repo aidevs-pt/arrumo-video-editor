@@ -52,21 +52,23 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
   }
 
   const selected = savedDate ? day(savedDate) : undefined;
+  // Short enough for one line in the narrowest column in every language; the year only when it is not this year's.
   const label = selected
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(selected)
+    ? new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short",
+      ...(selected.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) }).format(selected)
     : copy.notScheduled;
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Field>
         <FieldLabel htmlFor={id}>{copy.scheduleDate}</FieldLabel>
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex items-center gap-1">
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <Button id={id} type="button" variant="outline" disabled={pending} title={label}
-                className="h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 py-1.5 text-start font-normal whitespace-normal">
+              <Button id={id} type="button" variant="outline" size="sm" disabled={pending}
+                className="w-fit justify-start font-semibold tabular-nums">
                 <CalendarDays data-icon="inline-start" className="text-muted-foreground" />
-                <span className={selected ? "min-w-0" : "min-w-0 text-muted-foreground"}>{label}</span>
+                <span className={selected ? undefined : "font-normal text-muted-foreground"}>{label}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
@@ -80,7 +82,7 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
           </Popover>
           {savedDate && <Tooltip>
             <TooltipTrigger asChild>
-              <Button type="button" size="icon" className="size-8" variant="ghost" aria-label={copy.clearDate} disabled={pending} onClick={() => void save("")}>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={copy.clearDate} disabled={pending} onClick={() => void save("")}>
                 <X />
               </Button>
             </TooltipTrigger>

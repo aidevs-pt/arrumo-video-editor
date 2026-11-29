@@ -3,7 +3,18 @@
     "close": "Cerrar",
     "copy": "Copiar",
     "copied": "Copiado",
-    "clearSearch": "Borrar búsqueda"
+    "clearSearch": "Borrar búsqueda",
+    "colors": {
+      "pink": "Rosa",
+      "blue": "Azul",
+      "green": "Verde",
+      "red": "Rojo",
+      "amber": "Ámbar",
+      "teal": "Verde azulado",
+      "indigo": "Índigo",
+      "plum": "Ciruela"
+    },
+    "addCustomColor": "Añadir un color personalizado"
   },
   "videoCatalog": {
     "singleClip": "1 clip de origen",
