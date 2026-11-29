@@ -1962,7 +1962,7 @@
     "left": "Restam {percent}",
     "usedOf": "{used} de {limit} {unit} usados",
     "resets": "renova a {date}",
-    "unknown": "Não foi possível ler a utilização ({reason}). Verifica se a chave pode ler a conta.",
+    "unknown": "O uso desta chave não está disponível. Confirma que consegue ler a conta.",
     "units": {
       "characters": "caracteres",
       "credits": "créditos",
@@ -1977,7 +1977,7 @@
     "weekly": "Limite semanal",
     "hourly": "Limite de {hours} horas",
     "planLimit": "Limite do plano",
-    "unknownAgent": "Não foi possível ler a utilização do plano ({reason}).",
+    "unknownAgent": "O agente não indicou o uso do plano.",
     "columnService": "Serviço",
     "columnLeft": "Restante",
     "columnDetails": "Detalhes",

@@ -1962,7 +1962,7 @@
     "left": "{percent} left",
     "usedOf": "{used} of {limit} {unit} used",
     "resets": "resets {date}",
-    "unknown": "Could not read usage ({reason}). Check that the key is allowed to read its account.",
+    "unknown": "Usage isn't available for this key. Check that it can read its account.",
     "units": {
       "characters": "characters",
       "credits": "credits",
@@ -1977,7 +1977,7 @@
     "weekly": "Weekly limit",
     "hourly": "{hours}-hour limit",
     "planLimit": "Plan limit",
-    "unknownAgent": "Could not read the plan’s usage ({reason}).",
+    "unknownAgent": "The agent didn't report its plan usage.",
     "columnService": "Service",
     "columnLeft": "Left",
     "columnDetails": "Details",

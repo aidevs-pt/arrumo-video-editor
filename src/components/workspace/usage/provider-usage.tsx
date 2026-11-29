@@ -182,7 +182,9 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
               const tone = entry.level === "danger" ? "text-destructive" : entry.level === "warning" ? "text-[oklch(52%_.13_65)] dark:text-[oklch(78%_.12_70)]" : "text-[oklch(50%_.13_150)] dark:text-[oklch(74%_.13_150)]";
               const details = left !== null
                 ? `${agent ? windowName : copy.usedOf.replace("{used}", count.format(entry.used ?? 0)).replace("{limit}", count.format(entry.limit ?? 0)).replace("{unit}", copy.units[entry.unit])}${entry.resetsAt ? `, ${copy.resets.replace("{date}", day.format(new Date(entry.resetsAt * 1000)))}` : ""}`
-                : (agent ? copy.unknownAgent : copy.unknown).replace("{reason}", entry.problem ?? "");
+                : agent ? copy.unknownAgent : copy.unknown;
+              // The provider's own wording is kept for the tooltip; the row says what to do in plain words.
+              const reason = left === null ? entry.problem ?? undefined : undefined;
               return (
                 <TableRow key={entry.pluginId} className="h-[4.25rem]">
                   <TableCell className="ps-4">
@@ -201,9 +203,9 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
                         entry.level === "danger" ? "*:data-[slot=progress-indicator]:bg-destructive"
                           : entry.level === "warning" ? "*:data-[slot=progress-indicator]:bg-[oklch(60%_.14_65)]" : "*:data-[slot=progress-indicator]:bg-[oklch(55%_.14_150)]")} />
                     </span> : <span className="text-sm text-muted-foreground">{copy.unreadable}</span>}
-                    <span className="mt-1 block max-w-64 text-xs whitespace-normal text-muted-foreground @xl:hidden">{details}</span>
+                    <span title={reason} className="mt-1 block max-w-64 text-xs whitespace-normal text-muted-foreground @xl:hidden">{details}</span>
                   </TableCell>
-                  <TableCell className={cn("hidden max-w-80 text-sm whitespace-normal @xl:table-cell", left !== null && entry.level !== "ok" ? tone : "text-muted-foreground")}>
+                  <TableCell className={cn("hidden max-w-80 text-sm whitespace-normal @xl:table-cell", left !== null && entry.level !== "ok" ? tone : "text-muted-foreground")} title={reason}>
                     {details}
                   </TableCell>
                   <TableCell className="hidden pe-4 text-end @xl:table-cell">
