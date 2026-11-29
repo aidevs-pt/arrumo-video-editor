@@ -21,6 +21,7 @@ import { useWorkspaceCatalog } from "../home/workspace-router";
 import Link from "next/link";
 import { profileHref } from "../home/workspace-links";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { ChoiceCards } from "@/components/workspace/choice-cards";
 
 type Profile = { id: number; name: string; guidance: string; color: string | null };
 type Draft = { name: string; guidance: string; color: string };
@@ -270,25 +271,12 @@ export function WorkspaceProfiles({
           </DialogHeader>
           <form onSubmit={saveProfile}>
             <FieldGroup>
-              {!editing && <div role="radiogroup" aria-label={copy.form} className="grid gap-3 sm:grid-cols-2">
-                {(["blank", "agent"] as const).map((option) => {
-                  const selected = mode === option;
-                  return <button key={option} type="button" role="radio" aria-checked={selected} disabled={saving}
-                    onClick={() => setMode(option)}
-                    className={cn("flex flex-col gap-1 rounded-lg border p-4 text-start transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 motion-reduce:transition-none",
-                      selected ? "border-primary ring-1 ring-primary" : "hover:border-foreground/40")}>
-                    <span className="flex items-center justify-between gap-3 font-bold">
-                      {option === "blank" ? copy.startBlank : copy.agentDraft.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}
-                      <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-items-center rounded-full border", selected && "border-primary")}>
-                        {selected && <span className="size-2 rounded-full bg-primary" />}
-                      </span>
-                    </span>
-                    <span className="text-sm text-muted-foreground">
-                      {option === "blank" ? copy.startBlankHint : copy.agentDraftHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}
-                    </span>
-                  </button>;
-                })}
-              </div>}
+              {!editing && <ChoiceCards aria-label={copy.form} value={mode} disabled={saving} onChange={setMode}
+                options={[
+                  { value: "blank", title: copy.startBlank, hint: copy.startBlankHint },
+                  { value: "agent", title: copy.agentDraft.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback),
+                    hint: copy.agentDraftHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback) },
+                ]} />}
               <Field data-disabled={disabled}>
                 <FieldLabel htmlFor="profile-name">{copy.name}</FieldLabel>
                 <Input ref={nameInput} id="profile-name" value={name} onChange={(event) => setField("name", event.target.value)} disabled={disabled} required />

@@ -8,8 +8,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { ChoiceCards } from "@/components/workspace/choice-cards";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AgentLogs } from "@/components/workspace/generation/agent-logs";
 import { useLocale } from "@/lib/locale-provider";
 
@@ -74,18 +74,11 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
         <form className="flex flex-col gap-4" onSubmit={generate}>
           {components && !basedOn && <Field>
             <FieldLabel id="motion-make-label">{copy.whatToMake}</FieldLabel>
-            <ToggleGroup type="single" variant="outline" value={choice} aria-labelledby="motion-make-label" disabled={working}
-              className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2"
-              onValueChange={(value) => { if (value) setChoice(value as typeof choice); }}>
-              {(["motion", "component"] as const).map((value) => {
-                const ItemIcon = value === "motion" ? Shapes : Blocks;
-                return <ToggleGroupItem key={value} value={value}
-                  className="h-auto flex-col items-start gap-1 rounded-lg! px-3 py-2.5 text-start whitespace-normal">
-                  <span className="flex items-center gap-2 font-semibold"><ItemIcon aria-hidden="true" />{value === "motion" ? copy.makeMotion : copy.makeComponent}</span>
-                  <span className="text-sm font-normal text-muted-foreground">{value === "motion" ? copy.makeMotionHint : copy.makeComponentHint}</span>
-                </ToggleGroupItem>;
-              })}
-            </ToggleGroup>
+            <ChoiceCards aria-labelledby="motion-make-label" value={choice} disabled={working} onChange={setChoice}
+              options={[
+                { value: "motion", title: copy.makeMotion, hint: copy.makeMotionHint, icon: Shapes },
+                { value: "component", title: copy.makeComponent, hint: copy.makeComponentHint, icon: Blocks },
+              ]} />
           </Field>}
           <Field>
             <FieldLabel htmlFor="motion-request">{basedOn ? copy.changeRequest : making ? copy.componentRequest : copy.request}</FieldLabel>
