@@ -144,7 +144,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
                   <li key={action.id} className="flex flex-col gap-1 p-4">
                     <span className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="font-semibold">{pluginText.action(pluginId, action.id, "label", action.label)}</span>
-                      <code className="text-xs text-muted-foreground">{action.id}</code>
+                      <code className="font-sans text-xs text-muted-foreground">{action.id}</code>
                     </span>
                     <span className="text-sm text-muted-foreground">{pluginText.action(pluginId, action.id, "description", action.description)}</span>
                   </li>
@@ -168,7 +168,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
           {actions.length > 0 && <section>
             <h2 className="mb-2 panel-title">{copy.agentsCall}</h2>
             <p className="text-sm text-muted-foreground">
-              {actions.map((action, index) => <span key={action.id}>{index > 0 && ", "}<code className="font-semibold text-foreground">{action.id}</code></span>)}
+              {actions.map((action, index) => <span key={action.id}>{index > 0 && ", "}<code className="font-sans font-semibold text-foreground">{action.id}</code></span>)}
               {" "}{copy.agentsCallHint}
             </p>
           </section>}
