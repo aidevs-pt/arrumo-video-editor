@@ -199,7 +199,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
           {visibleCues.map((cue, index) => {
             const active = time >= cue.start && time < cue.end;
             const content = <>
-              <span className="grid shrink-0 content-start text-xs text-muted-foreground">
+              <span className="grid shrink-0 content-start text-xs text-muted-foreground tabular-nums">
                 <span>{cue.timestamp}</span><span>{cue.finish}</span>
               </span>
               <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">{cue.text}</span>

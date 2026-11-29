@@ -96,7 +96,7 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
     <section aria-label={copy.label} className="rounded-xl border bg-card p-4 text-card-foreground">
       <ChainOfThought defaultOpen className="max-w-none">
         <ChainOfThoughtHeader>
-          {reduceMotion ? heading : <Shimmer as="span" duration={2.4}>{heading}</Shimmer>}
+          <span className="tabular-nums">{reduceMotion ? heading : <Shimmer as="span" duration={2.4}>{heading}</Shimmer>}</span>
         </ChainOfThoughtHeader>
         <ChainOfThoughtContent>
           <div className="max-h-96 scroll-fade overflow-y-auto pe-1" role="log" aria-live="polite">
