@@ -116,7 +116,7 @@ export function UsageBanner({ workspaceId }: { workspaceId: number }) {
   }
 
   return (
-    <div role="alert" className={cn("flex items-center gap-3 px-3 py-2.5 text-sm sm:px-5", danger ? "bg-destructive text-white" : "bg-attention text-ink")}>
+    <div role="alert" className={cn("flex items-center gap-3 px-3 py-2.5 text-sm sm:px-5", danger ? "bg-destructive text-destructive-foreground" : "bg-attention text-ink")}>
       <TriangleAlert className="size-5 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1">
         <strong>{copy.bannerTitle.replace("{provider}", name).replace("{percent}", percent(entry.remainingPercent!, locale)).replace("{unit}", copy.units[entry.unit])}</strong>{" "}
@@ -179,7 +179,7 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
               const agent = entry.unit === "percent";
               const windowName = entry.windowMinutes === 10080 ? copy.weekly
                 : entry.windowMinutes && entry.windowMinutes % 60 === 0 ? copy.hourly.replace("{hours}", String(entry.windowMinutes / 60)) : copy.planLimit;
-              const tone = entry.level === "danger" ? "text-destructive" : entry.level === "warning" ? "text-[oklch(52%_.13_65)]" : "text-[oklch(50%_.13_150)]";
+              const tone = entry.level === "danger" ? "text-destructive" : entry.level === "warning" ? "text-[oklch(52%_.13_65)] dark:text-[oklch(78%_.12_70)]" : "text-[oklch(50%_.13_150)] dark:text-[oklch(74%_.13_150)]";
               const details = left !== null
                 ? `${agent ? windowName : copy.usedOf.replace("{used}", count.format(entry.used ?? 0)).replace("{limit}", count.format(entry.limit ?? 0)).replace("{unit}", copy.units[entry.unit])}${entry.resetsAt ? `, ${copy.resets.replace("{date}", day.format(new Date(entry.resetsAt * 1000)))}` : ""}`
                 : (agent ? copy.unknownAgent : copy.unknown).replace("{reason}", entry.problem ?? "");

@@ -123,7 +123,7 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
             <Field>
               <FieldLabel htmlFor="caption-size">{copy.size.replace("{value}", (draft.size / 10).toLocaleString())}</FieldLabel>
               <input id="caption-size" type="range" min={20} max={120} step={1} value={draft.size}
-                onChange={(event) => set("size", Number(event.target.value))} className="accent-primary" />
+                onChange={(event) => set("size", Number(event.target.value))} className="h-6 accent-primary" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field>
@@ -143,7 +143,7 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
             {!draft.background && <Field>
               <FieldLabel htmlFor="caption-outline">{copy.outline.replace("{value}", String(draft.outline))}</FieldLabel>
               <input id="caption-outline" type="range" min={0} max={30} step={1} value={draft.outline}
-                onChange={(event) => set("outline", Number(event.target.value))} className="accent-primary" />
+                onChange={(event) => set("outline", Number(event.target.value))} className="h-6 accent-primary" />
             </Field>}
             <Field>
               <FieldLabel htmlFor="caption-position">{copy.position}</FieldLabel>
@@ -155,7 +155,7 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
               <FieldLabel htmlFor="caption-margin">{draft.margin === null ? copy.marginAuto : copy.margin.replace("{value}", String(draft.margin))}</FieldLabel>
               <input id="caption-margin" type="range" min={-1} max={40} step={1} value={draft.margin ?? -1}
                 aria-valuetext={draft.margin === null ? copy.marginAuto : copy.margin.replace("{value}", String(draft.margin))}
-                onChange={(event) => { const next = Number(event.target.value); set("margin", next < 0 ? null : next); }} className="accent-primary" />
+                onChange={(event) => { const next = Number(event.target.value); set("margin", next < 0 ? null : next); }} className="h-6 accent-primary" />
             </Field>}
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(DEFAULT_CAPTION_STYLE)}>{copy.reset}</Button>
           </div>

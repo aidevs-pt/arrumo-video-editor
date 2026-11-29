@@ -79,11 +79,11 @@ export function WorkspaceHome() {
           </DialogContent>
         </Dialog>
       </PageHeader>
-      {status === "error" && <Alert variant="destructive">
+      {status === "error" && <Alert variant="destructive" className="mb-6">
         <AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={load}>{copy.retry}</Button>
       </Alert>}
-      <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={copy.list}>
+      {(status !== "error" || workspaces.length > 0) && <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={copy.list}>
         {workspaces.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} />)}
         <li>
           <button type="button" disabled={status !== "ready"} onClick={() => setOpen(true)}
@@ -93,7 +93,7 @@ export function WorkspaceHome() {
             <span className="max-w-56 text-sm">{copy.intro}</span>
           </button>
         </li>
-      </ul>
+      </ul>}
     </WorkspaceShell>
   );
 }

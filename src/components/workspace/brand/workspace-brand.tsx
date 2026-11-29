@@ -99,7 +99,7 @@ export function WorkspaceBrand({ workspace }: { workspace: Workspace }) {
                   className="-mx-1 w-[calc(100%+0.5rem)] text-ellipsis rounded-sm px-1 py-0.5 font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground/60 hover:bg-secondary focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-ring"
                   onBlur={(event) => void saveDetails(color, event.currentTarget.value, color.forVideos)}
                   onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-                <span className={cn("text-sm tabular-nums", color.forVideos ? "text-muted-foreground" : "text-muted-foreground/70 line-through")}>{color.hex}</span>
+                <span className={cn("text-sm tabular-nums", color.forVideos ? "text-muted-foreground" : "text-muted-foreground line-through")}>{color.hex}</span>
               </li>
             ))}
             <li className="w-36">

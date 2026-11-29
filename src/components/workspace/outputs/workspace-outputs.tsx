@@ -221,7 +221,7 @@ export function WorkspaceOutputs({ workspace }: { workspace: { id: number; name:
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>{copy.cancel}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={pending}
-              className={cn("bg-destructive! text-white!")} onClick={(event) => { event.preventDefault(); void remove(); }}>{copy.remove}</AlertDialogAction>
+              className={cn("bg-destructive! text-destructive-foreground!")} onClick={(event) => { event.preventDefault(); void remove(); }}>{copy.remove}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

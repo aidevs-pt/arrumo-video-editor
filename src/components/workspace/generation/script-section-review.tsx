@@ -19,7 +19,7 @@ type Staged = { decisions: Record<number, Decision>; notes: Record<number, strin
 const options = [
   { value: "approved", icon: Check, fill: "bg-approval text-white hover:bg-approval hover:text-white", marker: "bg-approval" },
   { value: "revise", icon: PencilLine, fill: "bg-attention text-ink hover:bg-attention hover:text-ink", marker: "bg-attention" },
-  { value: "rejected", icon: X, fill: "bg-destructive text-white hover:bg-destructive hover:text-white", marker: "bg-destructive" },
+  { value: "rejected", icon: X, fill: "bg-destructive text-destructive-foreground hover:bg-destructive hover:text-destructive-foreground", marker: "bg-destructive" },
 ] as const;
 
 export function isScriptSections(value: unknown): value is ScriptSection[] {

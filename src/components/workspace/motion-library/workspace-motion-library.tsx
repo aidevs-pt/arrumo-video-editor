@@ -362,7 +362,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
         <Button type="button" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
           disabled={picked.length === items.length} onClick={() => setPicked(items.map(({ id }) => id))}>{copy.selectAll}</Button>
         <Button type="button" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={() => setPicked([])}>{copy.clearSelection}</Button>
-        <Button type="button" disabled={open} onClick={() => setBulkDeleting(true)} className="bg-destructive text-white hover:bg-destructive/90"><Trash2 data-icon="inline-start" />{copy.bulkDeletion.button}</Button>
+        <Button type="button" disabled={open} onClick={() => setBulkDeleting(true)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90"><Trash2 data-icon="inline-start" />{copy.bulkDeletion.button}</Button>
         <ConfirmTitleDelete hideTrigger title={copy.bulkDeletion.phrase} disabled={open} open={bulkDeleting} onOpenChange={setBulkDeleting}
           copy={{ ...copy.bulkDeletion, deleteTitle: copy.bulkDeletion.deleteTitle.replace("{count}", String(picked.length)) }}
           onConfirm={() => deletePicked()} onDelete={() => setPicked([])} />

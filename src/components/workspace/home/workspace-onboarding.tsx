@@ -140,7 +140,7 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
             <div className="flex flex-wrap gap-x-3 gap-y-2" role="group" aria-label={copy.language}>
               {Object.entries({ en: "English", es: "Español", pt: "Português" }).map(([code, label]) => (
-                <button type="button" key={code} lang={code} aria-pressed={locale === code} className={cn("rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring", locale === code ? "font-bold" : "underline")} onClick={() => setLocale(code)}>{label}</button>
+                <button type="button" key={code} lang={code} aria-pressed={locale === code} className={cn("min-h-6 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring", locale === code ? "font-bold" : "underline")} onClick={() => setLocale(code)}>{label}</button>
               ))}
             </div>
             {desktop && <FirstOpenPreferences />}
@@ -309,7 +309,7 @@ function AgentOption({ agent, description, selected }: {
               : (detected === false || failed) && <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
             <span className={cn(!detected && "text-muted-foreground")}>{failed ? copy.checkFailed : detected === undefined ? copy.checking : detected ? copy.detected : copy.notDetected}</span>
           </span>
-          {detected === false && <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-anchor underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => {
+          {detected === false && <button type="button" className="inline-flex min-h-6 items-center gap-0.5 rounded-sm font-semibold text-anchor underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => {
             setGuideError(false);
             void invoke("open_agent_setup_guide", { provider: agent.id }).catch(() => setGuideError(true));
           }}>{copy.guide}<ArrowUpRight aria-hidden="true" className="size-3.5" /></button>}

@@ -54,7 +54,7 @@ const ScriptReviewText = dynamic(() => import("./script-review-text"), { ssr: fa
 const decisions = [
   { value: "approved", label: "approve", icon: Check, fill: "bg-approval text-white hover:bg-approval hover:text-white", marker: "bg-approval" },
   { value: "revise", label: "revise", icon: PencilLine, fill: "bg-attention text-ink hover:bg-attention hover:text-ink", marker: "bg-attention" },
-  { value: "rejected", label: "reject", icon: X, fill: "bg-destructive text-white hover:bg-destructive hover:text-white", marker: "bg-destructive" },
+  { value: "rejected", label: "reject", icon: X, fill: "bg-destructive text-destructive-foreground hover:bg-destructive hover:text-destructive-foreground", marker: "bg-destructive" },
 ] as const;
 const emptyDraft: ReviewDraft = { decision: "", notes: "" };
 

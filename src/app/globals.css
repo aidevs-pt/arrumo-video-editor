@@ -42,6 +42,7 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -103,6 +104,7 @@
     --accent: var(--cobalt-tint);
     --accent-foreground: var(--cobalt);
     --destructive: var(--bad);
+    --destructive-foreground: oklch(100% 0 0);
     --border: var(--mist);
     --input: var(--line-strong);
     --ring: var(--attention);
@@ -153,7 +155,8 @@
     --anchor: oklch(76% .11 268);
     --accent: oklch(33% .08 268);
     --accent-foreground: oklch(90% .05 266);
-    --destructive: oklch(68% .17 27);
+    --destructive: oklch(73% .16 25);
+    --destructive-foreground: var(--ink);
     --approval: oklch(68% .14 150);
     --border: oklch(33% .045 268);
     --input: oklch(43% .05 268);
@@ -332,7 +335,8 @@ html[data-reduce-motion] *::after {
 }
 
 /* Links typed into the rich-text editor take the link colour, light enough on navy too. */
-.ProseMirror a[href] {
+.ProseMirror a[href],
+.rte-content .ProseMirror a[href] {
   color: var(--anchor);
 }
 

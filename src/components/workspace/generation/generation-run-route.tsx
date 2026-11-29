@@ -85,7 +85,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
               <span aria-hidden="true" className="size-3 rounded-[3px] ring-1 ring-white/60" style={{ backgroundColor: profile.color ?? "transparent" }} />
               {profile.name}
             </span>}
-            {run && <span className="[&_[data-slot=badge][data-variant=destructive]]:bg-destructive [&_[data-slot=badge][data-variant=destructive]]:text-white [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}
+            {run && <span className="[&_[data-slot=badge][data-variant=destructive]]:bg-destructive [&_[data-slot=badge][data-variant=destructive]]:text-destructive-foreground [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}
             <h1 className={cn(pageTitleClass(), "max-w-[24ch] text-balance wrap-anywhere")}>
               {run ? runTitle(run) : copy.runDetail}
             </h1>

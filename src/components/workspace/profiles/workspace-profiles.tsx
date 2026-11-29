@@ -207,7 +207,7 @@ export function WorkspaceProfiles({
                       {profile.name}
                     </Link>
                   </h2>
-                  <p className={cn("mt-1.5 line-clamp-2 text-sm", profile.guidance ? "text-muted-foreground" : "text-muted-foreground/70 italic")}>
+                  <p className={cn("mt-1.5 line-clamp-2 text-sm", profile.guidance ? "text-muted-foreground" : "text-muted-foreground italic")}>
                     {profile.guidance.trim() || copy.noGuidance}
                   </p>
                   <div className="relative z-[1] mt-auto flex items-center gap-2 pt-5">
