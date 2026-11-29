@@ -19,7 +19,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -182,10 +181,12 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
 
   function stepFace(stage: Stage, complete: boolean, current: boolean, hover?: string) {
     return <>
-      <span className={cn("h-[30px] rounded-md border transition-[background-color,border-color,box-shadow] duration-300", complete
+      <span className={cn("flex h-[30px] items-center rounded-md border px-2 text-primary transition-[background-color,border-color,box-shadow] duration-300", complete
         ? cn("border-white/85 bg-white/85", hover) : current ? (runState === "paused"
           ? "border-white/85 bg-[repeating-linear-gradient(135deg,rgb(255_255_255_/_30%)_0,rgb(255_255_255_/_30%)_4px,transparent_4px,transparent_9px)]"
-          : "border-transparent bg-attention shadow-[0_0_22px_-4px_var(--attention)]") : "border-white/35 bg-white/[.04]")} aria-hidden="true" />
+          : "border-transparent bg-attention shadow-[0_0_22px_-4px_var(--attention)]") : "border-white/35 bg-white/[.04]")} aria-hidden="true">
+        {complete && <Check className="size-4" strokeWidth={3} />}
+      </span>
       <span className={cn("min-w-0 px-1 text-xs font-bold wrap-anywhere",
         current && runState !== "paused" ? "text-attention" : "text-white/85")}>{copy[stage]}</span>
     </>;
@@ -552,7 +553,36 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
         </CardTitle>
         <CardDescription>{copy.reviewHint}</CardDescription>
       </CardHeader>
+      {/* The tray sits under the heading and follows the reader down, so it never covers the heading. */}
+      <ReviewActionBar className="mx-4" total={footerItems ? (motionReview ? motionItems.length : textCount + mediaCount) : 0}
+        decided={stagedCount} selected={hasItemReview ? selectedCount : 0} reviewing={reviewing}
+        onDecide={footerItems ? decideBulk : undefined} onClearSelection={() => setBatchSelection(new Set())}
+        notes={draft.notes} onNotes={(notes) => updateDraft({ ...draft, notes })} notesLabel={copy.reviewNotes}
+        status={<p className={cn("flex flex-wrap items-center gap-2 text-sm", (draft.decision || stagedCount > 0 || draft.notes || hasItemNotes) && "font-bold text-attention")} role="status">
+          {draft.decision && <span aria-hidden="true"
+            className={cn("size-2 rounded-xs", decisions.find((option) => option.value === draft.decision)?.marker)} />}
+          {!footerItems && draft.decision ? copy.stagedOne.replace("{agent}", agent ?? copy.agentFallback)
+            : footerItems && stagedCount > 0 && undecided > 0 ? <>{(stagedCount === 1 ? copy.stagedItemsOne : copy.stagedItems).replace("{count}", String(stagedCount))}
+              <span className="font-normal text-white">{(undecided === 1 ? copy.stillNeedsOne : copy.stillNeeds).replace("{count}", String(undecided))}</span></>
+            : draft.decision || stagedCount > 0 || draft.notes || hasItemNotes ? copy.unsentReview : footerItems ? (motionReview ? copy.selectEveryAnimation : copy.selectEveryItem) : copy.selectDecision}
+        </p>}
+        actions={<>
+          {!footerItems && <DecisionToggles value={draft.decision} label={copy[stage]} disabled={reviewing}
+            onChange={(value) => updateDraft({ ...draft, decision: draft.decision === value ? "" : value })} />}
+          <Button type="submit" form={reviewFormId} disabled={!canSend || reviewing}
+            className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
+            {footerItems ? (stagedCount === 0 ? copy.sendNothing : stagedCount === 1 ? copy.submitDecision : copy.submitDecisions.replace("{count}", String(stagedCount)))
+              : draft.decision ? copy.submitDecision : copy.sendNothing}
+          </Button>
+        </>} />
       <CardContent className="flex flex-col gap-4">
+        <form id={reviewFormId} onSubmit={(event) => void submit(event)}>
+          <fieldset disabled={reviewing}>
+            <FieldGroup>
+              {reviewError && <Alert variant="destructive"><AlertDescription>{copy.reviewError}</AlertDescription></Alert>}
+            </FieldGroup>
+          </fieldset>
+        </form>
         <NoTranscriptNote workspaceId={workspaceId} clips={result.result.footage_without_transcript} />
         {markdown && <ScriptReviewText markdown={markdown} />}
         {itemDraft && <>
@@ -627,36 +657,7 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
             </CollapsibleContent>
           </Collapsible>
         )}
-        <Separator />
-        <form id={reviewFormId} onSubmit={(event) => void submit(event)}>
-          <fieldset disabled={reviewing}>
-            <FieldGroup>
-              {reviewError && <Alert variant="destructive"><AlertDescription>{copy.reviewError}</AlertDescription></Alert>}
-            </FieldGroup>
-          </fieldset>
-        </form>
       </CardContent>
-      <ReviewActionBar className="mx-4" total={footerItems ? (motionReview ? motionItems.length : textCount + mediaCount) : 0}
-        decided={stagedCount} selected={hasItemReview ? selectedCount : 0} reviewing={reviewing}
-        onDecide={footerItems ? decideBulk : undefined} onClearSelection={() => setBatchSelection(new Set())}
-        notes={draft.notes} onNotes={(notes) => updateDraft({ ...draft, notes })} notesLabel={copy.reviewNotes}
-        status={<p className={cn("flex flex-wrap items-center gap-2 text-sm", (draft.decision || stagedCount > 0 || draft.notes || hasItemNotes) && "font-bold text-attention")} role="status">
-          {draft.decision && <span aria-hidden="true"
-            className={cn("size-2 rounded-xs", decisions.find((option) => option.value === draft.decision)?.marker)} />}
-          {!footerItems && draft.decision ? copy.stagedOne.replace("{agent}", agent ?? copy.agentFallback)
-            : footerItems && stagedCount > 0 && undecided > 0 ? <>{(stagedCount === 1 ? copy.stagedItemsOne : copy.stagedItems).replace("{count}", String(stagedCount))}
-              <span className="font-normal text-white">{(undecided === 1 ? copy.stillNeedsOne : copy.stillNeeds).replace("{count}", String(undecided))}</span></>
-            : draft.decision || stagedCount > 0 || draft.notes || hasItemNotes ? copy.unsentReview : footerItems ? (motionReview ? copy.selectEveryAnimation : copy.selectEveryItem) : copy.selectDecision}
-        </p>}
-        actions={<>
-          {!footerItems && <DecisionToggles value={draft.decision} label={copy[stage]} disabled={reviewing}
-            onChange={(value) => updateDraft({ ...draft, decision: draft.decision === value ? "" : value })} />}
-          <Button type="submit" form={reviewFormId} disabled={!canSend || reviewing}
-            className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
-            {footerItems ? (stagedCount === 0 ? copy.sendNothing : stagedCount === 1 ? copy.submitDecision : copy.submitDecisions.replace("{count}", String(stagedCount)))
-              : draft.decision ? copy.submitDecision : copy.sendNothing}
-          </Button>
-        </>} />
     </Card>
   );
 }

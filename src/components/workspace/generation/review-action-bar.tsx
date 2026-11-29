@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronUp, MessageSquare, PencilLine, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, MessageSquare, PencilLine, X, type LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -88,7 +88,7 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
   const bulk = Boolean(onDecide && total > 0);
   const notesLabelNow = notesOpen ? copy.hideNotes : notes.trim() ? copy.editNotes : copy.addNotes;
   return (
-    <div className={cn("sticky bottom-4 z-[1] flex flex-col gap-2 rounded-lg bg-ink px-3 py-2 text-white shadow-lg", className)}>
+    <div className={cn("sticky top-[4.25rem] z-20 flex flex-col gap-2 rounded-lg bg-ink px-3 py-2 text-white shadow-lg", className)}>
       {notesOpen && <div className="flex flex-col gap-1.5 pt-1">
         <label htmlFor={notesId} className="text-sm font-semibold">{notesLabel}</label>
         <Textarea id={notesId} autoFocus value={notes} maxLength={4096} disabled={reviewing}
@@ -116,10 +116,10 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" disabled={reviewing}
               className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10">
-              {bulk ? copy[`${scope}_menu`].replace("{count}", String(selected)) : copy.moreActions}<ChevronUp data-icon="inline-end" />
+              {bulk ? copy[`${scope}_menu`].replace("{count}", String(selected)) : copy.moreActions}<ChevronDown data-icon="inline-end" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" className="min-w-56">
+          <DropdownMenuContent side="bottom" align="end" className="min-w-56">
             {bulk && <>
               <DropdownMenuLabel>{copy[`${scope}_menu`].replace("{count}", String(selected))}</DropdownMenuLabel>
               {decisionStyles.map(({ value, icon: Icon }) => (

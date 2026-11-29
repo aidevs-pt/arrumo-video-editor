@@ -46,7 +46,8 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - The user's review sits on a paper sheet on top of the cobalt; reasoning, tool calls and the queue stay on cobalt.
 
 ## Interaction
-- Decisions staged until "Send N decisions" in a navy tray; batch bar with a shared comment; comments show "not sent yet".
+- Decisions staged until "Send N decisions" in a navy tray; batch bar with a shared comment; comments show "not sent yet". The tray sits under the review heading and sticks below the top bar while scrolling, so it never covers the heading; its menu opens downward. A chosen decision is named on its toggle only.
+- Finished stages on the track carry a check; the current stage glows (working) or is hatched (waiting for you).
 - Motion answers actions (120–160ms): buttons press a pixel, clickable cards rise 2px with a deeper shadow, pages and tab panels fade in, card grids arrive one card after another (capped at 200ms). Things that move on their own: the playhead, the run's current, the welcome tiles assembling once, and the loading sheen. Reduced motion stops all of it and shows the resting frame.
 - Per platform: Linux web views composite in software and draw no backdrop blur, so they skip blur and run shaders at 8 fps and fade loading placeholders instead of sweeping a highlight across them; macOS and Windows blur glass and run shaders at 30 fps. Glass keeps a tinted fill, so it reads without blur.
 - Copy: sentence case, buttons name the result ("Generate a Tool reviews video", "Send 2 decisions", "Replace everything").
