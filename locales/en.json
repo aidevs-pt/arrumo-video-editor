@@ -1447,7 +1447,8 @@
     "rest_menu": "Decide the rest",
     "selected_menu": "Decide {count} selected",
     "moreActions": "More",
-    "templateValues": "Filled in for this use"
+    "templateValues": "Filled in for this use",
+    "resizeActivity": "Resize the activity panel"
   },
   "markdownEditor": {
     "loading": "Loading rich text editor…",

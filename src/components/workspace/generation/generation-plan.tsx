@@ -9,6 +9,7 @@ import Link from "next/link";
 import { isScriptSections, ScriptSectionReview } from "./script-section-review";
 import { AgentProgress } from "./agent-progress";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { ActivityDock } from "./activity-dock";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -194,15 +195,17 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
     </>;
   }
 
+  // From 84rem of page width the stage track becomes a rail on the start side, and the activity docks at the end.
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <section ref={timeline} tabIndex={-1} aria-label={copy.title} className="flex min-w-0 flex-col gap-2 outline-none">
+    <div className="@container/plan min-w-0">
+    <div className="flex min-w-0 flex-col gap-4 @min-[84rem]/plan:grid @min-[84rem]/plan:grid-cols-[11rem_minmax(0,1fr)] @min-[84rem]/plan:items-start @min-[84rem]/plan:gap-x-8">
+      <section ref={timeline} tabIndex={-1} aria-label={copy.title} className="flex min-w-0 flex-col gap-2 outline-none @min-[84rem]/plan:sticky @min-[84rem]/plan:top-20">
         {goBackError && <Alert variant="destructive"><AlertDescription>{copy.goBackError}</AlertDescription></Alert>}
         {loadError && <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
         {plan === undefined && !loadError && <Skeleton className="h-14 bg-white/15" aria-label={copy.loading} />}
         {plan === null && <StatusNote className="border-y border-white/20 py-3 text-white/80">{copy.waiting}</StatusNote>}
         {plan && (
-          <ol className="grid grid-cols-2 gap-x-1 gap-y-3 sm:grid-cols-3 xl:grid-cols-[repeat(var(--stage-count),minmax(0,1fr))]"
+          <ol className="grid grid-cols-2 gap-x-1 gap-y-3 sm:grid-cols-3 @min-[56rem]/plan:grid-cols-[repeat(var(--stage-count),minmax(0,1fr))] @min-[84rem]/plan:grid-cols-1 @min-[84rem]/plan:gap-y-2"
             style={{ "--stage-count": plan.steps.length } as CSSProperties}>
             {plan.steps.map((step, index) => {
               const complete = index < (progress?.stage_index ?? 0);
@@ -249,6 +252,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <div className="flex min-w-0 flex-col gap-4">
       {(currentStage || runState === "completed") && <div className="flex items-center gap-3 py-2 text-white">
         <PluginIcon pluginId={agentId} tone="dark" className="size-11" />
         <div className="flex min-w-0 flex-col items-start gap-1" role="status">
@@ -264,7 +268,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
         </div>
       </div>}
       <div className="@container">
-        <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_17rem] @min-[84rem]/plan:grid-cols-[minmax(0,1fr)_var(--activity-w)]">
           <div className="flex min-w-0 flex-col gap-4">
             {runState === "running" && currentStage && !awaiting && (
               <AgentProgress workspaceId={workspaceId} runId={runId} agent={agent ?? copy.agentFallback} stage={stageName(currentStage)}
@@ -311,9 +315,11 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             )}
             <PlacedPluginActions workspaceId={workspaceId} placement="generation" />
           </div>
-          {activity}
+          <ActivityDock>{activity}</ActivityDock>
         </div>
       </div>
+      </div>
+    </div>
     </div>
   );
 }

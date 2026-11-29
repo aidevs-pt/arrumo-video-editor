@@ -1447,7 +1447,8 @@
     "rest_menu": "Decidir el resto",
     "selected_menu": "Decidir {count} seleccionados",
     "moreActions": "Más",
-    "templateValues": "Rellenado para este uso"
+    "templateValues": "Rellenado para este uso",
+    "resizeActivity": "Cambia el ancho del panel de actividad"
   },
   "markdownEditor": {
     "loading": "Cargando el editor de texto enriquecido…",

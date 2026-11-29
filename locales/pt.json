@@ -1447,7 +1447,8 @@
     "rest_menu": "Decidir o resto",
     "selected_menu": "Decidir {count} selecionados",
     "moreActions": "Mais",
-    "templateValues": "Preenchido para este uso"
+    "templateValues": "Preenchido para este uso",
+    "resizeActivity": "Ajusta a largura do painel de atividade"
   },
   "markdownEditor": {
     "loading": "A carregar o editor de texto formatado…",

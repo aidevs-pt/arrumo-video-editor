@@ -80,7 +80,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
     <div className="relative isolate min-h-[calc(100svh-3.5rem)] bg-agent text-white md:min-h-[calc(100svh-4.5rem)]">
       <GeneratingFlow working={run?.state === "running" && !runNeedsReview(run)}
         className="absolute inset-x-0 top-0 -z-10 h-[min(100%,44rem)] [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
-      <WorkspaceShell className="flex flex-col gap-5">
+      <WorkspaceShell className="flex max-w-[120rem] flex-col gap-5">
         <header className="grid items-end gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="flex min-w-0 flex-col items-start gap-3">
             <BackLink onColor href={workspaceHref("generations", workspaceId)}>{messages.studio.videos}</BackLink>
