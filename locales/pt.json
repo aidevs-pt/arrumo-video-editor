@@ -1317,7 +1317,8 @@
     "story": "Como foi feito",
     "storyHint": "Comenta qualquer passo; o agente lê-o quando este vídeo for gerado de novo.",
     "settingsUsed": "Definições usadas",
-    "replayFootageRemoved": "Os clipes carregados foram apagados quando ficou concluído, por isso não pode voltar a ser feito a partir deles. Começa um vídeo novo com os clipes."
+    "replayFootageRemoved": "Os clipes carregados foram apagados quando ficou concluído, por isso não pode voltar a ser feito a partir deles. Começa um vídeo novo com os clipes.",
+    "typeDate": "Escreve uma data e carrega em Enter"
   },
   "productionPlan": {
     "addItemNote": "Adicionar nota",

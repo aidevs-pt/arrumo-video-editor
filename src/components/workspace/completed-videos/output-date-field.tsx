@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocale } from "@/lib/locale-provider";
@@ -72,6 +73,17 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
+              {/* Typing commits on Enter only: the native field reports partial years such as 0202 while typing. */}
+              <div className="border-b p-3">
+                <Input type="date" aria-label={copy.typeDate} title={copy.typeDate} defaultValue={savedDate} className="tabular-nums [&::-webkit-calendar-picker-indicator]:hidden"
+                  onKeyDown={(event) => {
+                    const value = event.currentTarget.value;
+                    if (event.key !== "Enter" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < 2000) return;
+                    event.preventDefault();
+                    setOpen(false);
+                    if (value !== savedDate) void save(value);
+                  }} />
+              </div>
               <Calendar mode="single" selected={selected} defaultMonth={selected} weekStartsOn={1}
                 locale={calendarLocales[locale as keyof typeof calendarLocales] ?? enUS}
                 onSelect={(value) => {
