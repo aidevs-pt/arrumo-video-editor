@@ -155,7 +155,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
         </Tabs>
         <aside className="flex flex-col gap-6">
           <section>
-            <h2 className="mb-2 group-title">{copy.adds}</h2>
+            <h2 className="mb-2 panel-title">{copy.adds}</h2>
             <ul className="flex flex-col gap-2 text-sm">
               {capabilities.map(([id, capability]) => (
                 <li key={id}>
@@ -166,7 +166,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
             </ul>
           </section>
           {actions.length > 0 && <section>
-            <h2 className="mb-2 group-title">{copy.agentsCall}</h2>
+            <h2 className="mb-2 panel-title">{copy.agentsCall}</h2>
             <p className="text-sm text-muted-foreground">
               {actions.map((action, index) => <span key={action.id}>{index > 0 && ", "}<code className="font-semibold text-foreground">{action.id}</code></span>)}
               {" "}{copy.agentsCallHint}

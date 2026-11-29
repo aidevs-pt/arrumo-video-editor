@@ -309,7 +309,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                     <Button type="button" variant="ghost" className="self-start" disabled={pending !== null}
                       onClick={() => setMode("recordings")}><Upload data-icon="inline-start" />{catalog.useFootage}</Button>
                   </div>
-                  <aside className="flex flex-col gap-3 lg:sticky lg:top-4">
+                  <aside className="flex flex-col gap-3 lg:sticky lg:top-20">
                     <div className="flex flex-col gap-2 rounded-xl bg-secondary p-4 text-sm">
                       <p className="flex items-center gap-2 font-semibold"><Info className="size-4" aria-hidden="true" />{catalog.beforeContinue}</p>
                       <p className="text-muted-foreground">{catalog.beforeContinueBody}</p>

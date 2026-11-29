@@ -53,4 +53,6 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Copy: sentence case, buttons name the result ("Generate a Tool reviews video", "Send 2 decisions", "Replace everything").
 - One word per run state, everywhere it shows (badges, filters, activity, notices, counts): Queued, Working, Needs review, Paused, Finished, Failed, Cancelled (es: En cola, Trabajando, Por revisar, En pausa, Terminada, Fallida, Cancelada; pt: Em fila, A trabalhar, Por rever, Em pausa, Concluída, Falhou, Cancelada). "Review required" only marks a stage that has a review step.
 - Choices that each need a sentence of explanation are choice cards (bordered card, title, hint, radio mark), not a segmented track.
+- Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
+- Long forms that save as a whole keep Save as an outline button until something changes, so a page with several open forms still has one cobalt action.
 - Buttons in one row share a height: square icon buttons match the labelled buttons beside them (40px, or 32px for small ones), and each names itself with a tooltip.

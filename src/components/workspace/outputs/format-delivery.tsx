@@ -431,8 +431,8 @@ export function FormatDelivery({
           </fieldset>
           </form>
         </div>
-        <aside aria-labelledby={`summary-${format.id}`} className="lg:sticky lg:top-4">
-          <h3 id={`summary-${format.id}`} className="mb-3">
+        <aside aria-labelledby={`summary-${format.id}`} className="lg:sticky lg:top-20">
+          <h3 id={`summary-${format.id}`} className="mb-3 panel-title">
             {copy.summaryTitle.replace("{format}", formatName).replace("{profile}", profileName ?? "")}
           </h3>
           <dl className="divide-y rounded-xl border bg-card px-4 text-sm">

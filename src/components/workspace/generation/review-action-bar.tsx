@@ -88,7 +88,7 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
   const bulk = Boolean(onDecide && total > 0);
   const notesLabelNow = notesOpen ? copy.hideNotes : notes.trim() ? copy.editNotes : copy.addNotes;
   return (
-    <div className={cn("sticky top-[4.25rem] z-20 flex flex-col gap-2 rounded-lg bg-ink px-3 py-2 text-white shadow-lg", className)}>
+    <div className={cn("sticky top-20 z-20 flex flex-col gap-2 rounded-lg bg-ink px-3 py-2 text-white shadow-lg", className)}>
       {notesOpen && <div className="flex flex-col gap-1.5 pt-1">
         <label htmlFor={notesId} className="text-sm font-semibold">{notesLabel}</label>
         <Textarea id={notesId} autoFocus value={notes} maxLength={4096} disabled={reviewing}

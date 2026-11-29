@@ -136,7 +136,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
       </section>
       <aside className="flex flex-col gap-8">
         {data.cuts.length > 0 && <section>
-          <h2 className="mb-2 group-title">{copy.portraitCuts}</h2>
+          <h2 className="mb-2 panel-title">{copy.portraitCuts}</h2>
           <ul className="flex flex-col gap-2">
             {data.cuts.map(({ run, count }) => (
               <li key={run.id}>
@@ -156,7 +156,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
           </ul>
         </section>}
         <section>
-          <h2 className="mb-2 group-title">{copy.formats}</h2>
+          <h2 className="mb-2 panel-title">{copy.formats}</h2>
           <ul className="divide-y border-y">
             {data.formats.map((format) => {
               const Icon = format.height > format.width ? RectangleVertical : RectangleHorizontal;
@@ -176,7 +176,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
           <Link href={`${profileHref(workspaceId, profile.id)}&tab=outputs`} className="mt-3 text-link">{copy.changeOutputs}</Link>
         </section>
         <section>
-          <h2 className="mb-2 group-title">{data.agent ? copy.feedback.replace("{agent}", data.agent) : copy.feedbackFallback}</h2>
+          <h2 className="mb-2 panel-title">{data.agent ? copy.feedback.replace("{agent}", data.agent) : copy.feedbackFallback}</h2>
           {data.feedback.length ? <>
             <ul className="flex flex-col gap-2">
               {data.feedback.slice(0, 3).map((item) => <li key={item.id} className="text-muted-foreground">“{item.title}”</li>)}
@@ -185,7 +185,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
           </> : <p className="text-muted-foreground">{copy.noFeedback}</p>}
         </section>
         <section>
-          <h2 className="mb-2 group-title">{copy.nextUp}</h2>
+          <h2 className="mb-2 panel-title">{copy.nextUp}</h2>
           {next ? <Link href={completedVideoHref(workspaceId, next.run_id, next.format_id)} className="inline-block py-0.5 text-muted-foreground hover:text-anchor">
             {dateLabel.format(new Date(`${next.scheduled_date}T00:00:00Z`))}, <span className="font-semibold text-foreground">{next.title}</span> ({next.format_name})
           </Link> : <p className="text-muted-foreground">{copy.nothingScheduled}</p>}

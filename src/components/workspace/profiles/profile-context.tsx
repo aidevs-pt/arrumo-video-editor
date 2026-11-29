@@ -186,7 +186,7 @@ function CascadeExplainer({ workspace, profile }: { workspace: Workspace; profil
   ] as const;
   return (
     <aside className="lg:sticky lg:top-20">
-      <h2 className="mb-3 group-title">{copy.reads.replace("{profile}", profile.name)}</h2>
+      <h2 className="mb-3 panel-title">{copy.reads.replace("{profile}", profile.name)}</h2>
       <ol className="flex flex-col gap-1.5">
         {layers.map(({ layer, detail }, index) => (
           <li key={layer} style={{ marginInlineStart: `${index * 0.5}rem` }}
