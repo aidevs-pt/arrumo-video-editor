@@ -107,11 +107,11 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <section className="min-w-0" aria-label={copy.videos}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div role="radiogroup" aria-label={copy.filterLabel} className="inline-flex rounded-lg bg-secondary p-1">
+          <div role="radiogroup" aria-label={copy.filterLabel} className="inline-flex h-10 rounded-md bg-muted p-[3px]">
             {(["all", "progress", "drafts"] as const).map((value) => (
               <button key={value} type="button" role="radio" aria-checked={filter === value} onClick={() => setFilter(value)}
-                className={cn("rounded-md px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
-                  filter === value && "bg-card text-foreground shadow-xs")}>
+                className={cn("rounded-sm px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                  filter === value && "bg-background text-foreground shadow-sm")}>
                 {copy[value === "all" ? "filterAll" : value === "progress" ? "filterProgress" : "filterDrafts"]} <span className="tabular-nums">{counts[value]}</span>
               </button>
             ))}
@@ -203,7 +203,7 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
     <li className="flex items-center gap-5 py-5">
       <VideoThumbnail title={draft.title} color={profile.color} className="w-32 opacity-60 sm:w-48" />
       <div className="min-w-0 flex-1">
-        <p className="card-title wrap-anywhere">{draft.title}</p>
+        <p className="font-semibold wrap-anywhere">{draft.title}</p>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
           <span className="rounded-sm bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
           {clips === 0 ? messages.drafts.intentOnly : clips === 1 ? messages.videoCatalog.singleClip : messages.videoCatalog.clipCount.replace("{count}", String(clips))}
@@ -226,7 +226,7 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
       <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-5">
         <VideoThumbnail title={runTitle(run)} color={profile.color} className="w-32 sm:w-48" />
         <span className="min-w-0 flex-1">
-          <span className="block card-title wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
+          <span className="block font-semibold wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
           {!completed && <span className={cn("mt-2 inline-block rounded-sm px-2 py-0.5 text-sm font-semibold",
             review ? "bg-attention text-ink" : run.state === "failed" ? "bg-destructive/10 text-destructive" : "bg-secondary")}>
             {review ? messages.productionPlan.awaitingReview : messages.queue[run.state]}
