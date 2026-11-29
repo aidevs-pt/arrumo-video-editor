@@ -8,7 +8,7 @@ import { ArrowUpRight, Check, ChevronDown, MessageSquare, CircleCheck, Clapperbo
 import Link from "next/link";
 import { isScriptSections, ScriptSectionReview } from "./script-section-review";
 import { AgentProgress } from "./agent-progress";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ActivityDock } from "./activity-dock";
 import { AgentMessage, type AgentMood } from "./agent-message";
 import type { RunState } from "./stage-track-machine";
@@ -89,6 +89,11 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
   const [plan, setPlan] = useState<Plan | null>();
   const [loadError, setLoadError] = useState(false);
   const [goBackTo, setGoBackTo] = useState<number>();
+  const [stageStart, setStageStart] = useState<{ stage: string; at: number }>();
+  const onStageStarted = useCallback((stage: string, at: number) => setStageStart({ stage, at }), []);
+  // A decision clears the pending review at once; the track keeps showing the review until the
+  // next poll says where the run went, so the stage doesn't empty and refill in between.
+  const [heldReview, setHeldReview] = useState<number>();
   const [goingBack, setGoingBack] = useState(false);
   const [goBackError, setGoBackError] = useState(false);
   const awaiting = progress?.results.find((entry) => entry.id === progress.pending_review_id);
@@ -116,6 +121,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
         setPlan(current);
         setLoadError(false);
         setProgress(status);
+        setHeldReview(undefined);
       } catch {
         if (active) setLoadError(true);
       }
@@ -177,6 +183,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
       } else {
         await invoke("review_production_result", { workspaceId, runId, resultId, decision, notes, saveMotionIndexes });
       }
+      setHeldReview(progress?.stage_index);
       setProgress((current) => current && { ...current, pending_review_id: null });
       timeline.current?.focus();
       return true;
@@ -198,7 +205,9 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
         {plan === undefined && !loadError && <Skeleton className="h-14 bg-white/15" aria-label={copy.loading} />}
         {plan === null && <StatusNote className="border-y border-white/20 py-3 text-white/80">{copy.waiting}</StatusNote>}
         {plan && (
-          <StageTrack runId={runId} steps={plan.steps} stageIndex={progress?.stage_index ?? 0} runState={runState} awaitingReview={Boolean(awaiting)}
+          <StageTrack key={runId} runId={runId} steps={plan.steps} stageIndex={progress?.stage_index ?? 0} runState={runState}
+            awaitingReview={Boolean(awaiting) || (heldReview !== undefined && heldReview === progress?.stage_index)}
+            startedAt={stageStart && stageStart.stage === currentStage ? stageStart.at : undefined}
             label={(stage) => copy[stage as Stage]} completeLabel={copy.stageComplete} reviewLabel={copy.reviewRequired}
             goBack={(index) => canGoBack(index) ? {
               label: copy.goBackLabel.replace("{stage}", copy[plan.steps[index].stage]),
@@ -233,7 +242,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
           <div className="flex min-w-0 flex-col gap-4">
             {runState === "running" && currentStage && !awaiting && (
               <AgentProgress workspaceId={workspaceId} runId={runId} agent={agent ?? copy.agentFallback} stage={stageName(currentStage)}
-                stageLabel={(stage) => (stage in copy ? copy[stage as Stage] : stage)} />
+                stageLabel={(stage) => (stage in copy ? copy[stage as Stage] : stage)} onStarted={onStageStarted} />
             )}
             {runState === "completed" && (
               <Card size="sm">

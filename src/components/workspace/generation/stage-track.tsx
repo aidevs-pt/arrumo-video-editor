@@ -5,10 +5,11 @@ import { animate, AnimatePresence, motion, useMotionValue, useReducedMotionConfi
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
-  advanceClock, fillDuration, fillFor, segmentPhase, type RunState, type SegmentPhase, type StageClock,
+  advanceClock, fillDuration, fillFor, seedClock, segmentPhase, type RunState, type SegmentPhase, type StageClock,
 } from "./stage-track-machine";
 
-const ease = [0.22, 1, 0.36, 1] as const;
+/** Soft start and long settle: a sweep eases in instead of snapping forward. */
+const ease = [0.4, 0, 0.2, 1] as const;
 
 type Step = { stage: string; review_required: boolean };
 
@@ -16,8 +17,10 @@ type Step = { stage: string; review_required: boolean };
  * its output is ready, and holds still when the run pauses, fails or is cancelled; a playhead on
  * the ruler marks how far it got. Every picture comes from `segmentPhase`, and only the move
  * between two phases is animated, so missed or repeated updates can't leave it in a wrong state. */
-export function StageTrack({ runId, steps, stageIndex, runState, awaitingReview, label, completeLabel, reviewLabel, goBack }: {
+export function StageTrack({ runId, steps, stageIndex, runState, awaitingReview, startedAt, label, completeLabel, reviewLabel, goBack }: {
   runId: number;
+  /** When the agent started the current stage, in seconds, if known. */
+  startedAt?: number;
   steps: Step[];
   stageIndex: number;
   runState: RunState;
@@ -42,6 +45,7 @@ export function StageTrack({ runId, steps, stageIndex, runState, awaitingReview,
       {steps.map((step, index) => (
         <Segment key={step.stage} runId={runId} index={index} stage={step.stage} label={label(step.stage)}
           phase={segmentPhase(index, stageIndex, runState, awaitingReview)} reduceMotion={reduceMotion}
+          startedAt={index === stageIndex ? startedAt : undefined}
           srText={[index < stageIndex || runState === "completed" ? completeLabel : "", step.review_required && index === stageIndex ? reviewLabel : ""]}
           goBack={goBack(index)} />
       ))}
@@ -78,8 +82,9 @@ const headByPhase: Partial<Record<SegmentPhase, string>> = {
   failed: "bg-[oklch(78%_.13_25)]",
 };
 
-function Segment({ runId, index, stage, label, phase, reduceMotion, srText, goBack }: {
+function Segment({ runId, index, stage, label, phase, reduceMotion, startedAt, srText, goBack }: {
   runId: number;
+  startedAt?: number;
   index: number;
   stage: string;
   label: string;
@@ -90,34 +95,48 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, srText, goBa
 }) {
   const key = `arrumo:stage-clock:${runId}:${index}`;
   const clock = useRef<StageClock | undefined>(undefined);
+  // Whether this mount started the clock itself, so it may still move back to the agent's start.
+  const fresh = useRef(false);
   const loaded = useRef(false);
   if (!loaded.current) {
     loaded.current = true;
     try { clock.current = JSON.parse(localStorage.getItem(key) ?? "null") ?? undefined; } catch {}
-    clock.current = advanceClock(clock.current, phase, stage, Date.now() / 1000);
+    const saved = clock.current;
+    clock.current = advanceClock(saved, undefined, phase, stage, Date.now() / 1000, startedAt);
+    fresh.current = !saved && clock.current !== undefined;
+  }
+  function save(next: StageClock | undefined) {
+    clock.current = next;
+    try {
+      if (next) localStorage.setItem(key, JSON.stringify(next));
+      else localStorage.removeItem(key);
+    } catch {}
   }
   const fill = useMotionValue(fillFor(phase, stage, clock.current, Date.now() / 1000));
   const clip = useTransform(fill, (value) => `inset(0 ${(1 - value) * 100}% 0 0)`);
-  const head = useTransform(fill, (value) => `calc(${value * 100}% - ${value * 3}px)`);
+  // The playhead rides a full-width layer moved by a transform, so it never triggers layout.
+  const head = useTransform(fill, (value) => `translateX(calc(${value * 100}% - ${value * 3}px))`);
   const previous = useRef<SegmentPhase | undefined>(undefined);
+  const startedAtRef = useRef(startedAt);
+  useEffect(() => { startedAtRef.current = startedAt; });
   const [arrived, setArrived] = useState(false);
 
   useEffect(() => {
     const from = previous.current;
     previous.current = phase;
     const now = Date.now() / 1000;
-    const next = advanceClock(clock.current, phase, stage, now);
-    if (next !== clock.current || phase === "done") {
-      clock.current = phase === "done" ? undefined : next;
-      try {
-        if (clock.current) localStorage.setItem(key, JSON.stringify(clock.current));
-        else localStorage.removeItem(key);
-      } catch {}
+    const next = advanceClock(clock.current, from, phase, stage, now, startedAtRef.current);
+    if (next !== clock.current) {
+      fresh.current = next !== undefined && next.frozen === undefined && (clock.current === undefined || from === "review");
+      save(next);
     }
     if (from !== undefined && from !== phase && phase === "done") setArrived(true);
     const target = fillFor(phase, stage, clock.current, now);
     const duration = from === undefined ? 0 : fillDuration(from, phase);
-    const control = reduceMotion || duration === 0 ? (fill.set(target), undefined) : animate(fill, target, { duration, ease: [...ease] });
+    // A phase change usually arrives with a large render (a review or the finished video), so the
+    // sweep starts just after it rather than losing its first frames to it. Stages that finish
+    // together, when the whole run completes, fill one after another from the start.
+    const control = reduceMotion || duration === 0 ? (fill.set(target), undefined) : animate(fill, target, { duration, delay: 0.2 + (from === "upcoming" && phase === "done" ? index * 0.09 : 0), ease: target < fill.get() ? [0.65, 0, 0.35, 1] : [...ease] });
     if (phase !== "working") return () => control?.stop();
     // While the agent works, the fill glides from one second's estimate to the next.
     const timer = setInterval(() => {
@@ -126,7 +145,21 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, srText, goBa
       else animate(fill, value, { duration: 1, ease: "linear" });
     }, reduceMotion ? 5000 : 1000);
     return () => { control?.stop(); clearInterval(timer); };
-  }, [phase, stage, key, fill, reduceMotion]);
+    // startedAt is read through a ref: its arrival alone must not count as a phase change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, stage, key, fill, reduceMotion, index]);
+
+  useEffect(() => {
+    if (phase !== "working") return;
+    const seeded = seedClock(clock.current, startedAt, fresh.current);
+    if (seeded === clock.current) return;
+    fresh.current = false;
+    save(seeded);
+    const target = fillFor("working", stage, seeded, Date.now() / 1000);
+    if (reduceMotion) fill.set(target);
+    else animate(fill, target, { duration: 0.7, ease: [...ease] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startedAt]);
 
   const current = phase !== "done" && phase !== "upcoming";
   const face = (hover?: string) => <>
@@ -163,14 +196,16 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, srText, goBa
       {srText.filter(Boolean).map((text) => <span key={text} className="sr-only">{text}</span>)}
       <AnimatePresence initial={false}>
         {headByPhase[phase] && (
-          <motion.span key="head" aria-hidden="true" style={{ insetInlineStart: head }}
+          <motion.span key="head" aria-hidden="true"
             initial={reduceMotion ? false : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: reduceMotion ? 0 : 0.5, ease: [...ease] }}
             exit={reduceMotion ? undefined : { opacity: 0, transition: { duration: 0.3, delay: 0.5 } }}
-            className={cn("pointer-events-none absolute -top-1 bottom-0 w-[3px]", phase === "review" && !reduceMotion && "track-head-pulse")}>
-            {/* A bar through the stage box and a tick on the ruler, leaving the stage name readable. */}
-            <span className={cn("absolute inset-x-0 top-0 h-10 rounded-full transition-colors duration-300", headByPhase[phase])} />
-            <span className={cn("absolute inset-x-0 bottom-0 h-1.5 transition-colors duration-300", headByPhase[phase])} />
+            className={cn("pointer-events-none absolute inset-x-0 -top-1 bottom-0 overflow-hidden", phase === "review" && !reduceMotion && "track-head-pulse")}>
+            <motion.span style={{ transform: head }} className="absolute inset-0 will-change-transform">
+              {/* A bar through the stage box and a tick on the ruler, leaving the stage name readable. */}
+              <span className={cn("absolute start-0 top-0 h-10 w-[3px] rounded-full transition-colors duration-300", headByPhase[phase])} />
+              <span className={cn("absolute start-0 bottom-0 h-1.5 w-[3px] transition-colors duration-300", headByPhase[phase])} />
+            </motion.span>
           </motion.span>
         )}
       </AnimatePresence>

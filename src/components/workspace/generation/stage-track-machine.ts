@@ -17,13 +17,13 @@ export type SegmentPhase =
 export function segmentPhase(index: number, stageIndex: number, runState: RunState, awaitingReview: boolean): SegmentPhase {
   if (runState === "completed" || index < stageIndex) return "done";
   if (index > stageIndex) return "upcoming";
+  // A stopped run can still carry the review it stopped at; the stop is what matters now.
+  if (runState === "failed" || runState === "cancelled") return runState;
   if (awaitingReview) return "review";
   switch (runState) {
     case "running": return "working";
     case "queued": return "queued";
     case "paused": return "paused";
-    case "failed": return "failed";
-    case "cancelled": return "cancelled";
   }
 }
 
@@ -62,20 +62,31 @@ export function elapsedFor(stage: string, progress: number) {
 /** A stage's clock: when it started counting, and the progress it froze at, if it is stopped. */
 export type StageClock = { start: number; frozen?: number };
 
-/** Moves a stage's clock into `phase` at time `now` (seconds). Working runs the clock; stopped
- * phases freeze it; review and done no longer need it. Returns the same clock when nothing changes. */
-export function advanceClock(clock: StageClock | undefined, phase: SegmentPhase, stage: string, now: number): StageClock | undefined {
-  if (phase === "working") {
-    if (!clock) return { start: now };
+/** Moves a stage's clock from phase `from` into `to` at time `now` (seconds):
+ * - working runs the clock: a fresh one starts at `startedAt` (the agent's own start, when known)
+ *   or now; a stopped one resumes from where it froze; coming back from review starts a new round.
+ * - paused, failed, cancelled and queued freeze a running clock; queued keeps a frozen one.
+ * - upcoming and done drop it, so a stage that runs again later starts over.
+ * - review keeps it, ready to start a new round if changes are asked for.
+ * Returns the same clock when nothing changes. */
+export function advanceClock(clock: StageClock | undefined, from: SegmentPhase | undefined, to: SegmentPhase, stage: string, now: number, startedAt?: number): StageClock | undefined {
+  if (to === "upcoming" || to === "done") return undefined;
+  if (to === "working") {
+    if (!clock || from === "review") return { start: Math.min(startedAt ?? now, now) };
     if (clock.frozen === undefined) return clock;
     return { start: now - elapsedFor(stage, clock.frozen) };
   }
-  if (frozen.has(phase)) {
-    if (!clock) return phase === "cancelled" ? undefined : { start: now, frozen: 0 };
-    if (clock.frozen !== undefined) return clock;
-    return { start: clock.start, frozen: estimate(stage, now - clock.start) };
-  }
-  return clock;
+  if (to === "review") return clock;
+  if (!clock) return to === "queued" || to === "cancelled" ? undefined : { start: now, frozen: 0 };
+  if (clock.frozen !== undefined) return clock;
+  return { start: clock.start, frozen: estimate(stage, now - clock.start) };
+}
+
+/** A fresh clock may start before the agent's start time is known; once it is, the clock moves back
+ * to it. A clock that was frozen and resumed keeps its own start, so the fill never jumps ahead. */
+export function seedClock(clock: StageClock | undefined, startedAt: number | undefined, fresh: boolean): StageClock | undefined {
+  if (!clock || !fresh || startedAt === undefined || clock.frozen !== undefined || startedAt >= clock.start) return clock;
+  return { start: startedAt };
 }
 
 /** Where a segment's fill should sit, from 0 to 1. */
@@ -85,7 +96,6 @@ export function fillFor(phase: SegmentPhase, stage: string, clock: StageClock | 
     case "review":
       return 1;
     case "upcoming":
-    case "queued":
       return 0;
     case "working":
       return clock ? estimate(stage, now - clock.start) : 0;
@@ -99,6 +109,6 @@ export function fillFor(phase: SegmentPhase, stage: string, clock: StageClock | 
 export function fillDuration(from: SegmentPhase | undefined, to: SegmentPhase) {
   if (from === undefined || from === to) return to === "working" ? 1 : 0;
   if (to === "done" || to === "review") return 0.7;
-  if (to === "upcoming") return 0.55;
+  if (to === "upcoming" || (to === "working" && (from === "review" || from === "done"))) return 0.6;
   return 0.35;
 }

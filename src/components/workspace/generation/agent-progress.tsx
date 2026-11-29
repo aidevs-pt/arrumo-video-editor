@@ -37,12 +37,14 @@ const REFRESH_MS = 1500;
  * round starts when the creator sends feedback): every step of every agent run, including the
  * follow-ups that hand over workspace material it asked for, then the host's own work (such as
  * rendering) once the agent has answered. */
-export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: {
+export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel, onStarted }: {
   workspaceId: number;
   runId: number;
   agent: string;
   stage: string;
   stageLabel: (stage: string) => string;
+  /** Called with the stage the agent is on and when its current round started, in seconds. */
+  onStarted?: (stage: string, startedAt: number) => void;
 }) {
   const { messages: { agentProgress: copy } } = useLocale();
   const reduceMotion = useReducedMotion();
@@ -84,6 +86,11 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
     else all.push({ key, stage: log.stage, round, logs: [log] });
     return all;
   }, []);
+  const latest = logs.at(-1);
+  const roundStart = latest && Math.min(...logs.filter((log) => log.stage === latest.stage && (log.round ?? 1) === (latest.round ?? 1)).map((log) => log.startedAt));
+  useEffect(() => {
+    if (latest && roundStart !== undefined) onStarted?.(latest.stage, roundStart);
+  }, [latest?.stage, roundStart, onStarted]);
   const stepCount = logs.reduce((total, log) => total + log.steps.length, 0);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" }); }, [stepCount, logs.length, reduceMotion]);
 
