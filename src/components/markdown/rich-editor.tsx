@@ -59,7 +59,7 @@ export function RichEditor({ id, label, value, disabled, onChange }: MarkdownEdi
         </RichTextEditor.ControlsGroup>
       </RichTextEditor.Toolbar>
       {/* The frame fills its column; the text keeps a readable measure on wide windows. */}
-      <RichTextEditor.Content className="min-h-56 [&_.ProseMirror]:max-w-[75ch]" />
+      <RichTextEditor.Content className="min-h-56 [&_.ProseMirror]:pe-[max(1.25rem,calc(100%-75ch-1.25rem))]!" />
     </RichTextEditor>
   );
 }
