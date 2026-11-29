@@ -22,6 +22,7 @@ import { RunProviders } from "./run-providers";
 import { VideoCatalogHeader } from "../videos/video-catalog-header";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { cn } from "@/lib/utils";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Draft = { id: number; title: string };
 export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogView = false, onBack }: {
@@ -184,7 +185,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
               <Button key={entry.id ?? "all"} type="button" size="sm" variant="outline" aria-pressed={filter === entry.id}
                 className={cn("font-semibold", filter === entry.id ? "border-foreground bg-card" : "border-border text-muted-foreground hover:text-foreground")}
                 onClick={() => setProfileFilter(entry.id)}>
-                {entry.color && <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: entry.color }} />}
+                {entry.color && <ProfileSwatch color={entry.color} />}
                 {entry.name}
               </Button>
             ))}

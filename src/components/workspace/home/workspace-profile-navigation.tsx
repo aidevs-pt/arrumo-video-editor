@@ -8,6 +8,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/c
 import { useLocale } from "@/lib/locale-provider";
 import { ItemContextMenu } from "../item-context-menu";
 import { profileHref, workspaceHref } from "./workspace-links";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Profile = { id: number; name: string; color: string | null };
 
@@ -52,8 +53,7 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
             <Link href={profileHref(workspaceId, profile.id)} aria-current={profile.id === selected ? "page" : undefined}
               onClick={() => setOpenMobile(false)}>
               <NavPill active={profile.id === selected} />
-              <span aria-hidden="true" className="ms-0.5 size-3 shrink-0 rounded-[3px] ring-1 ring-white/70"
-                style={{ backgroundColor: profile.color ?? "var(--muted-foreground)" }} />
+              <ProfileSwatch color={profile.color} className="ms-0.5 ring-1 ring-white/70" />
               <span className="truncate">{profile.name}</span>
             </Link>
           </SidebarMenuButton>

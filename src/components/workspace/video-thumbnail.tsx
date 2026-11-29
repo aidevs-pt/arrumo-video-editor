@@ -18,7 +18,7 @@ export function VideoThumbnail({ title, color, portrait = false, small = false, 
   } as CSSProperties;
   return (
     <span aria-hidden="true" style={style}
-      className={cn("relative block shrink-0 overflow-hidden rounded-[4px] bg-[var(--thumb-field,var(--ink))]",
+      className={cn("relative block shrink-0 overflow-hidden rounded-thumb bg-[var(--thumb-field,var(--ink))]",
         portrait ? "aspect-[9/16]" : "aspect-video", className)}>
       <svg viewBox="0 0 160 90" preserveAspectRatio="xMaxYMax meet" className="absolute inset-0 size-full">
         <circle cx="122" cy="40" r="15" fill="var(--thumb-figure, #4ba3f2)" />

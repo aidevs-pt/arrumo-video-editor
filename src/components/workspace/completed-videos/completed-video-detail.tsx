@@ -7,7 +7,7 @@ import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { completedSubtitleTracks } from "./completed-subtitle-tracks";
 import { PluginSurfaces } from "@/components/workspace/plugins/plugin-surfaces";
 import { invoke } from "@tauri-apps/api/core";
-import { Archive, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
+import { Archive, Captions, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -36,6 +36,7 @@ import { SupplementalMediaPreview, type SupplementalMedia } from "./supplemental
 import { CompletedOutputPreview } from "./completed-output-preview";
 import { CompletedVideoFeedback, type FeedbackResult, type VideoFeedback } from "./completed-video-feedback";
 import { CompletedVideoReplay } from "./completed-video-replay";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Output = {
   format_id: number;
@@ -210,21 +211,21 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const mediaFile: CompletedFile = item.attachment_id !== undefined
       ? `attachment-${item.attachment_id}` : `media-${index + 1}`;
     const current = file === mediaFile;
-    return <Button key={mediaFile} asChild size="sm" variant={current ? "secondary" : "outline"} className="max-w-full">
-      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, mediaFile)} aria-current={current ? "page" : undefined}>
-        <Icon data-icon="inline-start" /><span className="truncate" title={item.name}>{item.name}</span>
-      </Link>
-    </Button>;
+    return <FileRow key={mediaFile} href={completedVideoHref(workspaceId, runId, selected?.format_id, mediaFile)}
+      current={current} icon={Icon} name={item.name} />;
   });
   const textIndex = file?.startsWith("text-") ? Number(file.slice(5)) - 1 : undefined;
   const textOutput = textIndex === undefined ? undefined : textOutputs[textIndex];
   const textFilename = (item: TextOutput, index: number) => `supplemental-${item.kind}-${index + 1}.txt`;
+  // Numbered within each kind ("Title 2", "Description 1"), and not at all when a kind has one file.
+  const textName = (item: TextOutput, index: number) => {
+    const same = textOutputs.filter((other) => other.kind === item.kind);
+    const label = copy[`supplemental_${item.kind}`];
+    return same.length > 1 ? `${label} ${textOutputs.slice(0, index + 1).filter((other) => other.kind === item.kind).length}` : label;
+  };
   const textLinks = textOutputs.map((item, index) => (
-    <Button key={index} asChild size="sm" variant={textIndex === index ? "secondary" : "outline"}>
-      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, `text-${index + 1}`)} aria-current={textIndex === index ? "page" : undefined}>
-        <FileText data-icon="inline-start" />{copy[`supplemental_${item.kind}`]} {index + 1}
-      </Link>
-    </Button>
+    <FileRow key={index} href={completedVideoHref(workspaceId, runId, selected?.format_id, `text-${index + 1}`)}
+      current={textIndex === index} icon={FileText} name={textName(item, index)} />
   ));
   const fileCrumb = file === "subtitles" ? crumbOutput?.subtitles ?? copy.subtitleText
     : mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : undefined);
@@ -298,7 +299,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
         <div className="flex min-w-0 flex-1 basis-[min(100%,24rem)] flex-col gap-2">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
             {snapshot.profile && <span className="flex items-center gap-2">
-              <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: snapshot.profile.color ?? "var(--border)" }} />
+              <ProfileSwatch color={snapshot.profile.color} />
               {snapshot.profile.name}
             </span>}
             <span className="flex items-center gap-1.5 text-approval">
@@ -391,7 +392,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                   formatId={selected.format_id} onImported={onAttach} />
               </div>}
             </div>
-            <div className="flex flex-wrap gap-2">{textLinks}{mediaLinks}</div>
+            {(textLinks.length > 0 || mediaLinks.length > 0) && <ul className="grid gap-x-6 @2xl:grid-cols-2">{textLinks}{mediaLinks}</ul>}
           </section>}
           <PlacedPluginActions className="mt-6" workspaceId={workspaceId} placement="completed-video" context={trackContext} />
           <ActionSheet workspaceId={workspaceId} entry={placedOpen} context={trackContext} onClose={() => setPlacedOpen(undefined)} />
@@ -486,4 +487,16 @@ function CompletedVideoActivity({ events }: { events: Activity[] }) {
       })}
     </ol>
   );
+}
+
+/** One file of a finished video in the hairline list: its icon and name, opening the file viewer. */
+function FileRow({ href, current, icon: Icon, name }: { href: string; current: boolean; icon: typeof FileText; name: string }) {
+  return <li className="border-b">
+    <Link href={href} aria-current={current ? "page" : undefined} title={name}
+      className="group/file -mx-2 my-1 flex min-h-10 items-center gap-3 rounded-md px-2 text-sm font-semibold transition-colors duration-(--duration-press) hover:bg-muted focus-visible:outline-2 focus-visible:outline-attention aria-[current=page]:bg-muted">
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-press) group-hover/file:translate-x-0.5 motion-reduce:transition-none" />
+    </Link>
+  </li>;
 }

@@ -205,7 +205,7 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
       <div className="min-w-0 flex-1">
         <p className="card-title wrap-anywhere">{draft.title}</p>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
-          <span className="rounded-[5px] bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
+          <span className="rounded-sm bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
           {clips === 0 ? messages.drafts.intentOnly : clips === 1 ? messages.videoCatalog.singleClip : messages.videoCatalog.clipCount.replace("{count}", String(clips))}
         </p>
       </div>
@@ -227,7 +227,7 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
         <VideoThumbnail title={runTitle(run)} color={profile.color} className="w-32 sm:w-48" />
         <span className="min-w-0 flex-1">
           <span className="block card-title wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
-          {!completed && <span className={cn("mt-2 inline-block rounded-[5px] px-2 py-0.5 text-sm font-semibold",
+          {!completed && <span className={cn("mt-2 inline-block rounded-sm px-2 py-0.5 text-sm font-semibold",
             review ? "bg-attention text-ink" : run.state === "failed" ? "bg-destructive/10 text-destructive" : "bg-secondary")}>
             {review ? messages.productionPlan.awaitingReview : messages.queue[run.state]}
           </span>}

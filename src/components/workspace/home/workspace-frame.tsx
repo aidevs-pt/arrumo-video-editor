@@ -310,7 +310,7 @@ function NavLink({ href, label, active, icon: Icon, count = 0, countLabel }: {
         <NavPill active={active} />
         <Icon /><span className="truncate">{label}</span>
         {count > 0 && <span aria-hidden="true"
-          className="pointer-events-none ms-auto grid h-5 min-w-5 place-items-center rounded-[4px] bg-attention px-1 text-xs font-bold text-ink tabular-nums group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:end-0.5 group-data-[collapsible=icon]:top-0.5 group-data-[collapsible=icon]:h-2 group-data-[collapsible=icon]:min-w-2 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0]">{count}</span>}
+          className="pointer-events-none ms-auto grid h-5 min-w-5 place-items-center rounded-thumb bg-attention px-1 text-xs font-bold text-ink tabular-nums group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:end-0.5 group-data-[collapsible=icon]:top-0.5 group-data-[collapsible=icon]:h-2 group-data-[collapsible=icon]:min-w-2 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0]">{count}</span>}
       </Link>
     </SidebarMenuButton>
   );

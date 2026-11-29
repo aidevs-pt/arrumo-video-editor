@@ -154,7 +154,7 @@ export function RawFootageBatch({ workspaceId, clips, pool, profiles, initialPro
                   checked && "border-primary hover:border-primary")}>
                   <span className="relative block">
                     <AssetThumbnail workspaceId={workspaceId} assetId={id} kind="video" className="aspect-video w-full" />
-                    {video && <span className="absolute start-1.5 top-1.5 rounded-[5px] bg-attention px-1.5 py-0.5 text-xs font-bold text-ink">
+                    {video && <span className="absolute start-1.5 top-1.5 rounded-sm bg-attention px-1.5 py-0.5 text-xs font-bold text-ink">
                       {copy.videoLabel.replace("{number}", String(video))}
                     </span>}
                     <Checkbox className="absolute end-1.5 top-1.5 bg-card" checked={checked}
@@ -183,7 +183,7 @@ export function RawFootageBatch({ workspaceId, clips, pool, profiles, initialPro
       <aside className="flex flex-col gap-4 xl:sticky xl:top-20" aria-labelledby="batch-videos">
         <div className="flex items-center justify-between">
           <h2 id="batch-videos" className="section-title">{copy.videos}</h2>
-          <span className="rounded-[5px] bg-secondary px-2 text-sm font-bold tabular-nums">{groups.length}</span>
+          <span className="rounded-sm bg-secondary px-2 text-sm font-bold tabular-nums">{groups.length}</span>
         </div>
         {groups.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-muted-foreground">{copy.noVideos}</p> : (
           <ol className="divide-y rounded-xl border bg-card">

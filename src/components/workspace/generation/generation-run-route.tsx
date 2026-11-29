@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { GenerationRunControls, GenerationRunPanels, RunStatus, runNeedsReview, runTitle, type Run, type RunAction } from "./generation-run-row";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 export function GenerationRunRoute() {
   const { workspace } = useWorkspaceCatalog();
@@ -82,7 +83,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
           <div className="flex min-w-0 flex-col items-start gap-3">
             <BackLink onColor href={workspaceHref("generations", workspaceId)}>{messages.studio.videos}</BackLink>
             {profile && <span className="flex items-center gap-2 text-sm font-semibold text-white/90">
-              <span aria-hidden="true" className="size-3 rounded-[3px] ring-1 ring-white/60" style={{ backgroundColor: profile.color ?? "transparent" }} />
+              <ProfileSwatch color={profile.color} className="ring-1 ring-white/60" />
               {profile.name}
             </span>}
             {run && <span className="[&_[data-slot=badge][data-variant=destructive]]:bg-destructive [&_[data-slot=badge][data-variant=destructive]]:text-destructive-foreground [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}

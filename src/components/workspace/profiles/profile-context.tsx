@@ -164,7 +164,7 @@ function FormatContext({ workspaceId, profileId, formats, onSaved }: {
               className={cn("flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground",
                 entry.id === format.id && "bg-card text-foreground shadow-xs")}>
               <Icon className="size-4" aria-hidden="true" />{entry.name}
-              {changed && <span aria-hidden="true" className="size-1.5 rounded-[2px] bg-attention" />}
+              {changed && <span aria-hidden="true" className="size-1.5 rounded-xs bg-attention" />}
             </button>
           );
         })}

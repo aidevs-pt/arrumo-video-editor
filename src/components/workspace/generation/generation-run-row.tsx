@@ -22,6 +22,7 @@ import { VideoThumbnail } from "@/components/workspace/video-thumbnail";
 import { AgentLogs } from "./agent-logs";
 import { GenerationPlan } from "./generation-plan";
 import type { DeliveryFormat } from "./delivery-subtitles";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type RunState = "queued" | "running" | "paused" | "failed" | "completed" | "cancelled";
 
@@ -98,7 +99,7 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
       <VideoThumbnail title={title} color={run.snapshot.profile?.color} small className="row-span-2 w-24 sm:row-span-1 sm:w-36" />
       <div className="flex min-w-0 flex-col gap-1.5">
         {run.snapshot.profile && <span className="flex items-center gap-2 text-sm font-semibold">
-          <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: run.snapshot.profile.color ?? "var(--border)" }} />
+          <ProfileSwatch color={run.snapshot.profile.color} />
           {run.snapshot.profile.name}
         </span>}
         <Link href={href} className="inline-flex min-h-6 min-w-0 items-center font-semibold leading-tight wrap-anywhere hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">

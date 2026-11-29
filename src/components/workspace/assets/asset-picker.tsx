@@ -201,7 +201,7 @@ export function AssetPicker({
                     selected ? "border-primary" : "border-transparent hover:border-border")}>
                   <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
                     {...libraryFit(asset)} className="aspect-[4/3] w-full" />
-                  {selected && <span aria-hidden="true" className="absolute end-3 top-3 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm">
+                  {selected && <span aria-hidden="true" className="absolute end-3 top-3 grid size-6 place-items-center rounded-sm bg-primary text-primary-foreground shadow-sm">
                     <Check className="size-4" />
                   </span>}
                   <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-1">

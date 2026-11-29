@@ -22,6 +22,7 @@ import { LayerGauge } from "@/components/workspace/layer-gauge";
 import { useSubtitleProviderPrompt } from "@/components/workspace/generation/subtitle-provider-prompt";
 import { useLocale } from "@/lib/locale-provider";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 export type DraftSettings = { title: string; intent: string; profile_id: number | null; source_ids: number[] };
 export type SavedDraft = DraftSettings & { id: number };
@@ -181,7 +182,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
                 className="col-start-1 row-start-1 w-full resize-none overflow-hidden rounded-md bg-transparent outline-none placeholder:text-muted-foreground/50 focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring" />
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-              <span aria-hidden="true" className="size-3 rounded-[3px]" style={{ backgroundColor: profile?.color ?? "var(--border)" }} />
+              <ProfileSwatch color={profile?.color} />
               <NativeSelect aria-label={messages.drafts.profile} value={draft.profile_id ?? ""} size="sm" className="font-semibold"
                 onChange={(event) => onChange({ profile_id: event.target.value ? Number(event.target.value) : null })}>
                 <NativeSelectOption value="">{messages.drafts.noProfile}</NativeSelectOption>

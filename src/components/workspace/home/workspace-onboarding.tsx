@@ -130,7 +130,7 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
           <ol className="mt-5 grid grid-cols-3 gap-2 text-sm md:mt-0 md:flex md:flex-col md:gap-3">
             {steps.map((label, index) => (
               <li key={label} aria-current={step === index ? "step" : undefined} className={cn("flex flex-col items-start gap-1 md:flex-row md:items-center md:gap-2.5", index > step ? "text-white/75" : "font-semibold")}>
-                <span aria-hidden="true" className={cn("grid h-1.5 w-full shrink-0 place-items-center rounded-[4px] border border-white/55 md:size-5", index === step && "border-white bg-white", index < step && "border-attention bg-attention text-foreground")}>
+                <span aria-hidden="true" className={cn("grid h-1.5 w-full shrink-0 place-items-center rounded-thumb border border-white/55 md:size-5", index === step && "border-white bg-white", index < step && "border-attention bg-attention text-foreground")}>
                   {index < step && <Check className="hidden size-3.5 md:block" />}
                 </span>
                 <span>{label}{index === 0 && step > 0 && agent && <span className="ms-1 font-normal">{agent.label}</span>}</span>
@@ -251,7 +251,7 @@ function AzulejoTilework() {
 
 function ArrumoFace() {
   return (
-    <span className="size-10 shrink-0 overflow-hidden rounded-[10px] bg-attention">
+    <span className="size-10 shrink-0 overflow-hidden rounded-md bg-attention">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/arrumo-icon.svg" width={40} height={40} alt="" className="size-full mix-blend-multiply invert" />
     </span>

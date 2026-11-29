@@ -84,7 +84,7 @@ export function WorkspaceFeedback({ workspaceId }: {
     <section aria-labelledby="feedback-title">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h2 id="feedback-title" className="section-title">{agent ? copy.title.replace("{agent}", agent) : copy.titleFallback}</h2>
-        {cards && cards.length > 0 && <span className="rounded-[5px] bg-secondary px-2 text-sm font-bold tabular-nums">{cards.length}</span>}
+        {cards && cards.length > 0 && <span className="rounded-sm bg-secondary px-2 text-sm font-bold tabular-nums">{cards.length}</span>}
       </div>
       <p className="mb-4 text-muted-foreground">{copy.hint.replace("{agent}", agent ?? copy.titleFallback)}</p>
       {removeError && <Alert variant="destructive" className="mb-3"><AlertDescription>{copy.removeError}</AlertDescription></Alert>}

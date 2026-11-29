@@ -68,14 +68,14 @@
     --color-anchor: var(--anchor);
     --color-selected-foreground: var(--selected-foreground);
     --color-workspace-panel: var(--workspace-panel);
+    --radius-xs: var(--azulejo-radius-xs);
     --radius-thumb: var(--azulejo-radius-thumb);
     --radius-sm: var(--azulejo-radius-sm);
     --radius-md: var(--azulejo-radius-md);
-    --radius-lg: var(--azulejo-radius-lg);
+    --radius-lg: var(--azulejo-radius-md);
     --radius-xl: var(--azulejo-radius-xl);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-dialog: var(--azulejo-radius-dialog);
+    --radius-2xl: var(--azulejo-radius-shell);
 }
 
 :root {
@@ -113,7 +113,7 @@
     --chart-3: var(--approval);
     --chart-4: oklch(51% .16 300);
     --chart-5: oklch(54% .15 18);
-    --radius: .625rem;
+    --radius: .5rem;
     --sidebar: var(--cobalt);
     --sidebar-foreground: var(--on-cobalt);
     --sidebar-primary: var(--background);

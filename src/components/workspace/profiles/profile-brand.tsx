@@ -56,7 +56,7 @@ export function ProfileBrand({ workspaceId, profile }: {
         {brand.colors.length ? <ul className="mb-4 flex flex-wrap gap-2" aria-label={messages.brand.colors}>
           {brand.colors.map(({ hex, name }) => (
             <li key={hex} className="flex items-center gap-2 rounded-lg border bg-card py-1.5 ps-1.5 pe-3 text-sm tabular-nums">
-              <span aria-hidden="true" className="size-6 rounded-[4px] border" style={{ backgroundColor: hex }} />
+              <span aria-hidden="true" className="size-6 rounded-thumb border" style={{ backgroundColor: hex }} />
               {name ? <><span className="font-semibold">{name}</span><span className="text-muted-foreground">{hex}</span></> : hex}
             </li>
           ))}

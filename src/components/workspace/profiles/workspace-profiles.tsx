@@ -199,7 +199,7 @@ export function WorkspaceProfiles({
                 { label: copy.edit, icon: Pencil, onSelect: () => edit(), group: true, disabled: busy },
               ]}>
                 <li className="group/card lift relative flex min-h-44 flex-col rounded-xl border bg-card p-5 hover:border-foreground/40">
-                  <span aria-hidden="true" className="mb-4 h-1.5 w-14 rounded-[2px] bg-muted"
+                  <span aria-hidden="true" className="mb-4 h-1.5 w-14 rounded-xs bg-muted"
                     style={profile.color ? { backgroundColor: profile.color } : undefined} />
                   <h2 className="card-title wrap-anywhere">
                     <Link href={profileHref(workspace.id, profile.id)}

@@ -15,11 +15,15 @@
     --ok: oklch(50% 0.13 150);
     --bad: oklch(52% 0.19 27);
     --caption-bg: #0d1229d1;
-    --azulejo-radius-thumb: 6px;
-    --azulejo-radius-sm: 6px;
-    --azulejo-radius-md: 10px;
-    --azulejo-radius-lg: 12px;
-    --azulejo-radius-xl: 16px;
+    /* One radius per job. A box inside another takes the outer radius minus the padding between
+       them, which lands on the next step down: menu items in a menu, rows in a card. */
+    --azulejo-radius-xs: 2px; /* Markers: profile squares, timeline segments, progress, the attention dot. */
+    --azulejo-radius-thumb: 4px; /* Video frames, thumbnails and images, subtitle captions. */
+    --azulejo-radius-sm: 5px; /* Chips, badges, counts, keys, switches. */
+    --azulejo-radius-md: 8px; /* Buttons, fields, menu items, boxes inside a card. */
+    --azulejo-radius-xl: 12px; /* Cards, panels, popovers, menus, alerts, empty panels. */
+    --azulejo-radius-dialog: 14px; /* Dialogs and sheets over the scrim. */
+    --azulejo-radius-shell: 16px; /* The glass sidebar and the page sheet. */
     --duration-press: 120ms;
     --duration-toggle: 140ms;
 }

@@ -15,6 +15,7 @@ import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-route
 import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Profile = { id: number; name: string; color: string | null };
 type Output = {
@@ -175,7 +176,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
           {!monthHref && profiles.map((profile) => (
             <label key={profile.id} className="flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-1.5 font-semibold">
               <Checkbox checked={!hiddenProfiles.includes(profile.id)} onCheckedChange={() => setHiddenProfiles((list) => toggle(list, profile.id))} />
-              <span aria-hidden="true" className="size-3 rounded-[3px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />{profile.name}
+              <ProfileSwatch color={profile.color} />{profile.name}
             </label>
           ))}
           {!monthHref && profiles.length > 0 && <span aria-hidden="true" className="mx-1 h-6 w-px bg-border" />}
@@ -216,7 +217,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                       className={cn("min-h-28 min-w-0 border-b p-2 transition-colors duration-150", (index + 1) % 7 !== 0 && "border-e",
                         outside && "bg-secondary/60", dropTarget === date && "bg-accent")}>
                       <time dateTime={date} aria-current={date === today ? "date" : undefined}
-                        className={cn("mb-1.5 inline-grid size-7 place-items-center rounded-full text-sm tabular-nums aria-[current=date]:bg-primary aria-[current=date]:font-bold aria-[current=date]:text-primary-foreground",
+                        className={cn("mb-1.5 inline-grid size-7 place-items-center rounded-sm text-sm tabular-nums aria-[current=date]:bg-primary aria-[current=date]:font-bold aria-[current=date]:text-primary-foreground",
                           "text-muted-foreground")}>{Number(date.slice(-2))}</time>
                       <OutputList rows={byDate.get(date) ?? []} workspaceId={workspaceId} />
                     </section>
@@ -236,7 +237,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
             <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
               <div className="flex items-center justify-between">
                 <h2 id="calendar-unscheduled" className="font-sans text-[1.125rem] font-bold">{copy.unscheduled}</h2>
-                <span className="rounded-[5px] bg-secondary px-2 text-sm font-bold tabular-nums">{unscheduled.length}</span>
+                <span className="rounded-sm bg-secondary px-2 text-sm font-bold tabular-nums">{unscheduled.length}</span>
               </div>
               <p className="text-sm text-muted-foreground">{unscheduled.length ? copy.unscheduledHint : copy.allScheduled}</p>
               {unscheduled.length > 0 && <ul className="divide-y rounded-xl border bg-card">

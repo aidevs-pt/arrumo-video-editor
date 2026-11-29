@@ -525,7 +525,7 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
   if (stage === "script" && isScriptSections(result.result.sections)) {
     const sections = result.result.sections;
     return (
-      <Card className="overflow-visible rounded-[14px]">
+      <Card className="overflow-visible rounded-xl">
         <CardHeader className="border-b">
           <CardTitle className="font-heading text-[1.5rem] font-[850] [font-variation-settings:'wdth'_112]">
             {copy.draftTitle.replace("{stage}", copy[stage]).replace("{version}", String(version))}
@@ -542,7 +542,7 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
   }
 
   return (
-    <Card className="overflow-visible rounded-[14px]">
+    <Card className="overflow-visible rounded-xl">
       <CardHeader className="border-b">
         <CardTitle className="font-heading text-[1.5rem] font-[850] [font-variation-settings:'wdth'_112]">
           {copy.draftTitle.replace("{stage}", copy[stage]).replace("{version}", String(version))}

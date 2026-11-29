@@ -116,7 +116,7 @@ function PluginTour({ stops, replaying, onFinish }: { stops: Stop[]; replaying: 
           {stops.length > 1 && (
             <ol className="mt-5 flex gap-2" aria-label={heading}>
               {stops.map((entry, position) => (
-                <li key={entry.pluginId} className="h-1 flex-1 rounded-full transition-colors"
+                <li key={entry.pluginId} className="h-1 flex-1 rounded-xs transition-colors"
                   style={{ background: position < index ? "var(--yellow)" : position === index ? "var(--on-cobalt)" : "color-mix(in oklab, var(--on-cobalt) 30%, transparent)" }}>
                   <span className="sr-only">{name(entry)}</span>
                 </li>

@@ -131,7 +131,7 @@ export function VideoOutputs({ workspaceId, images, plan, choice, onChange, subt
                       <span className="flex -space-x-2">
                         {previews.slice(0, REFERENCE_PREVIEWS).map((image) => (
                           <AssetThumbnail key={image.id} workspaceId={workspaceId} assetId={image.id} kind="image"
-                            className="size-7 shrink-0 overflow-hidden rounded-[5px] ring-2 ring-card" />
+                            className="size-7 shrink-0 overflow-hidden rounded-sm ring-2 ring-card" />
                         ))}
                       </span>
                       {previews.length === 1 ? copy.referenceOne : copy.referenceCount.replace("{count}", String(previews.length))}

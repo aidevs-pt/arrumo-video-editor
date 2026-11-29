@@ -137,7 +137,7 @@ export function ScriptSectionReview({ storageKey, sections, agent, reviewing, re
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="me-auto flex items-center gap-1.5 text-sm font-semibold">
-                    {marker && <span aria-hidden="true" className={cn("size-2.5 rounded-[2px]", marker)} />}
+                    {marker && <span aria-hidden="true" className={cn("size-2.5 rounded-xs", marker)} />}
                     {decision ? labels[decision] : <span className="rounded-md bg-secondary px-2 py-0.5 font-normal text-muted-foreground">{copy.noDecision}</span>}
                   </span>
                   <TooltipProvider delayDuration={250}>

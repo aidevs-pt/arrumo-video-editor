@@ -27,6 +27,7 @@ import { VideoDetails } from "./video-details";
 import { VideoThumbnail } from "../video-thumbnail";
 import { VideoCatalogHeader } from "../videos/video-catalog-header";
 import { cn } from "@/lib/utils";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type CatalogEntry = { id: number; name: string; color?: string | null };
 type Asset = CatalogEntry & { kind: string };
@@ -218,12 +219,12 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
           <div className="mb-5">
             <ol className="grid max-w-4xl grid-cols-3 gap-1.5 text-sm text-muted-foreground" aria-label={messages.videoDetails.step2}>
               <li aria-current={sourceStep ? "step" : undefined}
-                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-full before:transition-colors before:duration-300", sourceStep ? "font-semibold text-primary before:bg-primary" : "font-semibold text-foreground before:bg-foreground")}>
+                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-xs before:transition-colors before:duration-300", sourceStep ? "font-semibold text-primary before:bg-primary" : "font-semibold text-foreground before:bg-foreground")}>
                 {mode === "recordings" ? messages.videoDetails.step1 : catalog.scratchStep}
               </li>
               <li aria-current={sourceStep ? undefined : "step"}
-                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-full before:transition-colors before:duration-300", !sourceStep ? "font-semibold text-primary before:bg-primary" : "before:bg-border")}>{messages.videoDetails.step2}</li>
-              <li className="before:mb-1.5 before:block before:h-1.5 before:rounded-full before:transition-colors before:duration-300 before:bg-border">{messages.videoDetails.step3}</li>
+                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-xs before:transition-colors before:duration-300", !sourceStep ? "font-semibold text-primary before:bg-primary" : "before:bg-border")}>{messages.videoDetails.step2}</li>
+              <li className="before:mb-1.5 before:block before:h-1.5 before:rounded-xs before:transition-colors before:duration-300 before:bg-border">{messages.videoDetails.step3}</li>
             </ol>
           </div>
           {sourceStep && <PageHeader headingRef={heading}
@@ -303,7 +304,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                             profile === entry.id && "border-primary")}>
                             <input type="radio" name="scratch-profile" className="size-4 accent-primary" checked={profile === entry.id}
                               disabled={pending !== null} onChange={() => setProfile(entry.id)} />
-                            {entry.color && <span aria-hidden="true" className="size-2.5 rounded-xs" style={{ backgroundColor: entry.color }} />}
+                            {entry.color && <ProfileSwatch color={entry.color} />}
                             {entry.name}
                           </label>
                         ))}
@@ -374,7 +375,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                         <h2 className="font-sans text-base leading-tight font-semibold wrap-anywhere [font-variation-settings:normal]">{draft.title}</h2>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
                           {draftProfile && <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                            <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: draftProfile.color ?? "var(--border)" }} />{draftProfile.name}</span>}
+                            <ProfileSwatch color={draftProfile.color} />{draftProfile.name}</span>}
                           <span>{draft.source_ids.length === 0 ? copy.intentOnly : draft.source_ids.length === 1
                             ? catalog.singleClip : catalog.clipCount.replace("{count}", draft.source_ids.length.toLocaleString(locale))}</span>
                         </div>

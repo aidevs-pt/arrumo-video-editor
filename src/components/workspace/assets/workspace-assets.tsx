@@ -228,7 +228,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                         active && "bg-selected text-selected-foreground hover:bg-selected")}>
                       <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />
                       <span className="flex-1">{copy[kind === "all" ? "all" : kind === "image" ? "images" : kind === "audio" ? "audio" : "videos"]}</span>
-                      <span className={cn("rounded-[5px] px-1.5 text-sm tabular-nums", active ? "bg-black/25" : "bg-secondary")}>{kindCount(kind)}</span>
+                      <span className={cn("rounded-sm px-1.5 text-sm tabular-nums", active ? "bg-black/25" : "bg-secondary")}>{kindCount(kind)}</span>
                     </button>
                   </li>
                 );
@@ -339,7 +339,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                             <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
                               {...libraryFit(asset)} className="aspect-[4/3] w-full" />
                           </button>
-                          {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-[5px] bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
+                          {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-sm bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
                           <Checkbox className="absolute end-2.5 top-2.5 bg-card" checked={checked}
                             aria-label={`${messages.assets.selectAsset}, ${asset.name}`} onCheckedChange={(value) => toggle(asset.id, value === true)} />
                           <span className="flex min-w-0 items-center gap-1.5 px-1 text-sm">
@@ -349,7 +349,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                           </span>
                           {(organization?.labels.length ?? 0) > 0 && <span className="flex flex-wrap gap-1 px-1">
                             {organization?.labels.map((label) => <span key={label}
-                              className="max-w-full truncate rounded-[4px] bg-secondary px-1.5 py-0.5 text-xs font-semibold">{label}</span>)}
+                              className="max-w-full truncate rounded-sm bg-secondary px-1.5 py-0.5 text-xs font-semibold">{label}</span>)}
                           </span>}
                         </div>
                       </li>

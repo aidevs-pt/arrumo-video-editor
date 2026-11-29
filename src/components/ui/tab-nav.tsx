@@ -21,7 +21,7 @@ export function TabNav({ label, items, className }: { label: string; items: TabN
               item.current && "text-foreground")}>
             {item.label}
             {item.current && (
-              <motion.span layoutId={underline} aria-hidden="true" className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-full bg-primary"
+              <motion.span layoutId={underline} aria-hidden="true" className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-xs bg-primary"
                 transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />
             )}
           </Link>

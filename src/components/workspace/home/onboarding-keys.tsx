@@ -89,7 +89,7 @@ export function OnboardingKeys({ services, onBack, onDone }: {
               <div>
                 <h2 id={`service-${key}`} className="flex flex-wrap items-center gap-2.5 font-heading text-[1.375rem] font-[850] [font-variation-settings:'wdth'_112]">
                   {pluginText.name(service.id, service.name)}
-                  <span className={cn("rounded-[5px] px-2 py-0.5 font-sans text-sm [font-variation-settings:normal]",
+                  <span className={cn("rounded-sm px-2 py-0.5 font-sans text-sm [font-variation-settings:normal]",
                     isRequired ? "bg-attention font-bold text-ink" : "font-normal text-muted-foreground")}>
                     {!isRequired ? copy.optional : preferred ? copy.recommended : copy.orThisOne}
                   </span>
