@@ -182,7 +182,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
             <span className="me-1 text-muted-foreground">{copy.profileFilter}</span>
             {[{ id: null, name: copy.allProfiles, color: null }, ...runProfiles].map((entry) => (
               <Button key={entry.id ?? "all"} type="button" size="sm" variant="outline" aria-pressed={filter === entry.id}
-                className={cn("font-semibold", filter === entry.id ? "border-foreground bg-card" : "border-border text-muted-foreground hover:text-foreground")}
+                className={cn("font-semibold", filter === entry.id ? "border-selected bg-selected text-selected-foreground hover:bg-selected hover:text-selected-foreground" : "text-muted-foreground hover:text-foreground")}
                 onClick={() => setProfileFilter(entry.id)}>
                 {entry.color && <ProfileSwatch color={entry.color} />}
                 {entry.name}
@@ -193,7 +193,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
         {runs && (catalogView || !selected) ? (
           <Tabs defaultValue="all" className="min-w-0 gap-4">
             {/* Nothing to filter in an empty queue, so the filter waits for the first run. */}
-            <TabsList className={cn("max-w-full justify-start overflow-x-auto bg-secondary", runs.length === 0 && "hidden")} aria-label={copy.filterRuns}>
+            <TabsList className={cn("max-w-full justify-start overflow-x-auto", runs.length === 0 && "hidden")} aria-label={copy.filterRuns}>
               {groups.map(({ id, label, runs: group }) => (
                 <TabsTrigger value={id} key={id}>{label} <span className="tabular-nums text-muted-foreground">{group.length}</span></TabsTrigger>
               ))}

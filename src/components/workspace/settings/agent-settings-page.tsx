@@ -166,11 +166,11 @@ function Segmented<T extends string>({ labelledBy, value, options, onChange }: {
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex flex-wrap rounded-lg bg-secondary p-1">
+    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex h-10 rounded-md bg-muted p-[3px]">
       {options.map((option) => (
         <button key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}
-          className={cn("rounded-md px-3 py-1.5 font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
-            value === option.value && "bg-card text-foreground shadow-xs")}>{option.label}</button>
+          className={cn("rounded-sm px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+            value === option.value && "bg-background text-foreground shadow-sm")}>{option.label}</button>
       ))}
     </div>
   );

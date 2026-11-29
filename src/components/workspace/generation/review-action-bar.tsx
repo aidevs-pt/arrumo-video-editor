@@ -27,7 +27,7 @@ export function bulkTargets<T>(items: T[], decided: (item: T) => boolean, select
   return rest.length ? rest : items;
 }
 
-/** One item's decision as three icon toggles with tooltips, so each card stays calm. */
+/** One item's decision as three toggles: icons with tooltips until chosen, then the chosen one reads as words. */
 export function DecisionToggles({ value, label, disabled, onChange, className }: {
   value?: BulkDecision | "";
   label: string;
@@ -39,14 +39,15 @@ export function DecisionToggles({ value, label, disabled, onChange, className }:
   return (
     <TooltipProvider delayDuration={250}>
       <div role="group" aria-label={copy.decisionFor.replace("{label}", label)}
-        className={cn("inline-flex items-center gap-0.5 rounded-lg border bg-card p-0.5", className)}>
+        className={cn("inline-flex h-8 items-center gap-0.5 rounded-md border bg-card p-0.5", className)}>
         {decisionStyles.map(({ value: option, icon: Icon, fill }) => {
           const active = value === option;
           return <Tooltip key={option}>
             <TooltipTrigger asChild>
-              <Button type="button" size="icon-sm" variant="ghost" disabled={disabled} aria-pressed={active}
-                aria-label={copy[`item_${option}`]} className={cn(active && fill)} onClick={() => onChange(option)}>
-                <Icon />
+              <Button type="button" variant="ghost" disabled={disabled} aria-pressed={active}
+                aria-label={copy[`item_${option}`]} onClick={() => onChange(option)}
+                className={cn("h-full gap-1.5 rounded-sm text-xs", active ? cn(fill, "px-2") : "w-7 px-0")}>
+                <Icon />{active && <span aria-hidden="true">{copy[`item_${option}`]}</span>}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{copy[`item_${option}`]}</TooltipContent>
