@@ -22,7 +22,7 @@ type Run = {
   id: number;
   state: string;
   display_title: string | null;
-  snapshot: { draft: { title: string }; profile?: { name: string } | null };
+  snapshot: { draft: { title: string }; profile?: { name: string } | null; formats?: { format: { name: string } }[] };
 };
 
 export function CompletedVideoLibrary() {
@@ -95,7 +95,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
                   <VideoPoster workspaceId={workspaceId} runId={run.id} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="wrap-anywhere font-semibold">{title(run)}</span>
-                    <span className="text-sm text-muted-foreground">{run.snapshot.profile?.name ?? messages.drafts.noProfile}</span>
+                    <span className="text-sm text-muted-foreground">{[run.snapshot.profile?.name ?? messages.drafts.noProfile, ...(run.snapshot.formats ?? []).map(({ format }) => format.name)].join(" · ")}</span>
                   </span>
                   <ChevronRight className="me-2 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                 </Link>
