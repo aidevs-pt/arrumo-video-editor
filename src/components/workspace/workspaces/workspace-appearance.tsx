@@ -27,7 +27,7 @@ function ImageChoice({ workspaceId, asset, selected, onSelect }: {
 }) {
   const url = useWorkspaceImage(workspaceId, asset.id);
   return <button type="button" role="radio" aria-checked={selected} aria-label={asset.name} onClick={onSelect}
-    className={cn("aspect-square overflow-hidden rounded-[25%] bg-white ring-1 ring-black/10 ring-inset outline-offset-2 focus-visible:outline-2 focus-visible:outline-attention",
+    className={cn("aspect-square overflow-hidden rounded-icon bg-white ring-1 ring-black/10 ring-inset outline-offset-2 focus-visible:outline-2 focus-visible:outline-attention",
       selected && "outline-2 outline-foreground")}>
     {/* Managed local preview provided by the desktop host. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -145,7 +145,7 @@ function WorkspaceAppearance({ workspace }: { workspace: Workspace }) {
                 {images.map((asset) => <ImageChoice key={asset.id} workspaceId={workspace.id} asset={asset}
                   selected={image === asset.id} onSelect={() => { setImage(asset.id); setResult(null); }} />)}
                 <button type="button" onClick={() => void importImage()} aria-label={copy.importImage}
-                  className="grid aspect-square place-items-center rounded-[25%] border border-dashed text-muted-foreground hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-attention">
+                  className="grid aspect-square place-items-center rounded-icon border border-dashed text-muted-foreground hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-attention">
                   <ImagePlus className="size-5" />
                 </button>
               </div>

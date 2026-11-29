@@ -76,6 +76,7 @@
     --radius-xl: var(--azulejo-radius-xl);
     --radius-dialog: var(--azulejo-radius-dialog);
     --radius-2xl: var(--azulejo-radius-shell);
+    --radius-icon: 25%;
 }
 
 :root {

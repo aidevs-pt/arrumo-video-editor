@@ -23,10 +23,14 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 ## Structure
 - Glass shell (from tablet width up): the window is cobalt with a still azulejo lattice; the sidebar floats on it as a frosted glass panel (16px: the lattice behind it blurred to a glow, drawn by the app so Linux gets it too) and the page is a paper sheet (16px) beside it. The sheet scrolls inside itself, so its 8px margin and corners never move and the opaque top bar stays one tone. On phones the page fills the screen and the sidebar opens as a floating cobalt panel.
 - A page starts with an optional back link (a ghost button with an arrow, above the title), then the title, its sentence and its actions.
-- The active sidebar item is a paper pill that slides from the old item to the new one.
-- Lists with hairlines over card grids; cards 16px, only for real groups, with rows, chips and tiles inside them at 12px; controls 10px, and buttons side by side share one height (icon buttons included); menus, popovers and dialogs 16–20px glass sheets over a cobalt scrim; thumbnails 6px; toggles and markers squared.
+- The active sidebar item is a paper tab (8px) that slides from the old item to the new one.
+- Lists with hairlines over card grids; cards only for real groups.
+- One radius per job, never a pill: markers 2px, video frames and images 4px, chips, badges, counts, keys and switches 5px, buttons, fields and menu items 8px, cards, panels, menus, popovers, alerts and empty panels 12px, dialogs 14px, the glass sidebar and page sheet 16px. A box inside another takes the outer radius minus the padding between them, which is the next step down. App and plugin icons round at 25% of their size, like the app icon; only true circles (avatars, radio dots) are round.
+- Control heights 24 / 32 / 40 / 48px: 40px by default, 32px for small and in-row actions; a button beside a field matches the field, and buttons side by side share one height (icon buttons included).
+- Filters and pickers share one selected state (ink fill, light text) across kinds, groups and labels; a profile's color is one shared 12px square marker, dashed when it has none.
+- Dates show as one-line weekday, day and month, with the year only when it is not this year's; a color button names the choice and the color itself shows where it marks things.
 - States: loading shows placeholder shapes of what will arrive; a failure is an alert with its retry button under the message; an empty page is an empty panel, an empty section one muted line.
-- Tabs that switch a page's view are links with a sliding cobalt underline; tabs inside a panel are pills.
+- Tabs that switch a page's view are links with a sliding cobalt underline; tabs inside a panel are a segmented track (8px track, 5px segments). Dialogs sit on a cobalt scrim.
 - Layer gauge: 4 stacked bars, one filled, + "App / Workspace / Profile / Video" next to every inherited value.
 - Thumbnails: flat field, condensed Anybody title, creator silhouette.
 - Steppers are segmented tracks of rounded bars (filled = done, cobalt = current).
