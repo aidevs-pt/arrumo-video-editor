@@ -55,7 +55,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Choices that each need a sentence of explanation are choice cards (bordered card, title, hint, radio mark), not a segmented track.
 - Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
 - Video rows in every list (drafts, runs, finished, a profile's videos) use one thumbnail size: 96px wide on phones, 144px from `sm`. Only Home's "needs you" cards are larger.
-- Large windows: content stays in the 96rem shell, centred. Settings uses a centred 72rem column; a page drops an aside column when it has nothing to show rather than leaving it empty.
+- Large windows: content stays in the 96rem shell, centred; the asset and animation libraries use 120rem so their grids keep adding columns. Prose in editors stops at 75ch while the editor frame fills its column. Settings uses a centred 72rem column; a page drops an aside column when it has nothing to show rather than leaving it empty.
 - A disabled main button is neutral grey with a hairline edge, not pale cobalt: cobalt always means "you can do this now".
 - The selected item in a list of filters or sections is ink with a yellow icon in light mode and its inverse in dark mode (pale fill, dark text, cobalt icon), so it never reads as a second main action. Use `bg-selected`, `text-selected-foreground` and `text-selected-accent`.
 - Notices that ask for attention without being an error use the caution tokens (`bg-caution-surface`, `border-caution-border`, `text-caution`), never hard-coded amber.

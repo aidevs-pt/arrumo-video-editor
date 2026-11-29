@@ -195,7 +195,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   }
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell className="max-w-[120rem]">
       <PageHeader title={messages.assets.title} description={copy.intro.replace("{workspace}", workspace.name)} headingRef={heading}>
         {!loadError && <>
           <GenerateAssetDialog workspaceId={workspaceId} disabled={!assets}

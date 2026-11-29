@@ -169,7 +169,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
     : catalog?.profiles.find((profile) => profile.id === profileId)?.name ?? copy.workspaceScope;
 
   return (
-    <Shell>
+    <Shell {...(!embedded && { className: "max-w-[120rem]" })}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <PageHeader title={copy.title} description={copy.intro} headingRef={heading} className="order-1 mb-0 basis-full" />}
         <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", loadError ? "hidden" : embedded && !hasComponents && "invisible")}>
