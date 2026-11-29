@@ -365,7 +365,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                       { label: catalog.continue, icon: Pencil, disabled: busy, onSelect: () => edit(draft) },
                       { label: copy.deleteDraft, icon: Trash2, destructive: true, group: true, disabled: busy, onSelect: () => setDeletingDraft(draft.id) },
                     ]}>
-                    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-1 py-3 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+                    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-1 py-(--row-pad) lg:grid-cols-[auto_minmax(0,1fr)_auto]">
                       <VideoThumbnail title={draft.title} color={draftProfile?.color} small className="w-24 opacity-70 sm:w-36" />
                       <div className="min-w-0">
                         <h2 className="font-sans text-base leading-tight font-semibold wrap-anywhere [font-variation-settings:normal]">{draft.title}</h2>

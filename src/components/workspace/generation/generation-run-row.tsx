@@ -95,7 +95,7 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
       { label: completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun, icon: ArrowUpRight, href },
       ...menu,
     ]}>
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 py-(--row-pad) sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       <VideoThumbnail title={title} color={run.snapshot.profile?.color} small className="row-span-2 w-24 sm:row-span-1 sm:w-36" />
       <div className="flex min-w-0 flex-col gap-1.5">
         {run.snapshot.profile && <span className="flex items-center gap-2 text-sm font-semibold">

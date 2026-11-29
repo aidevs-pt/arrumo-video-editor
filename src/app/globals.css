@@ -84,6 +84,10 @@
 }
 
 :root {
+    /* Control and list-row sizes; the compact density steps each one down the 24/32/40/48 scale. */
+    --control-h: 2.5rem;
+    --control-h-lg: 3rem;
+    --row-pad: 1rem;
     --attention: var(--yellow);
     --agent: var(--cobalt-deep);
     --approval: var(--ok);
@@ -488,4 +492,10 @@ html[data-platform="linux"] .sheen {
 
 @keyframes rise {
   from { opacity: 0; translate: 0 8px; }
+}
+
+:root[data-density="compact"] {
+  --control-h: 2rem;
+  --control-h-lg: 2.5rem;
+  --row-pad: 0.5rem;
 }

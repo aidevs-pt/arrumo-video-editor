@@ -6,14 +6,17 @@ import { appearanceStorageKey } from "./appearance-script";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type MotionPreference = "system" | "reduce" | "full";
+export type DensityPreference = "comfortable" | "compact";
 type Appearance = {
   theme: ThemePreference;
   motion: MotionPreference;
+  density: DensityPreference;
   systemReducesMotion: boolean;
   /** The theme in effect, after following the system. */
   dark: boolean;
   setTheme: (theme: ThemePreference) => void;
   setMotion: (motion: MotionPreference) => void;
+  setDensity: (density: DensityPreference) => void;
 };
 
 const storageKey = appearanceStorageKey;
@@ -22,15 +25,18 @@ const lightSidebar = "#2337b4";
 const darkSidebar = "#0f1b45";
 const Context = createContext<Appearance | null>(null);
 
-function read(): { theme: ThemePreference; motion: MotionPreference } {
+type Preferences = { theme: ThemePreference; motion: MotionPreference; density: DensityPreference };
+
+function read(): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
     return {
       theme: saved.theme === "light" || saved.theme === "dark" ? saved.theme : "system",
       motion: saved.motion === "reduce" || saved.motion === "full" ? saved.motion : "system",
+      density: saved.density === "compact" ? "compact" : "comfortable",
     };
   } catch {
-    return { theme: "system", motion: "system" };
+    return { theme: "system", motion: "system", density: "comfortable" };
   }
 }
 
@@ -47,19 +53,26 @@ function useMediaQuery(query: string) {
 }
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
-  const [preferences, setPreferences] = useState<{ theme: ThemePreference; motion: MotionPreference }>({ theme: "system", motion: "system" });
+  const [preferences, setPreferences] = useState<Preferences>({ theme: "system", motion: "system", density: "comfortable" });
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const systemReducesMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const dark = preferences.theme === "dark" || (preferences.theme === "system" && systemDark);
   const reduce = preferences.motion === "reduce" || (preferences.motion === "system" && systemReducesMotion);
 
-  useEffect(() => { setPreferences(read()); }, []);
+  useEffect(() => { setPreferences(read()); setLoaded(true); }, []);
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", dark);
     if (reduce) root.dataset.reduceMotion = "";
     else delete root.dataset.reduceMotion;
   }, [dark, reduce]);
+  // Waits for the saved choice so the pre-hydration attribute isn't removed for a frame.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!loaded) return;
+    if (preferences.density === "compact") document.documentElement.dataset.density = "compact";
+    else delete document.documentElement.dataset.density;
+  }, [loaded, preferences.density]);
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
@@ -83,6 +96,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     <Context.Provider value={{
       ...preferences, systemReducesMotion, dark,
       setTheme: (theme) => update({ theme }), setMotion: (motion) => update({ motion }),
+      setDensity: (density) => update({ density }),
     }}>
       <MotionConfig reducedMotion={reduce ? "always" : "never"}>{children}</MotionConfig>
     </Context.Provider>

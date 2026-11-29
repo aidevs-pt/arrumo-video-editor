@@ -374,7 +374,11 @@
     "storage": "Storage",
     "deleteUsedFootage": "Delete uploaded clips once their video is finished",
     "deleteUsedFootageHint": "Keeps Arrumo from growing with every video. Clips another draft or an open video still uses stay. A finished video whose clips are gone can't be made again from them.",
-    "storageError": "Couldn't save this setting. Try again."
+    "storageError": "Couldn't save this setting. Try again.",
+    "density": "Density",
+    "densityHint": "Compact fits more rows and smaller controls on screen; text keeps its size.",
+    "densityComfortable": "Comfortable",
+    "densityCompact": "Compact"
   },
   "studio": {
     "videos": "Videos",

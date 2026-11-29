@@ -200,7 +200,7 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
   const copy = messages.profileHub;
   const clips = draft.source_ids.length;
   return (
-    <li className="flex items-center gap-5 py-5">
+    <li className="flex items-center gap-5 py-(--row-pad)">
       <VideoThumbnail title={draft.title} color={profile.color} small className="w-24 opacity-70 sm:w-36" />
       <div className="min-w-0 flex-1">
         <p className="font-semibold wrap-anywhere">{draft.title}</p>
@@ -223,7 +223,7 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
   const review = runNeedsReview(run);
   return (
     <li>
-      <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-5">
+      <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-(--row-pad)">
         <VideoThumbnail title={runTitle(run)} color={profile.color} small className="w-24 sm:w-36" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>

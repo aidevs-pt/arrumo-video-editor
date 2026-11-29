@@ -78,7 +78,7 @@ export function ColorField({ id, value, onChange, disabled }: {
   onChange: (color: string) => void;
   disabled?: boolean;
 }) {
-  return <div className="relative flex h-10 items-center gap-2.5 rounded-md border border-input bg-card px-2 text-sm tabular-nums focus-within:outline-2 focus-within:outline-attention has-disabled:opacity-50">
+  return <div className="relative flex h-(--control-h) items-center gap-2.5 rounded-md border border-input bg-card px-2 text-sm tabular-nums focus-within:outline-2 focus-within:outline-attention has-disabled:opacity-50">
     <span aria-hidden="true" className="size-6 shrink-0 rounded-xs border border-black/10" style={{ backgroundColor: value }} />
     <span>{value.toUpperCase()}</span>
     <input id={id} type="color" disabled={disabled} value={value.toLowerCase()}

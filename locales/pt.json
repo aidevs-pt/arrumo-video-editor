@@ -374,7 +374,11 @@
     "storage": "Armazenamento",
     "deleteUsedFootage": "Apagar os clipes carregados quando o vídeo estiver concluído",
     "deleteUsedFootageHint": "Evita que o Arrumo cresça a cada vídeo. Os clipes que outro rascunho ou um vídeo aberto ainda usa ficam. Um vídeo concluído cujos clipes foram apagados não pode voltar a ser feito a partir deles.",
-    "storageError": "Não foi possível guardar esta definição. Tenta de novo."
+    "storageError": "Não foi possível guardar esta definição. Tenta de novo.",
+    "density": "Densidade",
+    "densityHint": "A compacta mostra mais linhas e controlos mais pequenos; o texto mantém o tamanho.",
+    "densityComfortable": "Confortável",
+    "densityCompact": "Compacta"
   },
   "studio": {
     "videos": "Vídeos",

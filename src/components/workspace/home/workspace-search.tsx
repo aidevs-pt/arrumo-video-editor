@@ -73,7 +73,7 @@ export function WorkspaceSearch({ workspaceId }: { workspaceId: number }) {
 
   return <>
     <Button type="button" variant="outline" onClick={() => setOpen(true)} aria-label={copy.search} aria-keyshortcuts="Control+k Meta+k"
-      className="size-10 justify-center border-border bg-card p-0 font-normal text-muted-foreground hover:border-primary hover:bg-card hover:text-foreground sm:w-48 sm:justify-start sm:px-3 lg:w-60">
+      className="size-(--control-h) justify-center border-border bg-card p-0 font-normal text-muted-foreground hover:border-primary hover:bg-card hover:text-foreground sm:w-48 sm:justify-start sm:px-3 lg:w-60">
       <Search />
       <span className="hidden truncate sm:inline">{copy.search}</span>
       <kbd className="ms-auto hidden rounded-sm bg-secondary px-1.5 font-sans text-xs font-semibold text-muted-foreground lg:inline">{shortcut}</kbd>

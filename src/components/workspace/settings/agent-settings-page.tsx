@@ -194,6 +194,11 @@ function GeneralSettings() {
             { value: "system", label: text.themeSystem }, { value: "light", label: text.themeLight }, { value: "dark", label: text.themeDark },
           ]} />
         </SettingRow>
+        <SettingRow label={text.density} hint={text.densityHint} labelId="settings-density">
+          <Segmented labelledBy="settings-density" value={appearance.density} onChange={appearance.setDensity} options={[
+            { value: "comfortable", label: text.densityComfortable }, { value: "compact", label: text.densityCompact },
+          ]} />
+        </SettingRow>
         <SettingRow label={text.motion} labelId="settings-motion"
           hint={appearance.motion === "system" ? text.motionSystem.replace("{state}", appearance.systemReducesMotion ? text.motionOn : text.motionOff) : undefined}>
           <div className="flex items-center gap-3">

@@ -43,7 +43,7 @@ function ToggleGroup({
       className={cn(
         "group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch",
         // Outline groups are segmented tracks, the same as tabs and the settings switches.
-        "data-[variant=outline]:h-10 data-[variant=outline]:rounded-md data-[variant=outline]:bg-muted data-[variant=outline]:p-[3px] data-[variant=outline]:data-[size=sm]:h-8",
+        "data-[variant=outline]:h-(--control-h) data-[variant=outline]:rounded-md data-[variant=outline]:bg-muted data-[variant=outline]:p-[3px] data-[variant=outline]:data-[size=sm]:h-8",
         className
       )}
       {...props}

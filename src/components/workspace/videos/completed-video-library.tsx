@@ -90,7 +90,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
                 ...actions.map((entry, index) => ({ label: actionLabel(entry), icon: Puzzle, group: index === 0, onSelect: () => setAction({ entry, runId: run.id }) })),
               ]}>
               <li>
-                <Link className="group flex items-center gap-3 px-1 py-3 hover:bg-muted/60 sm:gap-4"
+                <Link className="group flex items-center gap-3 px-1 py-(--row-pad) hover:bg-muted/60 sm:gap-4"
                   href={completedVideoHref(workspaceId, run.id)}>
                   <VideoPoster workspaceId={workspaceId} runId={run.id} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">

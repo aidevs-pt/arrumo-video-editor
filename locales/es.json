@@ -374,7 +374,11 @@
     "storage": "Almacenamiento",
     "deleteUsedFootage": "Eliminar los clips subidos cuando su vídeo esté terminado",
     "deleteUsedFootageHint": "Evita que Arrumo crezca con cada vídeo. Los clips que aún usa otro borrador o un vídeo abierto se quedan. Un vídeo terminado cuyos clips se han eliminado no se puede volver a hacer a partir de ellos.",
-    "storageError": "No se ha podido guardar este ajuste. Vuelve a intentarlo."
+    "storageError": "No se ha podido guardar este ajuste. Vuelve a intentarlo.",
+    "density": "Densidad",
+    "densityHint": "Compacta muestra más filas y controles más pequeños; el texto conserva su tamaño.",
+    "densityComfortable": "Cómoda",
+    "densityCompact": "Compacta"
   },
   "studio": {
     "videos": "Vídeos",
