@@ -126,11 +126,11 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
                     <span className="min-w-0 text-end text-sm text-muted-foreground">{note(capability, id)}</span>
                     {order.length > 1 && <span className="flex">
                       <Button variant="ghost" size="icon-sm" disabled={index === 0 || pending === capability}
-                        aria-label={copy.moveUp.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, -1)}>
+                        aria-label={copy.moveUp.replace("{provider}", names.get(id) ?? id)} title={copy.moveUp.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, -1)}>
                         <ArrowUp aria-hidden="true" />
                       </Button>
                       <Button variant="ghost" size="icon-sm" disabled={index === order.length - 1 || pending === capability}
-                        aria-label={copy.moveDown.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, 1)}>
+                        aria-label={copy.moveDown.replace("{provider}", names.get(id) ?? id)} title={copy.moveDown.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, 1)}>
                         <ArrowDown aria-hidden="true" />
                       </Button>
                     </span>}

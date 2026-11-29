@@ -79,12 +79,12 @@ export function SubtitleRevisionControls({ workspaceId, runId, formatId, languag
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {latest.revision > (language ? 1 : 0) && <div className="me-auto flex items-center gap-1">
         <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || pending || current.revision === (language ? 1 : 0)}
-          aria-label={copy.previous} onClick={() => void read(current.revision - 1)}><ChevronLeft /></Button>
+          aria-label={copy.previous} title={copy.previous} onClick={() => void read(current.revision - 1)}><ChevronLeft /></Button>
         <span className="px-1 text-sm" aria-live="polite">
           {current.revision === 0 ? copy.original : copy.version.replace("{number}", String(current.revision))}
         </span>
         <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || pending || current.revision >= latest.revision}
-          aria-label={copy.next} onClick={() => void read(current.revision + 1)}><ChevronRight /></Button>
+          aria-label={copy.next} title={copy.next} onClick={() => void read(current.revision + 1)}><ChevronRight /></Button>
       </div>}
       {current.revision === latest.revision && <Button ref={editButton} type="button" variant="outline" size="sm" disabled={disabled || pending}
         onClick={() => { setNewLanguage(undefined); setError(undefined); setSaved(false); setDraft(latest.subtitles); }}>

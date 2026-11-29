@@ -221,7 +221,7 @@ export function WorkspaceProfiles({
                       </Link>
                     </Button>
                     <Button type="button" size="icon-sm" variant="ghost" className="ms-auto" disabled={busy}
-                      aria-label={`${copy.edit} ${profile.name}`} onClick={(event) => edit(event.currentTarget)}>
+                      aria-label={`${copy.edit} ${profile.name}`} title={copy.edit} onClick={(event) => edit(event.currentTarget)}>
                       <Pencil />
                     </Button>
                   </div>
