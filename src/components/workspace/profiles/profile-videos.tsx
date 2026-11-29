@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { SearchField } from "@/components/ui/search-field";
+import { useViewLayout, ViewLayoutControls, viewListClass } from "@/components/workspace/view-layout";
 import { runHref, runNeedsReview, runSummary, runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
 import { completedVideoHref, profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
@@ -55,6 +56,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const view = useViewLayout("profile-videos");
 
   const agentChanges = useAgentChanges();
   useEffect(() => {
@@ -116,7 +118,10 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
               </button>
             ))}
           </div>
-          <SearchField value={search} onChange={setSearch} label={copy.search} className="w-full sm:w-72" />
+          <div className="flex w-full items-center gap-3 sm:w-auto">
+            <SearchField value={search} onChange={setSearch} label={copy.search} className="w-full sm:w-72" />
+            <ViewLayoutControls layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />
+          </div>
         </div>
         {counts.all === 0 ? (
           <Empty>
@@ -127,7 +132,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
             </EmptyHeader>
           </Empty>
         ) : visible.length === 0 ? <p className="border-t py-6 text-muted-foreground">{copy.noMatches}</p> : (
-          <ul className="divide-y border-y">
+          <ul className={viewListClass} {...view.listProps}>
             {visible.map((row) => row.kind === "draft"
               ? <DraftRow key={`draft-${row.draft.id}`} workspaceId={workspaceId} profile={profile} draft={row.draft} />
               : <RunRow key={`run-${row.run.id}`} workspaceId={workspaceId} profile={profile} run={row.run} />)}
@@ -200,16 +205,16 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
   const copy = messages.profileHub;
   const clips = draft.source_ids.length;
   return (
-    <li className="flex items-center gap-5 py-(--row-pad)">
-      <VideoThumbnail title={draft.title} color={profile.color} small className="w-24 opacity-70 sm:w-36" />
-      <div className="min-w-0 flex-1">
+    <li className="flex items-center gap-5 py-(--row-pad) group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:gap-2 group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2">
+      <VideoThumbnail title={draft.title} color={profile.color} small className="w-24 opacity-70 sm:w-36 group-data-[layout=grid]/view:w-full" />
+      <div className="min-w-0 flex-1 group-data-[layout=grid]/view:px-1">
         <p className="font-semibold wrap-anywhere">{draft.title}</p>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
           <span className="rounded-sm bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
           {clips === 0 ? messages.drafts.intentOnly : clips === 1 ? messages.videoCatalog.singleClip : messages.videoCatalog.clipCount.replace("{count}", String(clips))}
         </p>
       </div>
-      <Button variant="outline" asChild>
+      <Button variant="outline" asChild className="group-data-[layout=grid]/view:mx-1 group-data-[layout=grid]/view:mb-1 group-data-[layout=grid]/view:self-start">
         <Link href={`${workspaceHref("drafts", workspaceId)}&draft=${draft.id}`}>{copy.continueDraft}</Link>
       </Button>
     </li>
@@ -223,9 +228,9 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
   const review = runNeedsReview(run);
   return (
     <li>
-      <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-(--row-pad)">
-        <VideoThumbnail title={runTitle(run)} color={profile.color} small className="w-24 sm:w-36" />
-        <span className="min-w-0 flex-1">
+      <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-(--row-pad) group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:gap-2 group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2 group-data-[layout=grid]/view:hover:border-primary">
+        <VideoThumbnail title={runTitle(run)} color={profile.color} small className="w-24 sm:w-36 group-data-[layout=grid]/view:w-full" />
+        <span className="min-w-0 flex-1 group-data-[layout=grid]/view:px-1 group-data-[layout=grid]/view:pb-1">
           <span className="block font-semibold wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
           {!completed && <span className={cn("mt-2 inline-block rounded-sm px-2 py-0.5 text-sm font-semibold",
             review ? "bg-attention text-ink" : run.state === "failed" ? "bg-destructive/10 text-destructive" : "bg-secondary")}>
@@ -233,7 +238,7 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
           </span>}
           <span className="mt-1.5 block text-muted-foreground">{completed ? formats : runSummary(run, messages)}</span>
         </span>
-        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover:text-primary" />
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover:text-primary group-data-[layout=grid]/view:hidden" />
       </Link>
     </li>
   );

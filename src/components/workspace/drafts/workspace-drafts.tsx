@@ -24,6 +24,7 @@ import { DraftSourceClips } from "./draft-source-clips";
 import { RawFootageBatch } from "./raw-footage-batch";
 import { VideoDetails } from "./video-details";
 import { VideoThumbnail } from "../video-thumbnail";
+import { useViewLayout, ViewLayoutControls, viewListClass } from "../view-layout";
 import { VideoCatalogHeader } from "../videos/video-catalog-header";
 import { cn } from "@/lib/utils";
 import { ProfileSwatch } from "@/components/workspace/profile-swatch";
@@ -46,6 +47,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
   const [queueView, setQueueView] = useState<{ draftId: number | null } | null>(startInQueue ? { draftId: null } : null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<"compose" | "saved">(startComposing ? "compose" : "saved");
+  const view = useViewLayout("drafts");
   const [mode, setMode] = useState<"recordings" | "scratch">(startFromScratch ? "scratch" : "recordings");
   const [step, setStep] = useState<"source" | "details">("source");
   const [dragging, setDragging] = useState(false);
@@ -356,7 +358,9 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
 
               </Empty>
             ) : (
-              <ul aria-label={copy.savedDrafts} className="divide-y border-y">
+              <>
+              <ViewLayoutControls className="justify-self-end" layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />
+              <ul aria-label={copy.savedDrafts} className={viewListClass} {...view.listProps}>
                 {drafts.map((draft) => {
                   const draftProfile = profiles.find((entry) => entry.id === draft.profile_id);
                   const busy = pending !== null || editing !== null;
@@ -365,9 +369,9 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                       { label: catalog.continue, icon: Pencil, disabled: busy, onSelect: () => edit(draft) },
                       { label: copy.deleteDraft, icon: Trash2, destructive: true, group: true, disabled: busy, onSelect: () => setDeletingDraft(draft.id) },
                     ]}>
-                    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-1 py-(--row-pad) lg:grid-cols-[auto_minmax(0,1fr)_auto]">
-                      <VideoThumbnail title={draft.title} color={draftProfile?.color} small className="w-24 opacity-70 sm:w-36" />
-                      <div className="min-w-0">
+                    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-1 py-(--row-pad) lg:grid-cols-[auto_minmax(0,1fr)_auto] group-data-[layout=grid]/view:flex group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2">
+                      <VideoThumbnail title={draft.title} color={draftProfile?.color} small className="w-24 opacity-70 sm:w-36 group-data-[layout=grid]/view:w-full" />
+                      <div className="min-w-0 group-data-[layout=grid]/view:px-1">
                         <h2 className="font-sans text-base leading-tight font-semibold wrap-anywhere [font-variation-settings:normal]">{draft.title}</h2>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
                           {draftProfile && <span className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -376,7 +380,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                             ? catalog.singleClip : catalog.clipCount.replace("{count}", draft.source_ids.length.toLocaleString(locale))}</span>
                         </div>
                       </div>
-                      <div className="col-start-2 flex flex-wrap items-center gap-1.5 lg:col-start-3">
+                      <div className="col-start-2 flex flex-wrap items-center gap-1.5 lg:col-start-3 group-data-[layout=grid]/view:mt-auto group-data-[layout=grid]/view:px-1 group-data-[layout=grid]/view:pb-1">
                         <Button type="button" size="sm" variant="outline" disabled={pending !== null || editing !== null}
                           aria-label={`${catalog.continue} ${draft.title}`} onClick={() => edit(draft)}>{catalog.continue}</Button>
                         <ConfirmTitleDelete title={draft.title} compact
@@ -397,6 +401,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                   );
                 })}
               </ul>
+              </>
             )}
           </section>
         )

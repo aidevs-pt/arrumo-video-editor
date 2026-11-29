@@ -2158,5 +2158,14 @@
     "libraries": "Libraries",
     "failed": "The renderer couldn't be downloaded. Check your connection and try again.",
     "removeFailed": "The download couldn't be removed."
+  },
+  "viewLayout": {
+    "layout": "View",
+    "list": "List",
+    "grid": "Grid",
+    "cardSize": "Card size",
+    "small": "Small",
+    "medium": "Medium",
+    "large": "Large"
   }
 }

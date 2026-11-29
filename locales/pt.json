@@ -2158,5 +2158,14 @@
     "libraries": "Bibliotecas",
     "failed": "Não foi possível descarregar o renderizador. Verifica a tua ligação e tenta novamente.",
     "removeFailed": "Não foi possível remover a descarga."
+  },
+  "viewLayout": {
+    "layout": "Vista",
+    "list": "Lista",
+    "grid": "Grelha",
+    "cardSize": "Tamanho dos cartões",
+    "small": "Pequeno",
+    "medium": "Médio",
+    "large": "Grande"
   }
 }

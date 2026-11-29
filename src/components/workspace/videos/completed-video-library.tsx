@@ -17,6 +17,7 @@ import type { InstalledAction } from "@/components/workspace/plugins/action-form
 import { ActionSheet, usePlacedActionLabel, usePlacedActions } from "@/components/workspace/plugins/placed-actions";
 import { completedSubtitleTracks } from "@/components/workspace/completed-videos/completed-subtitle-tracks";
 import { VideoCatalogHeader } from "./video-catalog-header";
+import { useViewLayout, ViewLayoutControls, viewListClass } from "@/components/workspace/view-layout";
 
 type Run = {
   id: number;
@@ -37,6 +38,7 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
   const [failed, setFailed] = useState(false);
   const [load, setLoad] = useState(0);
   const [search, setSearch] = useState("");
+  const view = useViewLayout("finished");
   const actions = usePlacedActions(workspaceId, "completed-video");
   const actionLabel = usePlacedActionLabel();
   const [action, setAction] = useState<{ entry: InstalledAction; runId: number }>();
@@ -81,8 +83,11 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
         </Empty>
       ) : (
         <div className="flex flex-col gap-4">
-          <SearchField value={search} onChange={setSearch} label={copy.searchCompleted} className="w-full max-w-xs" />
-          <ul className="divide-y border-y" aria-label={copy.completedVideos}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SearchField value={search} onChange={setSearch} label={copy.searchCompleted} className="w-full max-w-xs" />
+            <ViewLayoutControls layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />
+          </div>
+          <ul className={viewListClass} {...view.listProps} aria-label={copy.completedVideos}>
             {filtered.map((run) => (
               <ItemContextMenu key={run.id} label={title(run)} items={[
                 { label: messages.completedVideo.details, icon: ArrowUpRight, href: completedVideoHref(workspaceId, run.id) },
@@ -90,19 +95,19 @@ function VideoLibrary({ workspaceId }: { workspaceId: number }) {
                 ...actions.map((entry, index) => ({ label: actionLabel(entry), icon: Puzzle, group: index === 0, onSelect: () => setAction({ entry, runId: run.id }) })),
               ]}>
               <li>
-                <Link className="group flex items-center gap-3 px-1 py-(--row-pad) hover:bg-muted/60 sm:gap-4"
+                <Link className="group flex items-center gap-3 px-1 py-(--row-pad) hover:bg-muted/60 sm:gap-4 group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:gap-2 group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2 group-data-[layout=grid]/view:hover:border-primary group-data-[layout=grid]/view:hover:bg-card"
                   href={completedVideoHref(workspaceId, run.id)}>
                   <VideoPoster workspaceId={workspaceId} runId={run.id} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 group-data-[layout=grid]/view:px-1 group-data-[layout=grid]/view:pb-1">
                     <span className="wrap-anywhere font-semibold">{title(run)}</span>
                     <span className="text-sm text-muted-foreground">{[run.snapshot.profile?.name ?? messages.drafts.noProfile, ...(run.snapshot.formats ?? []).map(({ format }) => format.name)].join(" · ")}</span>
                   </span>
-                  <ChevronRight className="me-2 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                  <ChevronRight className="me-2 size-4 shrink-0 text-muted-foreground group-hover:text-primary group-data-[layout=grid]/view:hidden" aria-hidden="true" />
                 </Link>
               </li>
               </ItemContextMenu>
             ))}
-            {filtered.length === 0 && <li className="p-4 text-muted-foreground">{copy.noSearchMatches}</li>}
+            {filtered.length === 0 && <li className="col-span-full p-4 text-muted-foreground">{copy.noSearchMatches}</li>}
           </ul>
         </div>
       )}
@@ -126,7 +131,7 @@ function VideoPoster({ workspaceId, runId }: { workspaceId: number; runId: numbe
     return () => { active = false; };
   }, [workspaceId, runId]);
   return (
-    <span className="grid aspect-video w-24 shrink-0 place-items-center overflow-hidden rounded-thumb bg-muted text-muted-foreground sm:w-36" aria-hidden="true">
+    <span className="grid aspect-video w-24 shrink-0 place-items-center overflow-hidden rounded-thumb bg-muted text-muted-foreground sm:w-36 group-data-[layout=grid]/view:w-full" aria-hidden="true">
       {url
         // Managed local still served by the desktop host.
         // eslint-disable-next-line @next/next/no-img-element

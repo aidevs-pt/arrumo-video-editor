@@ -55,6 +55,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Choices that each need a sentence of explanation are choice cards (bordered card, title, hint, radio mark), not a segmented track.
 - Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
 - Video rows in every list (drafts, runs, finished, a profile's videos) use one thumbnail size: 96px wide on phones, 144px from `sm`. Only Home's "needs you" cards are larger.
+- List views (finished videos, drafts, a profile's videos, assets) share one grid/list switch and, in grid mode only, a three-step card-size slider. The choice is remembered per view on this computer. Grids add columns as the window grows; cards keep their size.
 - Density: control and row sizes come from `--control-h`, `--control-h-lg` and `--row-pad`. Comfortable (default) is 40/48px controls and 16px row padding; Compact steps down the scale to 32/40px and 8px. Text sizes never change. Primitives use the tokens, so call sites should not hard-code `h-10`/`size-10`.
 - Large windows: content stays in the 96rem shell, centred; the asset and animation libraries use 120rem so their grids keep adding columns. Prose in editors stops at 75ch while the editor frame fills its column. Settings uses a centred 72rem column; a page drops an aside column when it has nothing to show rather than leaving it empty.
 - A disabled main button is neutral grey with a hairline edge, not pale cobalt: cobalt always means "you can do this now".

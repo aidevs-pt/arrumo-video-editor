@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { SearchField } from "@/components/ui/search-field";
+import { useViewLayout, ViewLayoutControls } from "@/components/workspace/view-layout";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
@@ -41,6 +42,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const view = useViewLayout("assets", "grid", [8, 10, 14]);
   const [grouped, setGrouped] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [recent, setRecent] = useState<number[]>([]);
@@ -273,12 +275,13 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
           <section aria-label={messages.assets.list} data-dragging={dragging}
             className="flex min-w-0 flex-col gap-4 rounded-xl outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-primary">
             <div className="flex flex-wrap gap-3">
-              <SearchField value={search} onChange={setSearch} label={copy.search} className="min-w-56 flex-1" inputClassName="h-10" />
+              <SearchField value={search} onChange={setSearch} label={copy.search} className="min-w-56 flex-1" inputClassName="h-(--control-h)" />
               {groups.length > 0 && <NativeSelect aria-label={copy.groupBy} value={grouped ? "group" : ""}
                 onChange={(event) => setGrouped(event.target.value === "group")}>
                 <NativeSelectOption value="">{copy.noGrouping}</NativeSelectOption>
                 <NativeSelectOption value="group">{copy.groupBy}</NativeSelectOption>
               </NativeSelect>}
+              {all.length > 0 && <ViewLayoutControls layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />}
             </div>
             {selected.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary px-4 py-2.5" role="status">
               <span className="me-auto font-semibold tabular-nums">{selected.length === 1 ? copy.selectedOne : copy.selected.replace("{count}", String(selected.length))}</span>
@@ -319,7 +322,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {sections.length > 1 && <h2 className="font-sans flex items-center gap-2 text-base font-bold">
                   <Folder className="size-4" aria-hidden="true" />{group ?? messages.assets.ungrouped}
                 </h2>}
-                <ul className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] 2xl:gap-4">
+                <ul {...view.listProps} className="group/view stagger grid gap-3 data-[layout=grid]:grid-cols-[repeat(auto-fill,minmax(min(var(--card-min),100%),1fr))] data-[layout=list]:gap-0 data-[layout=list]:divide-y data-[layout=list]:border-y 2xl:data-[layout=grid]:gap-4">
                   {items.map((asset) => {
                     const checked = selected.includes(asset.id);
                     const isNew = recent.includes(asset.id);
@@ -332,18 +335,18 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                         { label: messages.assets.copyName, icon: Copy, group: true, onSelect: () => void navigator.clipboard.writeText(asset.name).catch(() => undefined) },
                       ]}>
                       <li className="min-w-0">
-                        <div className={cn("group/asset relative flex flex-col gap-1.5 rounded-md border-2 border-transparent p-1 transition-colors duration-150 hover:border-border",
+                        <div className={cn("group/asset relative flex flex-col gap-1.5 rounded-md border-2 border-transparent p-1 transition-colors duration-150 hover:border-border group-data-[layout=list]/view:flex-row group-data-[layout=list]/view:flex-wrap group-data-[layout=list]/view:items-center group-data-[layout=list]/view:gap-x-3 group-data-[layout=list]/view:py-1.5",
                           isNew && "border-attention hover:border-attention", checked && "border-primary hover:border-primary")}>
-                          <button type="button" className="block text-start" onClick={() => setSelected([asset.id])}
+                          <button type="button" className="block text-start group-data-[layout=list]/view:w-20 group-data-[layout=list]/view:shrink-0" onClick={() => setSelected([asset.id])}
                             aria-label={`${messages.assets.edit}, ${asset.name}`}>
                             <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
                               {...libraryFit(asset)} className="aspect-[4/3] w-full" />
                           </button>
                           {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-sm bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
-                          <Checkbox className={cn("absolute end-2.5 top-2.5 bg-card transition-opacity duration-(--duration-press)",
+                          <Checkbox className={cn("absolute end-2.5 top-2.5 bg-card transition-opacity duration-(--duration-press) group-data-[layout=list]/view:static group-data-[layout=list]/view:order-last",
                             selected.length === 0 && "pointer-fine:opacity-0 pointer-fine:group-hover/asset:opacity-100 pointer-fine:group-focus-within/asset:opacity-100")} checked={checked}
                             aria-label={`${messages.assets.selectAsset}, ${asset.name}`} onCheckedChange={(value) => toggle(asset.id, value === true)} />
-                          <span className="flex min-w-0 items-center gap-1.5 px-1 text-sm">
+                          <span className="flex min-w-0 items-center gap-1.5 px-1 text-sm group-data-[layout=list]/view:flex-1 group-data-[layout=list]/view:basis-48">
                             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                             <span className="truncate" title={asset.name}>{asset.name}</span>
                             {!asset.notes.trim() && <TriangleAlert className="ms-auto size-3.5 shrink-0 text-[oklch(55%_.14_70)]" aria-label={copy.noContext} />}
