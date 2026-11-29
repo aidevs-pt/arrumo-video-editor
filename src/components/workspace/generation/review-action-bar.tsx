@@ -110,6 +110,8 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
             <TooltipContent>{notesLabelNow}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        {/* On narrow bars the two actions share a row and one width instead of stacking at different sizes. */}
+        <div className="flex gap-2 max-sm:basis-full max-sm:*:flex-1">
         {(bulk || menuItems.length > 0) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" disabled={reviewing}
@@ -134,6 +136,7 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
           </DropdownMenuContent>
         </DropdownMenu>}
         {actions}
+        </div>
       </div>
     </div>
   );
