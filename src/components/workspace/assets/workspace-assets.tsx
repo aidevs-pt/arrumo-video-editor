@@ -4,7 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow, type DragDropEvent } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { GenerateAssetDialog } from "./generate-asset-dialog";
-import { AudioLines, Copy, Film, Folder, ImageIcon, Layers, PanelRight, SquareCheck, SquareMinus, Tag, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { AudioLines, Copy, Film, Folder, ImageIcon, Layers, PanelRight, SquareCheck, SquareMinus, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -224,7 +224,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 return (
                   <li key={kind}>
                     <button type="button" aria-pressed={active} onClick={() => { setFilter(kind); setGroupFilter(null); setLabelFilter(null); }}
-                      className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-semibold hover:bg-secondary",
+                      className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-start font-semibold hover:bg-secondary",
                         active && "bg-selected text-selected-foreground hover:bg-selected")}>
                       <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />
                       <span className="flex-1">{copy[kind === "all" ? "all" : kind === "image" ? "images" : kind === "audio" ? "audio" : "videos"]}</span>
@@ -240,10 +240,11 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {groups.map((group) => (
                   <li key={group}>
                     <button type="button" aria-pressed={groupFilter === group} onClick={() => setGroupFilter(groupFilter === group ? null : group)}
-                      className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start hover:bg-secondary", groupFilter === group && "bg-secondary font-semibold")}>
+                      className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-start font-semibold hover:bg-secondary",
+                        groupFilter === group && "bg-selected text-selected-foreground hover:bg-selected")}>
                       <Folder className="size-4 shrink-0" aria-hidden="true" />
                       <span className="min-w-0 flex-1 wrap-anywhere">{group}</span>
-                      <span className="text-sm text-muted-foreground tabular-nums">{all.filter((asset) => organizations[asset.id]?.group === group).length}</span>
+                      <span className={cn("rounded-sm px-1.5 text-sm tabular-nums", groupFilter === group ? "bg-black/25" : "bg-secondary")}>{all.filter((asset) => organizations[asset.id]?.group === group).length}</span>
                     </button>
                   </li>
                 ))}
@@ -255,9 +256,9 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {labels.map((label) => (
                   <li key={label}>
                     <button type="button" aria-pressed={labelFilter === label} onClick={() => setLabelFilter(labelFilter === label ? null : label)}
-                      className={cn("flex items-center gap-1.5 rounded-md bg-secondary px-2 py-1 text-sm font-semibold hover:bg-accent",
+                      className={cn("flex min-h-7 items-center rounded-sm bg-secondary px-2 text-sm font-semibold hover:bg-accent",
                         labelFilter === label && "bg-selected text-selected-foreground hover:bg-selected")}>
-                      <Tag className="size-3.5" aria-hidden="true" />{label}
+                      {label}
                     </button>
                   </li>
                 ))}
@@ -332,7 +333,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                         { label: messages.assets.copyName, icon: Copy, group: true, onSelect: () => void navigator.clipboard.writeText(asset.name).catch(() => undefined) },
                       ]}>
                       <li className="min-w-0">
-                        <div className={cn("relative flex flex-col gap-1.5 rounded-lg border-2 border-transparent p-1 transition-colors duration-150 hover:border-border",
+                        <div className={cn("group/asset relative flex flex-col gap-1.5 rounded-md border-2 border-transparent p-1 transition-colors duration-150 hover:border-border",
                           isNew && "border-attention hover:border-attention", checked && "border-primary hover:border-primary")}>
                           <button type="button" className="block text-start" onClick={() => setSelected([asset.id])}
                             aria-label={`${messages.assets.edit}, ${asset.name}`}>
@@ -340,7 +341,8 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                               {...libraryFit(asset)} className="aspect-[4/3] w-full" />
                           </button>
                           {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-sm bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
-                          <Checkbox className="absolute end-2.5 top-2.5 bg-card" checked={checked}
+                          <Checkbox className={cn("absolute end-2.5 top-2.5 bg-card transition-opacity duration-(--duration-press)",
+                            selected.length === 0 && "pointer-fine:opacity-0 pointer-fine:group-hover/asset:opacity-100 pointer-fine:group-focus-within/asset:opacity-100")} checked={checked}
                             aria-label={`${messages.assets.selectAsset}, ${asset.name}`} onCheckedChange={(value) => toggle(asset.id, value === true)} />
                           <span className="flex min-w-0 items-center gap-1.5 px-1 text-sm">
                             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
