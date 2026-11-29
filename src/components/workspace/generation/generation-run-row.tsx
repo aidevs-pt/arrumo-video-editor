@@ -110,13 +110,16 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
       </div>
       <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3">
         <RunStatus run={run} />
-        <Button asChild size="sm" variant={runNeedsReview(run) ? "default" : "outline"}>
-          <Link href={href}>
-            {completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun}
-            <ArrowUpRight data-icon="inline-end" />
-          </Link>
-        </Button>
-        {actions}
+        {/* The open and delete buttons wrap together, so delete never sits alone on a line. */}
+        <span className="flex items-center gap-2">
+          <Button asChild size="sm" variant={runNeedsReview(run) ? "default" : "outline"}>
+            <Link href={href}>
+              {completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun}
+              <ArrowUpRight data-icon="inline-end" />
+            </Link>
+          </Button>
+          {actions}
+        </span>
       </div>
     </li>
     </ItemContextMenu>
