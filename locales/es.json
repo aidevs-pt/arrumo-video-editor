@@ -286,6 +286,7 @@
     "noMatches": "Sin resultados",
     "oneReview": "1 vídeo espera tu revisión",
     "manyReviews": "{count} vídeos esperan tu revisión",
+    "nothingWaiting": "Nada te está esperando",
     "inProgress": "En curso",
     "publishing": "Publicaciones de esta semana",
     "viewQueue": "Ver cola",
@@ -1458,6 +1459,7 @@
   },
   "profileHub": {
     "generate": "Generar un vídeo de {profile}",
+    "generateHere": "Generar un vídeo",
     "color": "Color",
     "colorTitle": "Color del perfil",
     "colorHint": "Marca los vídeos de este perfil en listas y en el calendario.",

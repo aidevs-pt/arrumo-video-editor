@@ -83,7 +83,7 @@ export function BackLink({ href, onClick, disabled, onColor, children }: {
   children: ReactNode;
 }) {
   const content = <><ArrowLeft data-icon="inline-start" /><span className="truncate">{children}</span></>;
-  const className = cn("mb-4 max-w-full self-start", onColor && "bg-white/12 text-white hover:bg-white/20 hover:text-white dark:bg-white/12 dark:hover:bg-white/20");
+  const className = cn("mb-4 max-w-full self-start", !onColor && "-ms-3", onColor && "bg-white/12 text-white hover:bg-white/20 hover:text-white dark:bg-white/12 dark:hover:bg-white/20");
   return href
     ? <Button asChild variant="ghost" className={className}><Link href={href}>{content}</Link></Button>
     : <Button type="button" variant="ghost" className={className} disabled={disabled} onClick={onClick}>{content}</Button>;

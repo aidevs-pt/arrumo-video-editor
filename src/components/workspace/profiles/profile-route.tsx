@@ -115,7 +115,7 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
 
   return (
     <header className={compact ? "mb-6" : "mb-8"}>
-      <span aria-hidden="true" className={cn("block h-2 w-20 rounded-[2px]", compact ? "mb-2" : "mb-3")} style={{ backgroundColor: profile.color ?? "var(--border)" }} />
+      <span aria-hidden="true" className={cn("block h-2 w-20 rounded-xs", compact ? "mb-2" : "mb-3")} style={{ backgroundColor: profile.color ?? "var(--border)" }} />
       <h1 className={cn(pageTitleClass(compact ? "compact" : "page"), "wrap-anywhere", compact && "max-sm:text-[1.75rem]")}>{profile.name}</h1>
       {/* The actions share the description's line, so long profile names keep the full width. */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -124,10 +124,9 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
         </div>
         <div className="flex flex-wrap gap-3">
           <ProfileColor workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
-          {/* Long profile names make this label wider than a phone. */}
-          <Button asChild className="h-auto min-h-10 max-w-full py-2 text-start whitespace-normal">
+          <Button asChild>
             <Link href={`${workspaceHref("drafts", workspaceId, profile.id)}&compose=1`}>
-              <Upload data-icon="inline-start" />{copy.generate.replace("{profile}", profile.name)}
+              <Upload data-icon="inline-start" />{copy.generateHere}
             </Link>
           </Button>
         </div>
@@ -208,7 +207,6 @@ function ProfileColor({ workspaceId, profile, onUpdate }: {
       <PopoverTrigger asChild>
         <Button variant="outline">
           <Palette data-icon="inline-start" />{copy.color}
-          <span aria-hidden="true" className="size-3 rounded-[3px] border" style={{ backgroundColor: profile.color ?? "transparent" }} />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">

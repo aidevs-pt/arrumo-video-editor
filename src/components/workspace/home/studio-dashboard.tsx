@@ -16,6 +16,7 @@ import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import { completedVideoHref, profileHref, workspaceHref, type Workspace } from "./workspace-links";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Profile = { id: number; name: string; guidance: string; color: string | null };
 type ScheduledOutput = {
@@ -76,7 +77,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
   const reviews = data?.runs.filter(runNeedsReview) ?? [];
   const activeRuns = data?.runs.filter((run) => ["queued", "running", "paused"].includes(run.state) && !runNeedsReview(run)) ?? [];
   const heading = reviews.length === 1 ? copy.oneReview
-    : reviews.length > 1 ? copy.manyReviews.replace("{count}", String(reviews.length)) : workspace.name;
+    : reviews.length > 1 ? copy.manyReviews.replace("{count}", String(reviews.length)) : copy.nothingWaiting;
   const videosByProfile = new Map<number, number>();
   for (const run of data?.runs ?? []) {
     const id = run.snapshot.profile?.id;
@@ -122,9 +123,9 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
                 <li key={run.id} className="py-4 first:pt-1">
                   <Link href={runHref(workspaceId, run)} className="group flex flex-col gap-3">
                     <span className="flex items-center gap-3">
-                      <span aria-hidden="true" className="size-3 shrink-0 rounded-[3px]" style={{ backgroundColor: run.snapshot.profile?.color ?? "var(--border)" }} />
+                      <ProfileSwatch color={run.snapshot.profile?.color} />
                       <span className="min-w-0 flex-1 truncate font-heading text-lg font-[800] [font-variation-settings:'wdth'_108] group-hover:text-primary">{runTitle(run)}</span>
-                      {run.snapshot.options?.autopilot && <span className="rounded-[5px] bg-secondary px-2 py-0.5 text-sm font-semibold text-primary">{copy.onAutopilot}</span>}
+                      {run.snapshot.options?.autopilot && <span className="rounded-sm bg-secondary px-2 py-0.5 text-sm font-semibold text-primary">{copy.onAutopilot}</span>}
                     </span>
                     {run.progress && <StepTrack count={run.progress.stage_count} current={run.progress.stage_index} label={copy.progressLabel} />}
                     <span className="text-sm text-muted-foreground">{runSummary(run, messages)}</span>
@@ -150,7 +151,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
             return (
               <li key={profile.id}>
                 <Link href={profileHref(workspaceId, profile.id)} className="group lift flex h-full flex-col gap-2 rounded-xl border bg-card p-5 hover:border-primary">
-                  <span aria-hidden="true" className="mb-2 h-1.5 rounded-[2px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
+                  <span aria-hidden="true" className="mb-2 h-1.5 rounded-xs" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
                   <span className="card-title group-hover:text-primary">{profile.name}</span>
                   {firstLine(profile.guidance) && <span className="line-clamp-2 text-muted-foreground">{firstLine(profile.guidance)}</span>}
                   <span className="mt-auto pt-2 text-sm text-muted-foreground">
@@ -169,7 +170,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
 function ProfileTag({ profile }: { profile: { name: string; color: string | null } }) {
   return (
     <span className="flex items-center gap-2 text-sm font-semibold">
-      <span aria-hidden="true" className="size-3 rounded-[3px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
+      <ProfileSwatch color={profile.color} />
       {profile.name}
     </span>
   );
@@ -192,15 +193,19 @@ function PublishingWeek({ workspaceId, schedule }: { workspaceId: number; schedu
         const date = localDate(day);
         const outputs = schedule.filter((output) => output.scheduled_date === date);
         return (
-          <li key={date} data-today={date === today ? "" : undefined} className={cn("flex min-h-36 min-w-0 flex-col gap-2 rounded-xl border border-transparent p-2",
-            outputs.length ? "border-border bg-card shadow-(--card-shadow)" : "", date === today && "bg-primary/6 outline-2 outline-primary dark:bg-primary/15")}>
-            <span className="text-sm"><span className="font-bold">{weekday.format(day)}</span> <span className="text-muted-foreground tabular-nums">{day.getDate()}</span></span>
+          <li key={date} data-today={date === today ? "" : undefined} className={cn("flex min-h-36 min-w-0 flex-col gap-2 rounded-xl border p-2",
+            outputs.length ? "bg-card" : "border-dashed")}>
+            <span className="flex flex-col items-start">
+              <span className="text-sm text-muted-foreground">{weekday.format(day)}</span>
+              <span aria-current={date === today ? "date" : undefined}
+                className="-ms-1 grid h-8 min-w-8 place-items-center rounded-sm px-1 font-heading text-xl font-[800] tabular-nums aria-[current=date]:bg-primary aria-[current=date]:text-primary-foreground">{day.getDate()}</span>
+            </span>
             {outputs.map((output) => {
               const Icon = output.height > output.width ? RectangleVertical : RectangleHorizontal;
               return (
                 <Link key={`${output.run_id}-${output.format_id}`} href={completedVideoHref(workspaceId, output.run_id, output.format_id)}
                   className="flex min-w-0 flex-col gap-1 text-sm hover:text-primary">
-                  <span aria-hidden="true" className="h-1 rounded-[2px]" style={{ backgroundColor: output.profile_color ?? "var(--border)" }} />
+                  <span aria-hidden="true" className="h-1 rounded-xs" style={{ backgroundColor: output.profile_color ?? "var(--border)" }} />
                   <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   <span lang={locale} className="line-clamp-4 font-semibold [overflow-wrap:break-word] hyphens-auto">{output.title}</span>
                 </Link>

@@ -286,6 +286,7 @@
     "noMatches": "No matches",
     "oneReview": "1 video is waiting for you",
     "manyReviews": "{count} videos are waiting for you",
+    "nothingWaiting": "Nothing is waiting on you",
     "inProgress": "In progress",
     "publishing": "Publishing this week",
     "viewQueue": "View queue",
@@ -1457,7 +1458,8 @@
     }
   },
   "profileHub": {
-    "generate": "Generate a {profile} video",
+    "generate": "Generate a video for {profile}",
+    "generateHere": "Generate a video",
     "color": "Color",
     "colorTitle": "Profile color",
     "colorHint": "Marks this profile's videos in lists and the calendar.",

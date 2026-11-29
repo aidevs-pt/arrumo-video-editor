@@ -73,7 +73,7 @@ export function ConfirmTitleDelete({ title, disabled, copy, onConfirm, onDelete,
       }
     }}>
       {!hideTrigger && <AlertDialogTrigger asChild>
-        <Button type="button" size={compact ? "icon-sm" : size} variant="ghost" disabled={disabled} title={compact ? copy.deleteTitle : undefined}
+        <Button type="button" size={compact ? "icon-sm" : size} variant={compact ? "ghost" : "destructive"} disabled={disabled} title={compact ? copy.deleteTitle : undefined}
           aria-label={`${copy.deleteTitle} · ${title}`}>
           <Trash2 data-icon="inline-start" />{!compact && copy.deleteTitle}
         </Button>

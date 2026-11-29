@@ -47,7 +47,7 @@ export function CompletedVideoReplay({ workspaceId, runId, footageRemoved = fals
                 <SelectItem value="current">{copy.replayCurrent}</SelectItem>
               </SelectGroup></SelectContent>
             </Select>
-            <Button type="submit" size="sm" variant="outline" disabled={pending}>{copy.queueReplay}</Button>
+            <Button type="submit" variant="outline" disabled={pending}>{copy.queueReplay}</Button>
           </div>
           {status === "replayQueued" && <StatusNote>{copy[status]}</StatusNote>}
           {status === "replayError" && <Alert variant="destructive"><AlertDescription>{copy[status]}</AlertDescription></Alert>}
