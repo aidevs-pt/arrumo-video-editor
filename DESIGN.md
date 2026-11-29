@@ -29,6 +29,10 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Control heights 24 / 32 / 40 / 48px: 40px by default, 32px for small and in-row actions; a button beside a field matches the field, and buttons side by side share one height (icon buttons included).
 - Filters and pickers share one selected state (ink fill, light text) across kinds, groups and labels; a profile's color is one shared 12px square marker, dashed when it has none.
 - Dates show as one-line weekday, day and month, with the year only when it is not this year's; a color button names the choice and the color itself shows where it marks things.
+- Weeks start on Monday in every calendar and date picker.
+- A single color value is a field: a swatch beside its hex code, never a bare colored rectangle.
+- A long note from the agent drops to body size; only short status captions keep the large caption style.
+- Every way back is a ghost button with a back arrow.
 - States: loading shows placeholder shapes of what will arrive; a failure is an alert with its retry button under the message; an empty page is an empty panel, an empty section one muted line.
 - Tabs that switch a page's view are links with a sliding cobalt underline; tabs inside a panel are a segmented track (8px track, 5px segments). Dialogs sit on a cobalt scrim.
 - Layer gauge: 4 stacked bars, one filled, + "App / Workspace / Profile / Video" next to every inherited value.
