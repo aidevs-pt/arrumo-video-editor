@@ -242,7 +242,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
           </FieldGroup>
           <aside className="flex flex-col gap-4 lg:sticky lg:top-20">
             <section className="rounded-xl border bg-card p-5" aria-labelledby="video-makes">
-              <h2 id="video-makes" className="mb-3 text-[1.0625rem] font-bold [font-family:var(--font-sans)] [font-variation-settings:normal]">
+              <h2 id="video-makes" className="mb-3 panel-title">
                 {agent ? copy.willMake.replace("{agent}", agent) : copy.willMakeFallback}
               </h2>
               <VideoOutputs workspaceId={workspaceId} images={images} plan={plan ?? []} choice={outputChoice} onChange={setOutputChoice} subtitles={withSubtitles} disabled={pending !== null} />

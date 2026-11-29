@@ -116,7 +116,7 @@ function SettingsCascade({ workspace }: { workspace: { name: string } }) {
   ] as const;
   return (
     <aside className="rounded-xl border bg-card p-5 lg:sticky lg:top-20">
-      <h2 className="mb-3 text-[1.0625rem] font-bold [font-family:var(--font-sans)] [font-variation-settings:normal]">{copy.cascadeTitle}</h2>
+      <h2 className="mb-3 panel-title">{copy.cascadeTitle}</h2>
       <ol className="flex flex-col gap-1.5">
         {layers.map(({ layer, detail }, index) => (
           <li key={layer} style={{ marginInlineStart: `${index * 0.5}rem` }}

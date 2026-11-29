@@ -237,7 +237,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
             {unscheduled.length === 0 ? (rows.length > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground 2xl:pt-1">
               <CircleCheck className="size-4 shrink-0 text-approval" aria-hidden="true" />{copy.allScheduled}
             </p>) : <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
-              <h2 id="calendar-unscheduled" className="flex items-center gap-2 font-sans text-[1.125rem] font-bold">
+              <h2 id="calendar-unscheduled" className="flex items-center gap-2 panel-title">
                 {copy.unscheduled}
                 <span className="rounded-sm bg-attention px-1.5 text-sm text-ink tabular-nums">{unscheduled.length}</span>
               </h2>

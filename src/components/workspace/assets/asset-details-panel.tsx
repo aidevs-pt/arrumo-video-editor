@@ -140,7 +140,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
   return (
     <InspectorPanel aria-labelledby="asset-panel-title" bodyClassName="gap-5"
       header={<>
-        <h2 id="asset-panel-title" className="font-sans min-w-0 text-[1.125rem] leading-snug font-bold wrap-anywhere">
+        <h2 id="asset-panel-title" className="min-w-0 panel-title wrap-anywhere">
           {single ? copy.panelOne.replace("{name}", single.name) : copy.panelMany.replace("{count}", String(assets.length))}
         </h2>
         <Button variant="ghost" size="icon-sm" aria-label={copy.closePanel} onClick={onClose}><X /></Button>

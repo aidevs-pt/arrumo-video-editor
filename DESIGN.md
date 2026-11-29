@@ -15,7 +15,7 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - Profile colors are data only (squares, bars, calendar).
 
 ## Type
-- Anybody (variable width): headlines, wide and heavy like film title cards. One scale everywhere: page title 52px (34px on phones) wght 850 wdth 135%; section heading 24px and group heading 21px, wght 750 wdth 112%; card title 20px wght 850 wdth 112%. H3 is the body face, bold.
+- Anybody (variable width): headlines, wide and heavy like film title cards. One scale everywhere: page title 52px (34px on phones) wght 850 wdth 135%; section heading 24px and group heading 21px, wght 750 wdth 112%; card title 20px wght 850 wdth 112%. Side panels and asides title in the body face, 18px bold (panel-title). H3 is the body face, bold. No other heading sizes.
 - Atkinson Hyperlegible Next: everything else, 15px body, tabular numbers.
 - Links standing on their own are semibold, underlined, in the link colour (cobalt on paper, a lighter cobalt on navy, 4.5:1 either way), with a 24px target.
 - No monospace, no all-caps labels, no eyebrows, no "A · B · C" meta strings, no sparkle icons (the agent's icon is the face).

@@ -299,6 +299,15 @@ html[data-reduce-motion] *::after {
   line-height: 1.2;
 }
 
+/* Headings in side panels and asides (details panels, settings-cascade notes): body face, quieter than a card title. */
+@utility panel-title {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.375;
+  font-weight: 700;
+  font-variation-settings: normal;
+}
+
 /* A card's own title: smaller than the section around it, in the heavy wide headline face. */
 @utility card-title {
   font-family: var(--font-heading), system-ui, sans-serif;

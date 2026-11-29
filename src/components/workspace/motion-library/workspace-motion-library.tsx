@@ -301,7 +301,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
           </ul>
           {chosen && <InspectorPanel aria-labelledby="motion-panel-title"
             header={<>
-              <h2 id="motion-panel-title" className="font-sans min-w-0 text-[1.125rem] leading-snug font-bold text-balance wrap-anywhere">{chosen.settings.title}</h2>
+              <h2 id="motion-panel-title" className="min-w-0 panel-title text-balance wrap-anywhere">{chosen.settings.title}</h2>
               <Button variant="ghost" size="icon-sm" aria-label={copy.close} onClick={() => setChosenId(null)}><X /></Button>
 
             </>}
