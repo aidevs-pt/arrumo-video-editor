@@ -54,7 +54,9 @@ From the brief: Portuguese *arrumar* (put in order), video editing, the face log
 - One word per run state, everywhere it shows (badges, filters, activity, notices, counts): Queued, Working, Needs review, Paused, Finished, Failed, Cancelled (es: En cola, Trabajando, Por revisar, En pausa, Terminada, Fallida, Cancelada; pt: Em fila, A trabalhar, Por rever, Em pausa, Concluída, Falhou, Cancelada). "Review required" only marks a stage that has a review step.
 - Choices that each need a sentence of explanation are choice cards (bordered card, title, hint, radio mark), not a segmented track.
 - Sticky things stick 80px from the top (top-20), clear of the 56px top bar: asides, the review tray. Asides title in panel-title.
-- A disabled main button is neutral grey, not pale cobalt: cobalt always means "you can do this now".
+- A disabled main button is neutral grey with a hairline edge, not pale cobalt: cobalt always means "you can do this now".
+- The selected item in a list of filters or sections is ink with a yellow icon in light mode and its inverse in dark mode (pale fill, dark text, cobalt icon), so it never reads as a second main action. Use `bg-selected`, `text-selected-foreground` and `text-selected-accent`.
+- Notices that ask for attention without being an error use the caution tokens (`bg-caution-surface`, `border-caution-border`, `text-caution`), never hard-coded amber.
 - Long forms that save as a whole keep Save as an outline button until something changes, so a page with several open forms still has one cobalt action.
 - Lists never carry a cobalt button per row: rows open with an outline button or a chevron, and a status badge marks the ones that need you.
 - Titles never hyphenate; a word that can't fit breaks without a hyphen.

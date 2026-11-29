@@ -99,7 +99,7 @@ export function AgentSettingsPage() {
                 active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground")}>
               {active && <motion.span layoutId="settings-section-pill" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-selected"
                 transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}
-              <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />{titles[key][0]}
+              <Icon className={cn("size-4", active && "text-selected-accent")} aria-hidden="true" />{titles[key][0]}
             </Link>
           );
         })}

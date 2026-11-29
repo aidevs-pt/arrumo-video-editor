@@ -225,9 +225,9 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                     <button type="button" aria-pressed={active} onClick={() => { setFilter(kind); setGroupFilter(null); setLabelFilter(null); }}
                       className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-start font-semibold hover:bg-secondary",
                         active && "bg-selected text-selected-foreground hover:bg-selected")}>
-                      <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />
+                      <Icon className={cn("size-4", active && "text-selected-accent")} aria-hidden="true" />
                       <span className="flex-1">{copy[kind === "all" ? "all" : kind === "image" ? "images" : kind === "audio" ? "audio" : "videos"]}</span>
-                      <span className={cn("rounded-sm px-1.5 text-sm tabular-nums", active ? "bg-black/25" : "bg-secondary")}>{kindCount(kind)}</span>
+                      <span className={cn("rounded-sm px-1.5 text-sm tabular-nums", active ? "bg-selected-foreground/15" : "bg-secondary")}>{kindCount(kind)}</span>
                     </button>
                   </li>
                 );
@@ -264,7 +264,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
               </ul>
             </div>}
             {missing > 0 && <button type="button" onClick={() => { setFilter("missing"); setGroupFilter(null); setLabelFilter(null); }}
-              className="flex flex-col items-start gap-1 rounded-xl border border-[oklch(80%_.1_70)] bg-[oklch(97%_.03_80)] p-3 text-start text-sm text-[oklch(45%_.12_60)] hover:bg-[oklch(95%_.05_80)]">
+              className="flex flex-col items-start gap-1 rounded-xl border border-caution-border bg-caution-surface p-3 text-start text-sm text-caution hover:border-caution">
               <span className="flex items-center gap-2 font-semibold"><TriangleAlert className="size-4" aria-hidden="true" />
                 {missing === 1 ? copy.missingOne : copy.missing.replace("{count}", String(missing))}</span>
               <span className="underline underline-offset-4">{copy.showMissing}</span>

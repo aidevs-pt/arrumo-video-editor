@@ -67,6 +67,10 @@
     --color-selected: var(--selected);
     --color-anchor: var(--anchor);
     --color-selected-foreground: var(--selected-foreground);
+    --color-selected-accent: var(--selected-accent);
+    --color-caution: var(--caution);
+    --color-caution-surface: var(--caution-surface);
+    --color-caution-border: var(--caution-border);
     --color-workspace-panel: var(--workspace-panel);
     --radius-xs: var(--azulejo-radius-xs);
     --radius-thumb: var(--azulejo-radius-thumb);
@@ -87,6 +91,11 @@
     /* The chosen item in a list of filters or sections, and the hover of outline buttons. */
     --selected: var(--ink);
     --selected-foreground: var(--on-cobalt);
+    --selected-accent: var(--attention);
+    /* Notices that ask for attention without being an error. */
+    --caution: oklch(45% .12 60);
+    --caution-surface: oklch(97% .03 80);
+    --caution-border: oklch(80% .1 70);
     --workspace-panel: var(--sheet);
     --background: var(--paper);
     --foreground: var(--ink);
@@ -163,7 +172,13 @@
     --input: oklch(43% .05 268);
     --line-strong: oklch(43% .05 268);
     --selection: oklch(40% .1 268);
-    --selected: var(--primary);
+    /* The inverse of light mode's ink fill, so a selected section never reads as a second main action. */
+    --selected: var(--foreground);
+    --selected-foreground: var(--background);
+    --selected-accent: var(--primary);
+    --caution: oklch(85% .12 80);
+    --caution-surface: oklch(30% .06 70);
+    --caution-border: oklch(48% .1 70);
     --agent: oklch(24% .1 268);
     /* Matches darkSidebar in appearance.tsx, which paints the native window behind it. */
     --sidebar: oklch(24% .08 268);

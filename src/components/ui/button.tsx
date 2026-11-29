@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-[inset_0_1px_0_oklch(100%_0_0/16%),0_1px_2px_oklch(23%_.08_268/22%)] hover:bg-cobalt-deep disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:opacity-100",
+        default: "bg-primary text-primary-foreground shadow-[inset_0_1px_0_oklch(100%_0_0/16%),0_1px_2px_oklch(23%_.08_268/22%)] hover:bg-cobalt-deep disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:opacity-100 disabled:inset-ring disabled:inset-ring-border",
         outline:
           "border-foreground bg-card hover:bg-selected hover:text-selected-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input",
         secondary:
