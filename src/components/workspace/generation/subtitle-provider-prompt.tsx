@@ -56,7 +56,7 @@ export function useSubtitleProviderPrompt(workspaceId: number) {
           <AlertDialogTitle className="text-lg">{copy.subtitleProviderTitle}</AlertDialogTitle>
           <AlertDialogDescription className="text-pretty">{copy.subtitleProviderDescription}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="-mx-6 -mb-6 px-6 py-4 sm:items-center">
+        <AlertDialogFooter className="sm:flex -mx-6 -mb-6 px-6 py-4 sm:items-center">
           <AlertDialogCancel variant="ghost" className="sm:me-auto">{copy.subtitleProviderCancel}</AlertDialogCancel>
           <Button type="button" variant="outline" onClick={() => finish("without")}>{copy.subtitleProviderWithout}</Button>
           <AlertDialogAction onClick={setUp}>{copy.subtitleProviderSetUp}</AlertDialogAction>

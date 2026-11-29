@@ -219,7 +219,7 @@ export function AssetPicker({
           </ul>}
         </div>
         {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
-        <DialogFooter className="items-center sm:justify-between">
+        <DialogFooter className="sm:flex items-center sm:justify-between">
           <p className="text-sm text-muted-foreground tabular-nums">
             {multiple ? [chosen.length === 1 ? library.selectedOne : library.selected.replace("{count}", String(chosen.length)), limitNote].filter(Boolean).join(" · ") : ""}
           </p>

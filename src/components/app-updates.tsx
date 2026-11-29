@@ -62,7 +62,7 @@ export function UpdatePrompt() {
         {update?.notes && state !== "scheduled" && <ReleaseNotes notes={update.notes} />}
         {update && state !== "scheduled" && <a href={`https://github.com/aidevs-pt/arrumo-video-editor/releases/tag/v${update.version}`} target="_blank" rel="noreferrer" className="w-fit text-sm font-semibold text-anchor underline underline-offset-4">{copy.whatsNew}</a>}
         {state === "failed" && <Alert variant="destructive"><AlertDescription>{copy.failed}</AlertDescription></Alert>}
-        <AlertDialogFooter className="sm:flex-wrap">
+        <AlertDialogFooter className="sm:flex sm:flex-wrap">
           {state === "scheduled" ? <AlertDialogAction>{copy.done}</AlertDialogAction> : <>
             <AlertDialogCancel disabled={busy} className="sm:me-auto">{copy.later}</AlertDialogCancel>
             <Button variant="outline" disabled={busy} onClick={() => void install(false)}>{copy.onQuit}</Button>

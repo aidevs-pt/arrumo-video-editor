@@ -137,6 +137,8 @@ function PluginTour({ stops, replaying, onFinish }: { stops: Stop[]; replaying: 
           </div>
         </div>
         <div className="px-6 pt-6 pb-6 sm:px-8 sm:pb-8">
+          {/* Room for a two-line headline and three-line body, so the dialog keeps its size between stops. */}
+          <div className="min-h-52">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={stop.pluginId}
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
@@ -148,6 +150,7 @@ function PluginTour({ stops, replaying, onFinish }: { stops: Stop[]; replaying: 
               <DialogDescription className="mt-3 text-base text-foreground/80">{text(stop.body)}</DialogDescription>
             </motion.div>
           </AnimatePresence>
+          </div>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             {previous && (
               <Button variant="ghost" onClick={() => setIndex(index - 1)}>

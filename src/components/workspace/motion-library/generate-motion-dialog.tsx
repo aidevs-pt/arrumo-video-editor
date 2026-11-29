@@ -88,7 +88,7 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
           </Field>
           {working && <StatusNote>{making ? copy.componentGenerating : copy.generating}</StatusNote>}
           {failure && <Alert variant="destructive"><AlertDescription>{copy.generateErrors[failure]}</AlertDescription></Alert>}
-          <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+          <DialogFooter className="sm:flex flex-wrap gap-2 sm:justify-between">
             <AgentLogs workspaceId={workspaceId} size="default" />
             <span className="flex gap-2">
               <Button type="button" variant="outline" disabled={working} onClick={() => setOpen(false)}>{copy.cancel}</Button>

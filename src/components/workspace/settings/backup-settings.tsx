@@ -142,7 +142,7 @@ export function BackupSettings() {
             </dl>
             <p className="text-sm font-semibold text-destructive">{copy.replaceWarning}</p>
           </>}
-          <AlertDialogFooter className="items-center sm:-mx-6 sm:-mb-6">
+          <AlertDialogFooter className="sm:flex items-center sm:-mx-6 sm:-mb-6">
             <AlertDialogCancel variant="ghost">{copy.cancel}</AlertDialogCancel>
             <Button variant="outline" disabled={exporting} onClick={() => void exportBackup()}>
               <Download data-icon="inline-start" />{exporting ? copy.exporting : copy.exportFirst}
