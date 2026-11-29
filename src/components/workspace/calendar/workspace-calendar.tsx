@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ChevronLeft, CircleCheck, ChevronRight, GripVertical, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -197,7 +197,8 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
         </Alert> : !rows ? <Skeleton className="min-h-96" aria-label={copy.loading} /> : (
           <div className={cn("grid items-start gap-6", unscheduled.length > 0 && "2xl:grid-cols-[minmax(0,1fr)_18rem]")}>
             <div className="min-w-0">
-              <div className="hidden overflow-hidden rounded-xl border bg-card lg:grid lg:grid-cols-7">
+              {/* Weeks share the window's height, so a tall window shows a taller month instead of empty space below it. */}
+              <div style={{ "--weeks": cells.length / 7 } as CSSProperties} className="hidden overflow-hidden rounded-xl border bg-card lg:grid lg:grid-cols-7">
                 {Array.from({ length: 7 }, (_, index) => (
                   <div key={index} className="border-b px-3 py-2 text-sm text-muted-foreground">
                     {weekday.format(new Date(Date.UTC(2024, 0, index + 1)))}
@@ -214,7 +215,7 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                         setDropTarget(null);
                         void schedule(event.dataTransfer.getData("text/plain"), date);
                       }}
-                      className={cn("min-h-28 min-w-0 border-b p-2 transition-colors duration-150", (index + 1) % 7 !== 0 && "border-e",
+                      className={cn("min-h-28 min-w-0 border-b p-2 transition-colors duration-150 lg:min-h-[max(7rem,calc((100svh-21rem)/var(--weeks)))]", (index + 1) % 7 !== 0 && "border-e",
                         outside && "bg-secondary/60", dropTarget === date && "bg-accent")}>
                       <time dateTime={date} aria-current={date === today ? "date" : undefined}
                         className={cn("mb-1.5 inline-grid size-7 place-items-center rounded-sm text-sm tabular-nums aria-[current=date]:bg-primary aria-[current=date]:font-bold aria-[current=date]:text-primary-foreground",

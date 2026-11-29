@@ -230,12 +230,12 @@
   textarea:disabled {
     cursor: not-allowed;
   }
-  /* From 1600px of window width the whole interface grows with it, reaching 18px type at 2560px,
+  /* From 1440px of window width the whole interface grows with it, reaching 18px type at 2240px,
      so a maximized window fills with larger content rather than empty margins. Percentages keep
      the reader's own default text size as the base. */
   html {
     color-scheme: light;
-    font-size: clamp(100%, 0.2083vw + 79.17%, 112.5%);
+    font-size: clamp(100%, 0.25vw + 77.5%, 112.5%);
   }
   html.dark {
     color-scheme: dark;
