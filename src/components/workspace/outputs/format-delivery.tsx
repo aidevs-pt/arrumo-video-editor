@@ -79,6 +79,9 @@ export function FormatDelivery({
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<"saved" | "saveError" | "importReferenceError" | null>(null);
+  // Save turns cobalt only while something is unsaved, so the page keeps one main action.
+  const [dirty, setDirty] = useState(false);
+  const touch = () => { setResult(null); setDirty(true); };
   const heading = useRef<HTMLHeadingElement>(null);
   const { messages } = useLocale();
   const copy = messages.delivery;
@@ -172,6 +175,7 @@ export function FormatDelivery({
         await invoke("set_format_delivery", { workspaceId, formatId: format.id, settings });
       }
       setResult("saved");
+      setDirty(false);
     } catch {
       setResult("saveError");
     } finally {
@@ -195,6 +199,7 @@ export function FormatDelivery({
       setImages((current) => [...current, image]);
       if (target === "thumbnail") {
         setReferences((current) => [...current, image.id]);
+        setDirty(true);
       } else {
         setPortrait((current) => current?.source.type === "manual" ? {
           ...current,
@@ -232,6 +237,7 @@ export function FormatDelivery({
             onCheckedChange={(checked) => {
               setResult(null);
               setOverrides((current) => ({ ...current, [field]: checked }));
+              setDirty(true);
             }} />
           <FieldLabel htmlFor={`override-${field}`}>{copy.override}</FieldLabel>
         </Field>
@@ -265,7 +271,7 @@ export function FormatDelivery({
     );
     if (!delivery || !portrait) return <Skeleton className="m-4 h-40" role="status" aria-label={copy.loading} />;
     return (
-      <form aria-busy={pending} onSubmit={save} onChange={() => setResult(null)}>
+      <form aria-busy={pending} onSubmit={save} onChange={touch}>
         <fieldset disabled={pending} className="divide-y divide-border/70">
           {row(copy.rowThumbnails, copy.rowThumbnailsHint.replace("{format}", formatName), <>
             <label className="flex items-center gap-2 text-sm">
@@ -276,11 +282,11 @@ export function FormatDelivery({
             <Textarea name="thumbnail_guidance" aria-label={copy.thumbnail_guidance} defaultValue={delivery.supplemental.thumbnail_guidance}
               placeholder={copy.thumbnailGuidancePlaceholder} className="min-h-16" />
             <ThumbnailReferences id={`delivery-reference-${format.id}`} workspaceId={workspaceId} images={images} selected={references} copy={copy}
-              onChange={setReferences} onImport={() => void importReference("thumbnail")} />
+              onChange={(value) => { setReferences(value); touch(); }} onImport={() => void importReference("thumbnail")} />
           </>)}
           {showPortrait && row(copy.rowPortrait, copy.rowPortraitHint.replace("{format}", formatName),
             <PortraitFields workspaceId={workspaceId} value={portrait} profiles={profiles} images={images} copy={copy}
-              onChange={setPortrait} onImportReference={() => void importReference("portrait")} compact />)}
+              onChange={(value) => { setPortrait(value); touch(); }} onImportReference={() => void importReference("portrait")} compact />)}
           {row(copy.rowText, copy.rowTextHint, <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {count("titles", copy.titlesShort)}
             {count("descriptions", copy.descriptionsShort)}
@@ -293,7 +299,7 @@ export function FormatDelivery({
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox name="burned_captions" defaultChecked={delivery.supplemental.burned_captions} />{copy.burned_captions}
               </label>
-              <CaptionStyleDialog value={captionStyle} onChange={setCaptionStyle} format={format} copySources={otherFormats} loadStyle={styleOf} />
+              <CaptionStyleDialog value={captionStyle} onChange={(value) => { setCaptionStyle(value); touch(); }} format={format} copySources={otherFormats} loadStyle={styleOf} />
               <span className="text-sm text-muted-foreground">{captionSummary(captionStyle)}</span>
             </div>)}
           {row(copy.rowSpecs, copy.rowSpecsHint,
@@ -301,7 +307,7 @@ export function FormatDelivery({
           <div className="flex flex-wrap items-center justify-end gap-3 px-4 py-4 sm:px-5">
             {result === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
             {(result === "saveError" || result === "importReferenceError") && <Alert variant="destructive" role="alert"><AlertDescription>{copy[result]}</AlertDescription></Alert>}
-            <Button type="submit">{copy.save}</Button>
+            <Button type="submit" variant={dirty ? "default" : "outline"}>{copy.save}</Button>
           </div>
         </fieldset>
       </form>
@@ -334,13 +340,13 @@ export function FormatDelivery({
         </Field>
         {overridden("thumbnail_reference_ids")
           ? <ThumbnailReferences id={`delivery-reference-${format.id}`} workspaceId={workspaceId} images={images} selected={references} copy={copy}
-              onChange={setReferences} onImport={() => void importReference("thumbnail")} />
+              onChange={(value) => { setReferences(value); touch(); }} onImport={() => void importReference("thumbnail")} />
           : <p className="text-sm text-muted-foreground">{copy.thumbnail_reference_ids}: {workspace.thumbnail_reference_ids.length || copy.empty}</p>}
       </> },
       ...(showPortrait ? [{ key: "portrait", title: copy.rowPortraitFrom.replace("{format}", formatName), fields: ["portrait_derivatives" as const], workspaceValue: String(workspace.portrait_derivatives.count),
         body: overridden("portrait_derivatives")
           ? <PortraitFields workspaceId={workspaceId} value={portrait} profiles={profiles} images={images} copy={copy}
-              onChange={setPortrait} onImportReference={() => void importReference("portrait")} compact />
+              onChange={(value) => { setPortrait(value); touch(); }} onImportReference={() => void importReference("portrait")} compact />
           : <p className="text-sm text-muted-foreground">{copy.portraitCount}: {workspace.portrait_derivatives.count}</p> }] : []),
       { key: "text", title: copy.rowText, fields: ["titles", "descriptions", "tags"], workspaceValue: `${workspace.titles}, ${workspace.descriptions}`, body:
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -360,7 +366,7 @@ export function FormatDelivery({
           <label className="flex items-center gap-2 text-sm">
             <Checkbox name="burned_captions" defaultChecked={delivery.supplemental.burned_captions} disabled={!overridden("burned_captions")} />{copy.burned_captions}
           </label>
-          <CaptionStyleDialog value={captionStyle} onChange={setCaptionStyle} format={format} disabled={!overridden("caption_style")}
+          <CaptionStyleDialog value={captionStyle} onChange={(value) => { setCaptionStyle(value); touch(); }} format={format} disabled={!overridden("caption_style")}
             copySources={otherFormats} loadStyle={styleOf} />
           <span className="text-sm text-muted-foreground">{captionSummary(captionStyle)}</span>
         </div> },
@@ -371,6 +377,7 @@ export function FormatDelivery({
     const setGroup = (fields: (keyof Supplemental)[], on: boolean) => {
       setResult(null);
       setOverrides((current) => ({ ...current, ...Object.fromEntries(fields.map((field) => [field, on])) }));
+      setDirty(true);
     };
     const summary: [string, string, keyof Supplemental | null][] = [
       [copy.summaryAlways, copy.summaryVideoSubtitles, null],
@@ -388,7 +395,7 @@ export function FormatDelivery({
             <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{copy.alwaysShipsFormat.replace("{format}", formatName)}
           </p>
           {before}
-          <form aria-busy={pending} onSubmit={save} onChange={() => setResult(null)}>
+          <form aria-busy={pending} onSubmit={save} onChange={touch}>
           <fieldset disabled={pending} className="flex flex-col gap-4">
             {groups.map((group) => {
               const on = group.fields.some(overridden);
@@ -419,7 +426,7 @@ export function FormatDelivery({
             <div className="flex flex-wrap items-center justify-end gap-3">
               {result === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
               {(result === "saveError" || result === "importReferenceError") && <Alert variant="destructive" role="alert"><AlertDescription>{copy[result]}</AlertDescription></Alert>}
-              <Button type="submit">{copy.save}</Button>
+              <Button type="submit" variant={dirty ? "default" : "outline"}>{copy.save}</Button>
             </div>
           </fieldset>
           </form>
@@ -475,7 +482,7 @@ export function FormatDelivery({
             </CardContent>
           </Card>
           <WorkspaceForm  aria-labelledby="delivery-supplemental" aria-busy={pending}
-            onSubmit={save} onChange={() => setResult(null)}>
+            onSubmit={save} onChange={touch}>
             <h2 id="delivery-supplemental">{copy.supplemental}</h2>
             <fieldset disabled={pending}>
               <FieldGroup>
@@ -517,14 +524,14 @@ export function FormatDelivery({
                 {isProfile && !overridden("thumbnail_reference_ids") && <FieldLabel>{copy.thumbnail_reference_ids}</FieldLabel>}
                 {isProfile && overrideControl("thumbnail_reference_ids")}
                 {(!isProfile || overridden("thumbnail_reference_ids")) && (
-                  <ThumbnailReferences id="delivery-reference" workspaceId={workspaceId} images={images} selected={references} copy={copy} onChange={setReferences} onImport={() => void importReference("thumbnail")} />
+                  <ThumbnailReferences id="delivery-reference" workspaceId={workspaceId} images={images} selected={references} copy={copy} onChange={(value) => { setReferences(value); touch(); }} onImport={() => void importReference("thumbnail")} />
                 )}
                 {showPortrait && portrait && (
                   <FieldGroup>
                     {isProfile && !overridden("portrait_derivatives") && <FieldLabel>{copy.portrait_derivatives}</FieldLabel>}
                     {isProfile && overrideControl("portrait_derivatives")}
                     {(!isProfile || overridden("portrait_derivatives")) && (
-                      <PortraitFields workspaceId={workspaceId} value={portrait} profiles={profiles} images={images} copy={copy} onChange={setPortrait} onImportReference={() => void importReference("portrait")} />
+                      <PortraitFields workspaceId={workspaceId} value={portrait} profiles={profiles} images={images} copy={copy} onChange={(value) => { setPortrait(value); touch(); }} onImportReference={() => void importReference("portrait")} />
                     )}
                   </FieldGroup>
                 )}
@@ -532,7 +539,7 @@ export function FormatDelivery({
                 {(result === "saveError" || result === "importReferenceError") && (
                   <Alert variant="destructive"><AlertDescription>{copy[result]}</AlertDescription></Alert>
                 )}
-                <Button type="submit">{copy.save}</Button>
+                <Button type="submit" variant={dirty ? "default" : "outline"}>{copy.save}</Button>
               </FieldGroup>
             </fieldset>
           </WorkspaceForm>
