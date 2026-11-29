@@ -1829,10 +1829,12 @@ impl ActiveRender<'_> {
             featured,
         );
         // Featured music sits nearer the voice's level and gives way further while anyone speaks.
+        // A soft knee, a slow attack and a release longer than the pauses between lines keep the
+        // bed steady through a voice-over instead of pumping back up in every gap.
         let duck = if featured {
-            "threshold=0.015:ratio=20:attack=15:release=350"
+            "threshold=0.03:ratio=3:attack=150:release=1500:knee=6"
         } else {
-            "threshold=0.02:ratio=8:attack=20:release=400"
+            "threshold=0.03:ratio=4:attack=150:release=1500:knee=6"
         };
         self.run(
             command
