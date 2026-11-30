@@ -72,6 +72,8 @@ pub(crate) enum Motion {
     Wipe,
     /// Text words rise into place one after another; other layers fade.
     Words,
+    /// Text appears one character at a time, as if typed; other layers fade.
+    Type,
     /// Boxes grow from their left edge (wide boxes) or their bottom edge (tall ones), like bars
     /// in a chart; other layers fade.
     Grow,
@@ -276,7 +278,7 @@ pub(crate) fn spec_schema_with_clips(images: &[i64], clips: &[i64]) -> Value {
 /// Like `spec_schema_with_clips`, also letting layers play the workspace sound effects in `sounds`.
 pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i64]) -> Value {
     let assets: Vec<i64> = images.iter().chain(clips).copied().collect();
-    let motion = json!({"enum": ["none", "fade", "rise", "drop", "slide-left", "slide-right", "reveal", "wipe", "words", "grow"]});
+    let motion = json!({"enum": ["none", "fade", "rise", "drop", "slide-left", "slide-right", "reveal", "wipe", "words", "type", "grow"]});
     let unit = json!({"type": "number", "minimum": 0, "maximum": 1});
     let optional_color =
         json!({"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}]});
@@ -431,7 +433,9 @@ lines and 0.014 to 0.018 small labels. Layers paint in order, so put backgrounds
 start and end are seconds within the animation; enter and exit choose how a layer arrives and leaves. \
 Text: reveal raises each line from behind its baseline one after another and wipe uncovers lines \
 from left to right, polished choices for headlines; words raises the words one after another, the \
-liveliest choice for a hook or a caption (a reveal, wipe or words exit fades). Mark a word or short \
+liveliest choice for a hook or a caption; type shows the text one character at a time as if typed, \
+about 32 characters a second, for calm product statements and prompts (a reveal, wipe, words or type \
+exit fades). Mark a word or short \
 phrase as *emphasis* in the text and it is drawn in accent (a colour, or null to keep color); glow \
 adds a soft glow around the marked words, or the whole text when none is marked, best on dark \
 backgrounds. count makes the first number in the text count up from zero as the layer arrives, \
@@ -687,16 +691,16 @@ impl MotionSpec {
                 layer.radius = 0.0;
                 layer.shadow = false;
             }
-            // Word and grow entrances belong to text and boxes; elsewhere they fade.
+            // Word, type and grow entrances belong to text and boxes; elsewhere they fade.
             let enters = match layer.enter {
-                Motion::Words => layer.kind == LayerType::Text,
+                Motion::Words | Motion::Type => layer.kind == LayerType::Text,
                 Motion::Grow => layer.kind == LayerType::Box,
                 _ => true,
             };
             if !enters {
                 layer.enter = Motion::Fade;
             }
-            if matches!(layer.exit, Motion::Words | Motion::Grow) {
+            if matches!(layer.exit, Motion::Words | Motion::Type | Motion::Grow) {
                 layer.exit = Motion::Fade;
             }
             if layer.kind == LayerType::Video {
@@ -1075,6 +1079,7 @@ fn motion_expressions(layer: &Layer, width: u32, height: u32) -> (String, String
             | Motion::Reveal
             | Motion::Wipe
             | Motion::Words
+            | Motion::Type
             | Motion::Grow => ("0".into(), "0".into()),
         }
     };
@@ -1284,6 +1289,7 @@ impl LayerTarget<'_> {
                     let masked = matches!(layer.enter, Motion::Reveal | Motion::Wipe);
                     let rich = marked.contains(&true)
                         || layer.enter == Motion::Words
+                        || layer.enter == Motion::Type
                         || layer.glow
                         || layer.count;
                     if let (true, Some(face)) = (rich, &measured) {
@@ -1840,6 +1846,8 @@ impl LayerTarget<'_> {
 /// Seconds between the entrances of words in a word-by-word entrance, and how long each takes.
 const WORD_STAGGER: f64 = 0.06;
 const WORD_EASE: f64 = 0.6;
+/// How many characters a second typed text shows.
+const TYPE_PER_SECOND: f64 = 32.0;
 /// How many times a second a counting number changes, and the longest it counts for.
 const COUNT_STEPS_PER_SECOND: f64 = 15.0;
 const COUNT_SECONDS: f64 = 1.4;
@@ -1952,6 +1960,51 @@ impl LayerTarget<'_> {
                 at = end;
             }
         }
+        let typed = layer.enter == Motion::Type;
+        if typed {
+            // One piece per character, each placed after the measured width of the text before
+            // it, so kerning and spacing match the whole line.
+            pieces.clear();
+            let mut typed_so_far = 0usize;
+            let mut word = 0usize;
+            for (number, line) in text.lines.iter().enumerate() {
+                if Some(number) == counted {
+                    word += line.split_whitespace().count();
+                    continue;
+                }
+                let left = self.line_left(layer, text.face.width(line, font_px));
+                let mut in_word = false;
+                for (byte, character) in line.char_indices() {
+                    if character.is_whitespace() {
+                        if in_word {
+                            word += 1;
+                        }
+                        in_word = false;
+                    } else {
+                        in_word = true;
+                        let before = &line[..byte];
+                        pieces.push(Piece {
+                            text: character.to_string(),
+                            x: left
+                                + if before.is_empty() {
+                                    0.0
+                                } else {
+                                    text.face.width(before, font_px)
+                                },
+                            line: number,
+                            marked: text.marked.get(word).copied().unwrap_or(false),
+                            start: layer.start + typed_so_far as f64 / TYPE_PER_SECOND,
+                        });
+                    }
+                    typed_so_far += 1;
+                }
+                if in_word {
+                    word += 1;
+                }
+                // A line break reads as a short pause before the next line.
+                typed_so_far += 3;
+            }
+        }
         let line_y = |line: usize| text.top + text.line_height * line as f64 + text.inset;
         let (alpha, dx, dy) = motion_expressions(layer, self.width, self.height);
         // Exits apply to word-by-word text too; entrances are each word's own.
@@ -1976,6 +2029,13 @@ impl LayerTarget<'_> {
                     line_y(piece.line),
                     font_px * 0.3
                 ),
+            )
+        };
+        let typed_expressions = |piece: &Piece, scale: f64| {
+            (
+                format!("gte(t,{:.3})*{exit_alpha}", piece.start),
+                format!("({:.2}+({exit_dx}))*{scale}", piece.x),
+                format!("({:.2}+({exit_dy}))*{scale}", line_y(piece.line)),
             )
         };
         let plain_expressions = |piece: &Piece, scale: f64| {
@@ -2023,6 +2083,8 @@ impl LayerTarget<'_> {
                 write_text(&file, &piece.text)?;
                 let (mut a, x, y) = if words {
                     word_expressions(piece, 0.5)
+                } else if typed {
+                    typed_expressions(piece, 0.5)
                 } else {
                     plain_expressions(piece, 0.5)
                 };
@@ -2103,6 +2165,8 @@ impl LayerTarget<'_> {
                 write_text(&file, &piece.text)?;
                 let (a, x, y) = if words {
                     word_expressions(piece, 1.0)
+                } else if typed {
+                    typed_expressions(piece, 1.0)
                 } else {
                     plain_expressions(piece, 1.0)
                 };
@@ -3925,6 +3989,57 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
         };
         assert!(level(1.0) > -30.0, "the effect plays");
         assert!(level(5.0) < -60.0, "the effect stops after its limit");
+    }
+
+    #[test]
+    fn typed_text_appears_one_character_at_a_time() {
+        if crate::quiet_command(crate::media_tools::ffmpeg())
+            .arg("-version")
+            .launch_output()
+            .is_err()
+        {
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let mut value = answer();
+        value["durationSeconds"] = json!(3);
+        value["background"] = json!("#000000");
+        value["layers"] = json!([{"type": "text", "text": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+            "assetId": null, "x": 0.5, "y": 0.5, "width": 0.95, "height": 0.2, "size": 0.05,
+            "color": "#FFFFFF", "bold": true, "opacity": 1, "start": 0.5, "end": 3,
+            "enter": "type", "exit": "none", "align": "left", "radius": 0, "gradientTo": null,
+            "shadow": false, "font": "heading", "accent": null, "glow": false, "count": false,
+            "tilt": "none", "fitText": null}]);
+        let spec = MotionSpec::from_answer(&value, |_| true).unwrap();
+        assert_eq!(spec.layers[0].enter, Motion::Type);
+        let resolve = |_: i64| None;
+        render_spec(
+            &spec,
+            (640, 360),
+            directory.path(),
+            "out.mp4",
+            &resolve,
+            &BrandKit::default(),
+            &mut || Ok(()),
+        )
+        .unwrap();
+        // The share of the text row that is lit grows as the characters arrive.
+        let lit = |at: &str| {
+            let frame = crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-ss", at, "-i"])
+                .arg(directory.path().join("out.mp4"))
+                .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+                .launch_output()
+                .unwrap()
+                .stdout;
+            let columns: Vec<bool> = (0..640)
+                .map(|x| (160..200).any(|y| frame[y * 640 + x] > 128))
+                .collect();
+            columns.iter().rposition(|&on| on).unwrap_or(0)
+        };
+        let (early, middle, late) = (lit("0.3"), lit("0.95"), lit("2.5"));
+        assert_eq!(early, 0, "nothing is typed before the layer starts");
+        assert!(middle > 40 && middle + 120 < late, "{middle} then {late}");
     }
 
     #[test]
