@@ -101,7 +101,7 @@ The docs source lives in [arrumo-docs](https://github.com/aidevs-pt/arrumo-docs)
 
 | | |
 | --- | --- |
-| [![Meet Arrumo](https://img.youtube.com/vi/0O-GpZJCyO8/mqdefault.jpg)](https://youtu.be/0O-GpZJCyO8)<br>Meet Arrumo | [![Arrumo + Higgsfield: a launch film made entirely in Arrumo](https://img.youtube.com/vi/BsdBhUCV3po/mqdefault.jpg)](https://youtu.be/BsdBhUCV3po)<br>Arrumo + Higgsfield: a launch film made entirely in Arrumo |
+| [![Meet Arrumo](https://img.youtube.com/vi/0O-GpZJCyO8/mqdefault.jpg)](https://youtu.be/0O-GpZJCyO8)<br>Meet Arrumo | [![Arrumo + Higgsfield plugin](https://img.youtube.com/vi/BsdBhUCV3po/mqdefault.jpg)](https://youtu.be/BsdBhUCV3po)<br>Arrumo + Higgsfield plugin |
 | [![From brief to finished video](https://img.youtube.com/vi/l4gjf3jTlhU/mqdefault.jpg)](https://youtu.be/l4gjf3jTlhU)<br>From brief to finished video | [![Your brand in Arrumo](https://img.youtube.com/vi/8mWCSljp_cg/mqdefault.jpg)](https://youtu.be/8mWCSljp_cg)<br>Your brand in Arrumo |
 
 ## Develop
