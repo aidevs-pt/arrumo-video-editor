@@ -3,7 +3,7 @@
 import { TabNav } from "@/components/ui/tab-nav";
 import { ColorPicker } from "@/components/workspace/color-picker";
 import { invoke } from "@tauri-apps/api/core";
-import { Palette, Pencil, Wand } from "lucide-react";
+import { Palette, Pencil, WandSparkles } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -124,7 +124,7 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
           <ProfileColor workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
           <Button asChild>
             <Link href={`${workspaceHref("drafts", workspaceId, profile.id)}&compose=1`}>
-              <Wand data-icon="inline-start" />{copy.generateHere}
+              <WandSparkles data-icon="inline-start" />{copy.generateHere}
             </Link>
           </Button>
         </div>

@@ -2,7 +2,7 @@
 
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, Plus, RectangleHorizontal, RectangleVertical, Wand } from "lucide-react";
+import { ArrowRight, Plus, RectangleHorizontal, RectangleVertical, WandSparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -87,7 +87,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
             <Link href={`${workspaceHref("drafts", workspaceId)}&compose=scratch`}>{messages.videoCatalog.scratch}</Link>
           </Button>
           <Button asChild>
-            <Link href={`${workspaceHref("drafts", workspaceId)}&compose=1`}><Wand data-icon="inline-start" />{messages.videoCatalog.generate}</Link>
+            <Link href={`${workspaceHref("drafts", workspaceId)}&compose=1`}><WandSparkles data-icon="inline-start" />{messages.videoCatalog.generate}</Link>
           </Button>
         </div>
       </header>

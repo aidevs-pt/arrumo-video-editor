@@ -3,7 +3,7 @@
 import { TabNav } from "@/components/ui/tab-nav";
 import { PageHeader } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
-import { Wand } from "lucide-react";
+import { WandSparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -56,7 +56,7 @@ export function VideoCatalogHeader({ workspaceId, active, count }: {
       <PageHeader title={copy.title} description={copy.description} className="mb-0">
         <Button asChild>
           <Link href={`${workspaceHref("drafts", workspaceId)}&compose=1`}>
-            <Wand data-icon="inline-start" />{copy.generate}
+            <WandSparkles data-icon="inline-start" />{copy.generate}
           </Link>
         </Button>
       </PageHeader>

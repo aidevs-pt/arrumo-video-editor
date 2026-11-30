@@ -3,7 +3,7 @@
 import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openFiles } from "@tauri-apps/plugin-dialog";
-import { AudioLines, Clapperboard, ImageIcon, Images, Info, Music, Upload, Wand, Volume2, X } from "lucide-react";
+import { AudioLines, Clapperboard, ImageIcon, Images, Info, Music, Upload, WandSparkles, Volume2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -236,7 +236,7 @@ export function GenerateAssetDialog({ workspaceId, disabled, onCreated, imagesOn
 
   return <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
     <DialogTrigger asChild>
-      <Button variant="outline" disabled={disabled}><Wand data-icon="inline-start" />
+      <Button variant="outline" disabled={disabled}><WandSparkles data-icon="inline-start" />
         {imagesOnly && inOrder[0] ? copy.openWith.replace("{provider}", name(inOrder[0])) : copy.open}</Button>
     </DialogTrigger>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">

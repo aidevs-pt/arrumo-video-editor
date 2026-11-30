@@ -2,7 +2,7 @@
 
 import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
-import { Blocks, Shapes, Wand } from "lucide-react";
+import { Blocks, Shapes, WandSparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -55,13 +55,13 @@ export function GenerateMotionDialog<Item>({ workspaceId, profileId, basedOn, co
     }
   }
 
-  const Icon = making ? Blocks : Wand;
+  const Icon = making ? Blocks : WandSparkles;
   const action = basedOn ? copy.changeWithAgent : copy.generate;
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!working) { setFailure(undefined); setOpen(next); } }}>
       <DialogTrigger asChild>
         <Button type="button" variant={basedOn || secondary ? "outline" : "default"} disabled={disabled} className={className}>
-          <Wand data-icon="inline-start" />{action}
+          <WandSparkles data-icon="inline-start" />{action}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">

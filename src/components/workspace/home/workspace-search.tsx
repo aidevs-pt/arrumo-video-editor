@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { CalendarDays, Film, House, Images, Layers, PenLine, Plus, Puzzle, Search, Settings2, Shapes, Wand } from "lucide-react";
+import { CalendarDays, Film, House, Images, Layers, PenLine, Plus, Puzzle, Search, Settings2, Shapes, WandSparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,7 @@ export function WorkspaceSearch({ workspaceId }: { workspaceId: number }) {
     { id: "settings", label: messages.agentSettings.title, icon: Settings2, href: `/settings?workspace=${workspaceId}` },
   ];
   const creates = [
-    { id: "generate", label: messages.videoCatalog.generate, icon: Wand, href: `${workspaceHref("drafts", workspaceId)}&compose=1` },
+    { id: "generate", label: messages.videoCatalog.generate, icon: WandSparkles, href: `${workspaceHref("drafts", workspaceId)}&compose=1` },
     { id: "scratch", label: messages.videoCatalog.scratch, icon: PenLine, href: `${workspaceHref("drafts", workspaceId)}&compose=scratch` },
     { id: "profile", label: messages.profiles.newProfile, icon: Plus, href: `${workspaceHref("profiles", workspaceId)}&new=1` },
   ];
