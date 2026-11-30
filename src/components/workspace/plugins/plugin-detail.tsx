@@ -1,6 +1,6 @@
 "use client";
 
-import { BackLink, pageTitleClass } from "@/components/workspace/layout";
+import { BackLink, BackRow, pageTitleClass } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { Play } from "lucide-react";
 import Link from "next/link";
@@ -87,8 +87,14 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
 
   return (
     <div className="flex flex-col gap-8">
-      <BackLink href={backHref}>{copy.back}</BackLink>
-      <header className="flex flex-wrap items-end justify-between gap-6">
+      <header className="flex flex-col">
+        <BackRow back={<BackLink href={backHref}>{copy.back}</BackLink>}>
+          {Boolean(manifest.introduction) && entry.active && <Button variant="outline" onClick={() => replayPluginTour([pluginId])}>
+            <Play data-icon="inline-start" />{pluginTour.replayOne}
+          </Button>}
+          <Switch checked={entry.active} disabled={saving} onCheckedChange={setActive}
+            aria-label={(entry.active ? copy.turnOff : copy.turnOn).replace("{plugin}", name)} />
+        </BackRow>
         <div className="flex min-w-0 max-w-2xl flex-col gap-3">
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant="secondary">{entry.bundled ? copy.bundled : copy.installed}</Badge>
@@ -100,13 +106,6 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
           </h1>
           <p className="text-lg text-muted-foreground">{pluginText.description(pluginId, manifest.description)}</p>
           {pluginText.iconNotice(pluginId) && <p className="text-xs text-muted-foreground">{pluginText.iconNotice(pluginId)}</p>}
-        </div>
-        <div className="ml-auto flex items-center gap-3">
-          {Boolean(manifest.introduction) && entry.active && <Button variant="outline" onClick={() => replayPluginTour([pluginId])}>
-            <Play data-icon="inline-start" />{pluginTour.replayOne}
-          </Button>}
-          <Switch checked={entry.active} disabled={saving} onCheckedChange={setActive}
-            aria-label={(entry.active ? copy.turnOff : copy.turnOn).replace("{plugin}", name)} />
         </div>
       </header>
       {!entry.active && <p className="-mt-4 max-w-2xl text-sm text-muted-foreground">{copy.offHint}</p>}

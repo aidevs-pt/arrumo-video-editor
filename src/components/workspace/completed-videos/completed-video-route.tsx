@@ -20,12 +20,11 @@ export function CompletedVideoRoute() {
 
   return (
     <WorkspaceShell>
-      {/* A file page leads back to its video instead, from the detail. */}
-      {!file && <BackLink href={workspaceHref("videos", workspace.id)}>{messages.studio.videos}</BackLink>}
       {/^[1-9]\d*$/.test(rawRun) && Number.isSafeInteger(runId) ? (
         <CompletedVideoDetail key={`${workspace.id}-${runId}-${formatId}`} workspaceId={workspace.id} runId={runId} initialFormatId={formatId} file={file} />
       ) : (
         <>
+          <BackLink href={workspaceHref("videos", workspace.id)}>{messages.studio.videos}</BackLink>
           <PageHeader title={messages.completedVideo.details} />
           <Alert variant="destructive"><AlertDescription>{messages.completedVideo.loadError}</AlertDescription></Alert>
         </>

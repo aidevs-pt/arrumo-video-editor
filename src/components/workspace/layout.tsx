@@ -89,6 +89,17 @@ export function BackLink({ href, onClick, disabled, onColor, children }: {
     : <Button type="button" variant="ghost" className={className} disabled={disabled} onClick={onClick}>{content}</Button>;
 }
 
+/** The row above a page title: the back link at the start and the page's actions at the end, so
+ * the title below can use the full width. */
+export function BackRow({ back, children }: { back: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 *:mb-0">
+      {back}
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
 /** Placeholder shapes while a page or section loads, in the shape of what will arrive. */
 export function LoadingShapes({ label, shape, className }: { label: string; shape: "text" | "tiles" | "cards" | "rows" | "page"; className?: string }) {
   return (
