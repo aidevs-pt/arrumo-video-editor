@@ -50,7 +50,6 @@ export function AgentMessage({ agentId, agent, mood, state, text, moreLabel, les
       <span className="relative mt-1 shrink-0">
         <PluginIcon pluginId={agentId} tone="dark" className="size-11" />
         <span aria-hidden="true" className="absolute -end-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-agent">
-          {mood === "working" && !reduceMotion && <span className={cn("absolute size-2.5 animate-ping rounded-full opacity-60", dot[mood])} />}
           <span className={cn("relative size-2.5 rounded-full transition-colors duration-300", dot[mood])} />
         </span>
       </span>
