@@ -21,7 +21,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { BackLink, PageHeader, pageTitleClass } from "@/components/workspace/layout";
+import { BackLink, BackRow, PageHeader, pageTitleClass } from "@/components/workspace/layout";
+import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { completedVideoHref, workspaceHref, type CompletedFile } from "../home/workspace-links";
@@ -78,7 +79,7 @@ type CompletedVideo = {
 };
 
 export function CompletedVideoDetail({ workspaceId, runId, initialFormatId, file }: { workspaceId: number; runId: number; initialFormatId: number; file?: CompletedFile }) {
-  const { messages: { completedVideo: copy, queue } } = useLocale();
+  const { messages: { completedVideo: copy, queue, studio } } = useLocale();
   const [video, setVideo] = useState<CompletedVideo>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -101,6 +102,7 @@ export function CompletedVideoDetail({ workspaceId, runId, initialFormatId, file
   if (!video) {
     return (
       <>
+        <BackLink href={workspaceHref("videos", workspaceId)}>{studio.videos}</BackLink>
         <PageHeader title={copy.details} />
         {loadError ? (
           <Alert variant="destructive">
@@ -239,17 +241,17 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const outputFormat = formats.find(({ format }) => format.id === (mediaOutput?.format_id ?? textOutput?.format_id))?.format;
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);
     return <>
-      {backToVideo}
+      <BackRow back={backToVideo}>
+        {attachmentId !== undefined && mediaOutput && <DetachCompletedMedia key={attachmentId}
+          workspaceId={workspaceId} runId={runId} attachmentId={attachmentId} name={mediaOutput.name}
+          onDetached={() => {
+            onDetach(attachmentId);
+            router.replace(completedVideoHref(workspaceId, runId, selected?.format_id));
+          }} />}
+      </BackRow>
       {/* Text files read by what they are ("Title 2"); the file name stays as the caption. */}
       <PageHeader title={<span className="hyphens-none wrap-anywhere">{textOutput && textIndex !== undefined ? textName(textOutput, textIndex) : filename}</span>}
-        description={<>{savedTitle}{outputFormat && `, ${outputFormat.name}`}{textOutput && <span className="mt-1 block text-sm">{filename}</span>}</>}>
-          {attachmentId !== undefined && mediaOutput && <DetachCompletedMedia key={attachmentId}
-            workspaceId={workspaceId} runId={runId} attachmentId={attachmentId} name={mediaOutput.name}
-            onDetached={() => {
-              onDetach(attachmentId);
-              router.replace(completedVideoHref(workspaceId, runId, selected?.format_id));
-            }} />}
-      </PageHeader>
+        description={<>{savedTitle}{outputFormat && `, ${outputFormat.name}`}{textOutput && <span className="mt-1 block text-sm">{filename}</span>}</>} />
       {mediaOutput ? <SupplementalMediaPreview key={file}
         workspaceId={workspaceId} runId={runId} index={mediaIndex} media={mediaOutput} />
         : textOutput ? <article className="w-full max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-xl border bg-card p-5">
@@ -293,9 +295,18 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        {/* A basis, so narrow windows wrap the buttons below the title instead of squeezing it. */}
-        <div className="flex min-w-0 flex-1 basis-[min(100%,24rem)] flex-col gap-2">
+      <BackRow back={<BackLink href={workspaceHref("videos", workspaceId)}>{studio.videos}</BackLink>}>
+        <Button disabled={Boolean(action)} onClick={() => void exportZip()}>
+          <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
+        </Button>
+        <ConfirmTitleDelete title={savedTitle} disabled={Boolean(action)} copy={copy}
+          onConfirm={(confirmedTitle) => invoke<boolean>("delete_completed_video", {
+            workspaceId, runId, confirmedTitle,
+          })}
+          onDelete={() => router.replace(workspaceHref("videos", workspaceId))} />
+      </BackRow>
+      <div className="mb-4 border-b pb-4">
+        <div className="flex min-w-0 flex-col gap-2">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
             {snapshot.profile && <span className="flex items-center gap-2">
               <ProfileSwatch color={snapshot.profile.color} />
@@ -306,17 +317,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
               {completedAt ? copy.completedAt.replace("{date}", completedAt) : queue.completed}
             </span>
           </p>
-          <h1 className={pageTitleClass()}>{savedTitle}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={Boolean(action)} onClick={() => void exportZip()}>
-            <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
-          </Button>
-          <ConfirmTitleDelete title={savedTitle} disabled={Boolean(action)} copy={copy}
-            onConfirm={(confirmedTitle) => invoke<boolean>("delete_completed_video", {
-              workspaceId, runId, confirmedTitle,
-            })}
-            onDelete={() => router.replace(workspaceHref("videos", workspaceId))} />
+          <h1 className={cn(pageTitleClass(), "max-w-[40ch] text-balance")}>{savedTitle}</h1>
         </div>
       </div>
       {error === "exportError" && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
