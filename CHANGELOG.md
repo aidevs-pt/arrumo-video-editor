@@ -2,6 +2,15 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.17 (2026-11-30)
+
+### Fixes
+
+- Keep clip layers on the frame grid (#143)
+- Offer the approved plan's clips to the preview stage (#141)
+- Compile the markdown editor's tooltip classes (#139)
+- Limit peaks before the loudness pass (#137)
+
 ## 0.1.16 (2026-11-30)
 
 ### Fixes
