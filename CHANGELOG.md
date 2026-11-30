@@ -2,6 +2,15 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.16 (2026-11-30)
+
+### Fixes
+
+- Put page actions on the back link's row (#135)
+- Use the wand-with-sparkles icon for generate actions (#133)
+- Steady the shell and tidy three controls (#131)
+- Simplify the run page header and stage track (#130)
+
 ## 0.1.15 (2026-11-30)
 
 ### New
