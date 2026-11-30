@@ -597,23 +597,17 @@ impl WorkspaceStore {
                         "{framed}\nThe attached images are references the creator chose for this image: use them as the description asks."
                     ),
                 };
-                // A provider that refuses the references still gets a plain request.
+                // An image that ignored the references would not be what was asked for, so a
+                // refusal is reported (and the next provider tried) rather than retried without them.
                 request_image(
                     &client, &adapter, &call, &model, ratio, &guided, &secret, attached,
                 )
                 .map(|image| (image, attached.len()))
-                .or_else(|_| {
-                    request_image(
-                        &client,
-                        &adapter,
-                        &call,
-                        &model,
-                        ratio,
-                        &framed,
-                        &secret,
-                        &[],
-                    )
-                    .map(|image| (image, 0))
+                .map_err(|error| {
+                    io::Error::other(format!(
+                        "{provider} could not use the {} reference images: {error}",
+                        attached.len()
+                    ))
                 })
             };
             match result {
@@ -894,6 +888,27 @@ impl WorkspaceStore {
         )
     }
 
+    /// Loads image references with the same loader as video references, so both follow one set
+    /// of limits and a reference that can't be sent is an error rather than silently left out.
+    fn image_references(
+        &self,
+        database: &Path,
+        workspace_id: i64,
+        reference_ids: &[i64],
+    ) -> io::Result<Vec<ReferencePicture>> {
+        self.reference_media(database, workspace_id, reference_ids)?
+            .into_iter()
+            .map(|media| {
+                (media.kind == crate::provider_media::MediaKind::Image)
+                    .then_some(ReferencePicture {
+                        mime: media.mime,
+                        bytes: media.bytes,
+                    })
+                    .ok_or_else(|| io::Error::other("Image references must be images"))
+            })
+            .collect()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn store_generated_image(
         &self,
@@ -907,15 +922,7 @@ impl WorkspaceStore {
         reference_use: ReferenceUse,
         model: Option<&str>,
     ) -> Result<GeneratedAsset, Box<dyn Error>> {
-        let root = crate::asset_root(database);
-        let references: Vec<ReferencePicture> = reference_ids
-            .iter()
-            .filter_map(|id| self.image_preview(&root, workspace_id, *id).ok().flatten())
-            .map(|preview| ReferencePicture {
-                mime: preview.mime,
-                bytes: preview.bytes,
-            })
-            .collect();
+        let references = self.image_references(database, workspace_id, reference_ids)?;
         let image = self.generate_image(
             workspace_id,
             order,
@@ -1158,6 +1165,40 @@ fn request_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_references_load_like_video_references_and_never_go_missing() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let root = crate::asset_root(&database);
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        // Larger than the old 4 MB preview limit that used to drop references silently.
+        let large = temp.path().join("large.png");
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.resize(5 * 1024 * 1024, 0);
+        std::fs::write(&large, &png).unwrap();
+        let clip = temp.path().join("clip.mp4");
+        std::fs::write(&clip, b"\0\0\0\x18ftypisom\0\0\0\0").unwrap();
+        let image = store.import_asset(&root, workspace, &large).unwrap().id;
+        let video = store.import_asset(&root, workspace, &clip).unwrap().id;
+
+        let loaded = store
+            .image_references(&database, workspace, &[image])
+            .unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].mime, "image/png");
+        assert!(
+            store
+                .image_references(&database, workspace, &[video])
+                .is_err()
+        );
+        assert!(
+            store
+                .image_references(&database, workspace, &[999])
+                .is_err()
+        );
+    }
 
     #[test]
     fn unmapped_ratios_are_drawn_at_the_nearest_mapped_one() {

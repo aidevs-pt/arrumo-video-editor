@@ -40,7 +40,17 @@ fn read_plugin_invocation_input() -> Result<serde_json::Value, Box<dyn Error>> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    let mut arguments: Vec<_> = env::args_os().skip(1).collect();
+    // Media paths derive from the database path and must be canonical, so a relative one (as
+    // from a shell) is resolved first. The file itself may not exist yet; its folder must.
+    if let Some(database) = arguments.first_mut() {
+        let path = std::path::absolute(&*database)?;
+        if let (Some(folder), Some(name)) = (path.parent(), path.file_name())
+            && let Ok(folder) = dunce::canonicalize(folder)
+        {
+            *database = folder.join(name).into_os_string();
+        }
+    }
     match arguments.as_slice() {
         [database, command, port] if command == "a2a" => {
             if io::stdin().is_terminal() {
