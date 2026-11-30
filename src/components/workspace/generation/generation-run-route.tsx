@@ -14,8 +14,7 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
-import { GenerationRunControls, GenerationRunPanels, RunStatus, runNeedsReview, runTitle, type Run, type RunAction } from "./generation-run-row";
-import { ProfileSwatch } from "@/components/workspace/profile-swatch";
+import { GenerationRunControls, GenerationRunPanels, runNeedsReview, runTitle, type Run, type RunAction } from "./generation-run-row";
 
 export function GenerationRunRoute() {
   const { workspace } = useWorkspaceCatalog();
@@ -81,20 +80,10 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
       <GeneratingFlow working={run?.state === "running" && !runNeedsReview(run)}
         className="absolute inset-x-0 top-0 -z-10 h-[min(100%,44rem)] [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
       <WorkspaceShell className="flex max-w-[120rem] flex-col gap-5">
-        <header className="grid items-end gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="flex min-w-0 flex-col items-start gap-3">
+        <header className="flex min-w-0 flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <BackLink onColor href={workspaceHref("generations", workspaceId)}>{messages.studio.videos}</BackLink>
-            {profile && <span className="flex items-center gap-2 text-sm font-semibold text-white/90">
-              <ProfileSwatch color={profile.color} className="ring-1 ring-white/60" />
-              {profile.name}
-            </span>}
-            {run && <span className="[&_[data-slot=badge][data-variant=destructive]]:bg-destructive [&_[data-slot=badge][data-variant=destructive]]:text-destructive-foreground [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}
-            <h1 className={cn(pageTitleClass(), "max-w-[24ch] text-balance wrap-anywhere")}>
-              {run ? runTitle(run) : copy.runDetail}
-            </h1>
-          </div>
-          {run && (
-            <div className="flex flex-wrap items-center gap-2 self-end [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white">
+            {run && (
               <GenerationRunControls run={run} disabled={pending} onControl={control}
                 deleteMenu={(open, setOpen) => <ConfirmTitleDelete title={runTitle(run)} disabled={pending} copy={copy} hideTrigger
                   open={open} onOpenChange={setOpen}
@@ -102,8 +91,11 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
                     workspaceId, runId: run.id, confirmedTitle,
                   })}
                   onDelete={() => router.replace(workspaceHref("generations", workspaceId))} />} />
-            </div>
-          )}
+            )}
+          </div>
+          <h1 className={cn(pageTitleClass(), "max-w-[40ch] text-balance wrap-anywhere")}>
+            {run ? runTitle(run) : copy.runDetail}
+          </h1>
         </header>
         {problem && <Alert variant="destructive"><AlertDescription>{problem}</AlertDescription>
           {loadError && run !== null && <Button type="button" variant="outline" onClick={() => setAttempt((value) => value + 1)}>{messages.workspaces.retry}</Button>}

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, TriangleAlert } from "lucide-react";
-import { animate, AnimatePresence, motion, useMotionValue, useReducedMotionConfig, useTransform } from "motion/react";
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotionConfig, useTransform, type ValueAnimationTransition } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -120,6 +120,14 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, startedAt, s
   const startedAtRef = useRef(startedAt);
   useEffect(() => { startedAtRef.current = startedAt; });
   const [arrived, setArrived] = useState(false);
+  // Every fill animation goes through here, so a late working tick can't keep moving a finished stage.
+  const motionRef = useRef<{ stop: () => void } | undefined>(undefined);
+  function glide(target: number, options?: ValueAnimationTransition<number>) {
+    motionRef.current?.stop();
+    motionRef.current = undefined;
+    if (reduceMotion || !options) fill.set(target);
+    else motionRef.current = animate(fill, target, { ...options, onComplete: () => fill.set(target) });
+  }
 
   useEffect(() => {
     const from = previous.current;
@@ -136,15 +144,14 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, startedAt, s
     // A phase change usually arrives with a large render (a review or the finished video), so the
     // sweep starts just after it rather than losing its first frames to it. Stages that finish
     // together, when the whole run completes, fill one after another from the start.
-    const control = reduceMotion || duration === 0 ? (fill.set(target), undefined) : animate(fill, target, { duration, delay: 0.2 + (from === "upcoming" && phase === "done" ? index * 0.09 : 0), ease: target < fill.get() ? [0.65, 0, 0.35, 1] : [...ease] });
-    if (phase !== "working") return () => control?.stop();
+    glide(target, duration === 0 ? undefined : { duration, delay: 0.2 + (from === "upcoming" && phase === "done" ? index * 0.09 : 0), ease: target < fill.get() ? [0.65, 0, 0.35, 1] : [...ease] });
+    // A finished or stopped stage lands on its target even if the sweep is cut short.
+    if (phase !== "working") return () => { motionRef.current?.stop(); fill.set(target); };
     // While the agent works, the fill glides from one second's estimate to the next.
     const timer = setInterval(() => {
-      const value = fillFor("working", stage, clock.current, Date.now() / 1000);
-      if (reduceMotion) fill.set(value);
-      else animate(fill, value, { duration: 1, ease: "linear" });
+      glide(fillFor("working", stage, clock.current, Date.now() / 1000), { duration: 1, ease: "linear" });
     }, reduceMotion ? 5000 : 1000);
-    return () => { control?.stop(); clearInterval(timer); };
+    return () => { motionRef.current?.stop(); clearInterval(timer); };
     // startedAt is read through a ref: its arrival alone must not count as a phase change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, stage, key, fill, reduceMotion, index]);
@@ -155,9 +162,7 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, startedAt, s
     if (seeded === clock.current) return;
     fresh.current = false;
     save(seeded);
-    const target = fillFor("working", stage, seeded, Date.now() / 1000);
-    if (reduceMotion) fill.set(target);
-    else animate(fill, target, { duration: 0.7, ease: [...ease] });
+    glide(fillFor("working", stage, seeded, Date.now() / 1000), { duration: 0.7, ease: [...ease] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startedAt]);
 
@@ -202,8 +207,7 @@ function Segment({ runId, index, stage, label, phase, reduceMotion, startedAt, s
             exit={reduceMotion ? undefined : { opacity: 0, transition: { duration: 0.3, delay: 0.5 } }}
             className={cn("pointer-events-none absolute inset-x-0 -top-1 bottom-0 overflow-hidden", phase === "review" && !reduceMotion && "track-head-pulse")}>
             <motion.span style={{ transform: head }} className="absolute inset-0 will-change-transform">
-              {/* A bar through the stage box and a tick on the ruler, leaving the stage name readable. */}
-              <span className={cn("absolute start-0 top-0 h-10 w-[3px] rounded-full transition-colors duration-300", headByPhase[phase])} />
+              {/* The box's own fill shows progress, so the playhead is only a tick on the ruler. */}
               <span className={cn("absolute start-0 bottom-0 h-1.5 w-[3px] transition-colors duration-300", headByPhase[phase])} />
             </motion.span>
           </motion.span>
