@@ -2,8 +2,10 @@
 
 import { motion } from "motion/react";
 
-/** Classes for a sidebar link whose active state is drawn by NavPill. */
-export const navItemClass = "relative isolate h-9 rounded-lg pe-3 data-active:font-bold data-active:text-sidebar-primary-foreground data-active:hover:bg-transparent data-active:hover:text-sidebar-primary-foreground";
+/** Classes for a sidebar link whose active state is drawn by NavPill. The label changes colour as
+ * the pill arrives under it, not when it sets off, so it never sits light on light or dark on dark:
+ * the new link waits for the pill, the old one lets go soon after it leaves. */
+export const navItemClass = "relative isolate h-9 rounded-lg pe-3 transition-[width,height,padding,color] duration-150 delay-[40ms] data-active:delay-[140ms] motion-reduce:transition-none data-active:font-bold data-active:text-sidebar-primary-foreground data-active:hover:bg-transparent data-active:hover:text-sidebar-primary-foreground";
 
 /** The light pill behind the active sidebar link. There is one per sidebar, so it slides from the
  * old link to the new one; reduced motion moves it at once. */

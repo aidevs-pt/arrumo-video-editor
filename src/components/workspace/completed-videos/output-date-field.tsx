@@ -82,8 +82,9 @@ export function OutputDateField({ workspaceId, runId, formatId, savedDate, onSav
             <PopoverTrigger asChild>
               <Button id={id} type="button" variant="outline" size="sm" disabled={pending}
                 className="w-fit justify-start font-semibold tabular-nums">
-                <CalendarDays data-icon="inline-start" className="text-muted-foreground" />
-                <span className={selected ? undefined : "font-normal text-muted-foreground"}>{label}</span>
+                {/* Faded by opacity, not a fixed grey, so they follow the button's colour on hover. */}
+                <CalendarDays data-icon="inline-start" className="opacity-70" />
+                <span className={selected ? undefined : "font-normal opacity-75"}>{label}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
