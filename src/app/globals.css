@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./azulejo-tokens.css";
+@source "../../node_modules/@editorcn/editor/dist";
 
 @custom-variant dark (&:is(.dark *));
 /* Disabled controls keep the not-allowed cursor, so they must not take hover styles. */
