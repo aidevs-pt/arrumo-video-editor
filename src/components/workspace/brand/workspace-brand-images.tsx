@@ -115,7 +115,7 @@ export function WorkspaceBrandImages({ workspaceId }: {
     return (
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id={`brand-${role}-title`} className="text-[1.75rem]">{copy[role]}</h2>
+          <h2 id={`brand-${role}-title`} className="section-title">{copy[role]}</h2>
           <p className="text-muted-foreground">{copy[role === "style" ? "styleHint" : "identityHint"]}</p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -1,18 +1,18 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { AudioLines, Check, Film, ImageIcon, Layers, Search, TriangleAlert, Upload } from "lucide-react";
+import { AudioLines, Check, Film, ImageIcon, Layers, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
-import { AssetThumbnail } from "./asset-thumbnail";
+import { AssetThumbnail, libraryFit } from "./asset-thumbnail";
 import type { Asset, AssetOrganization, MediaKind } from "./workspace-assets";
 
 const kindIcons = { image: ImageIcon, audio: AudioLines, video: Film };
@@ -160,11 +160,7 @@ export function AssetPicker({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-48 flex-1">
-            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" value={search} placeholder={library.search} aria-label={library.search} className="ps-8"
-              onChange={(event) => setSearch(event.target.value)} />
-          </div>
+          <SearchField value={search} onChange={setSearch} label={library.search} className="min-w-48 flex-1" />
           {kinds.length > 1 && <ToggleGroup type="single" variant="outline" size="sm" value={kind} aria-label={library.kinds}
             onValueChange={(next) => { if (next) setKind(next as MediaKind | "all"); }}>
             <ToggleGroupItem value="all"><Layers aria-hidden="true" />{library.all}</ToggleGroupItem>
@@ -204,8 +200,8 @@ export function AssetPicker({
                     "focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                     selected ? "border-primary" : "border-transparent hover:border-border")}>
                   <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
-                    fit={asset.kind === "image" ? "contain" : "cover"} transparency={asset.kind === "image"} className="aspect-[4/3] w-full" />
-                  {selected && <span aria-hidden="true" className="absolute end-3 top-3 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm">
+                    {...libraryFit(asset)} className="aspect-[4/3] w-full" />
+                  {selected && <span aria-hidden="true" className="absolute end-3 top-3 grid size-6 place-items-center rounded-sm bg-primary text-primary-foreground shadow-sm">
                     <Check className="size-4" />
                   </span>}
                   <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-1">
@@ -223,7 +219,7 @@ export function AssetPicker({
           </ul>}
         </div>
         {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
-        <DialogFooter className="items-center sm:justify-between">
+        <DialogFooter className="sm:flex items-center sm:justify-between">
           <p className="text-sm text-muted-foreground tabular-nums">
             {multiple ? [chosen.length === 1 ? library.selectedOne : library.selected.replace("{count}", String(chosen.length)), limitNote].filter(Boolean).join(" · ") : ""}
           </p>

@@ -1,7 +1,12 @@
+import { cn } from "@/lib/utils";
 import { invoke } from "@tauri-apps/api/core";
+import { GlassBackdrop } from "@/components/glass/glass-backdrop";
+import { SidebarFrost } from "@/components/glass/sidebar-frost";
+import { useSheetScroll } from "./sheet-scroll";
+import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { PluginTourHost } from "@/components/workspace/plugins/plugin-tour";
 import { PluginIcon } from "@/lib/plugin-text";
-import { CalendarDays, Check, ChevronDown, Download, Film, FolderCog, House, Images, Plus, Puzzle, Settings2, WandSparkles, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Download, Film, FolderCog, House, Images, Plus, Puzzle, Settings2, Shapes, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -56,6 +61,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
   const { messages } = useLocale();
   const { setOpenMobile, setOpen } = useSidebar();
   const pathname = usePathname().replace(/\/$/, "");
+  const sheet = useSheetScroll<HTMLDivElement>();
 
   useEffect(() => {
     // Medium windows keep the rail as icons so pages get their width; the person can still expand it.
@@ -101,7 +107,9 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0!" mobileTitle={copy.navigation}>
+      <GlassBackdrop />
+      <Sidebar variant="floating" collapsible="icon" mobileTitle={copy.navigation}>
+        <SidebarFrost />
         <SidebarHeader className="relative gap-2 px-2 pt-3 pb-2 max-md:pe-12">
           <Button variant="ghost" size="icon" className="size-8 absolute end-2 top-5 text-sidebar-foreground hover:bg-white/15 hover:text-sidebar-foreground md:hidden"
             onClick={() => setOpenMobile(false)} aria-label={copy.closeNavigation}><X /></Button>
@@ -151,7 +159,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
         </SidebarHeader>
         {workspace && (
           <SidebarContent className="gap-0">
-            <SidebarGroup className="pe-0 pb-2">
+            <SidebarGroup className="pb-2">
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem><NavLink href={`/?workspace=${workspace.id}`} active={!pathname} label={copy.home} icon={House} /></SidebarMenuItem>
@@ -159,7 +167,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
                     <NavLink href={workspaceHref(reviewCount ? "generations" : "drafts", workspace.id)}
                       active={videoSection || pathname === "/generation-run" || pathname === "/completed-video"}
                       label={copy.videos} icon={Film} count={reviewCount}
-                      countLabel={messages.productionPlan.reviewRequired} />
+                      countLabel={messages.queue.reviewFilter} />
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <NavLink href={workspaceHref("calendar", workspace.id)} active={view === "calendar" && !query.get("profile")}
@@ -168,19 +176,19 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-            <SidebarGroup className="pe-0 pt-0">
+            <SidebarGroup className="pt-0">
               <SidebarGroupLabel className="h-6 text-sidebar-foreground/75">{copy.library}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem><NavLink href={workspaceHref("assets", workspace.id)} active={view === "assets" && !onProfile} label={messages.assets.title} icon={Images} /></SidebarMenuItem>
                   <SidebarMenuItem>
                     <NavLink href={workspaceHref("motion-library", workspace.id)}
-                      active={view === "motion-library" && !onProfile && !query.get("profile")} label={messages.profileHub.animations} icon={WandSparkles} />
+                      active={view === "motion-library" && !onProfile && !query.get("profile")} label={messages.profileHub.animations} icon={Shapes} />
                   </SidebarMenuItem>
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-            <SidebarGroup className="pe-0 pt-0">
+            <SidebarGroup className="pt-0">
               <SidebarGroupLabel asChild className="h-6 text-sidebar-foreground/75 hover:text-sidebar-foreground">
                 <Link href={workspaceHref("profiles", workspace.id)}>{messages.profiles.title}</Link>
               </SidebarGroupLabel>
@@ -191,7 +199,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
             </SidebarGroup>
           </SidebarContent>
         )}
-        <SidebarFooter className="mt-auto ps-2 pe-0 pb-3">
+        <SidebarFooter className="mt-auto px-2 pb-2">
           <SidebarMenu>
             <SidebarMenuItem>
               <NavLink href={workspace ? `/settings?workspace=${workspace.id}&scope=app&section=plugins` : "/settings?section=plugins"} active={pathname === "/settings" && query.get("section") === "plugins"}
@@ -206,21 +214,26 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
         </SidebarFooter>
       </Sidebar>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The page is a sheet floating on the backdrop. From tablet width up the sheet scrolls, not
+          the window, so its frame and rounded corners stay in place and its scrollbar sits inside
+          it; the scroll padding keeps Next.js scrolling clear of the sticky top bar. It is positioned so
+          hidden form inputs that Radix places absolutely stay inside it instead of growing the window. */}
+      <div ref={sheet} data-page-sheet="" className="relative flex min-w-0 flex-1 flex-col bg-background md:my-2 md:me-2 md:h-[calc(100svh-1rem)] md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:shadow-(--sheet-shadow) md:[scroll-padding-top:3.5rem]">
         {workspace && <UsageBanner key={workspace.id} workspaceId={workspace.id} />}
-        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b bg-background px-3 sm:px-5">
+        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-border/70 bg-background px-3 sm:px-5">
           <SidebarTrigger aria-label={copy.navigation} />
           <Breadcrumb aria-label={copy.location} className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
-              <BreadcrumbItem className="min-w-0">
+              {/* Phones keep the last two places; the page's back link covers the rest. */}
+              <BreadcrumbItem className={cn("min-w-0", (trail?.length ?? 0) >= 2 && "max-sm:hidden")}>
                 {workspace ? <BreadcrumbLink asChild className="truncate">
                   <Link href={`/?workspace=${workspace.id}`}>{workspace.name}</Link>
                 </BreadcrumbLink> : <BreadcrumbPage>{pathname === "/settings" ? sectionLabel : messages.workspaces.title}</BreadcrumbPage>}
               </BreadcrumbItem>
               {workspace && (trail ?? [{ label: sectionLabel }]).map((item, index, items) => (
                 <Fragment key={`${index}-${item.label}`}>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbSeparator className={cn(items.length >= 2 && index <= items.length - 2 && "max-sm:hidden")} />
+                  <BreadcrumbItem className={cn("min-w-0", index < items.length - 2 && "max-sm:hidden")}>
                     {item.href && index < items.length - 1
                       ? <BreadcrumbLink asChild className="truncate"><Link href={item.href}>{item.label}</Link></BreadcrumbLink>
                       : <BreadcrumbPage className="truncate font-semibold">{item.label}</BreadcrumbPage>}
@@ -234,7 +247,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
             <ReviewInbox workspaceId={workspace.id} state={inbox} />
           </Fragment>}
         </header>
-        <div className="min-w-0 flex-1">{children}</div>
+        <div key={pathname} className="min-w-0 flex-1 animate-in duration-200 ease-out fade-in slide-in-from-bottom-2">{children}</div>
       </div>
     </>
   );
@@ -271,7 +284,7 @@ function AgentStatus({ workspaceId, working }: { workspaceId: number; working: n
 
   return (
     <Link href={href} onClick={() => setOpenMobile(false)}
-      className="mt-2 me-2 flex items-center gap-3 rounded-lg group-data-[collapsible=icon]:me-0 bg-[color-mix(in_oklch,var(--sidebar)_55%,var(--ink))] p-2.5 text-sidebar-foreground outline-none hover:bg-[color-mix(in_oklch,var(--sidebar)_40%,var(--ink))] focus-visible:ring-2 focus-visible:ring-attention group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
+      className="mt-2 flex items-center gap-3 rounded-nested [--nest-radius:var(--radius-2xl)] [--nest-gap:9px] bg-[color-mix(in_oklch,var(--sidebar)_55%,var(--ink))] p-2.5 text-sidebar-foreground outline-none hover:bg-[color-mix(in_oklch,var(--sidebar)_40%,var(--ink))] focus-visible:ring-2 focus-visible:ring-attention group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
       <PluginIcon pluginId={agentId} tone="dark" className="size-9 group-data-[collapsible=icon]:size-8" />
       <span className="min-w-0 group-data-[collapsible=icon]:hidden">
         <span className="block truncate text-sm font-bold">{title}</span>
@@ -291,13 +304,14 @@ function NavLink({ href, label, active, icon: Icon, count = 0, countLabel }: {
 }) {
   const { setOpenMobile } = useSidebar();
   return (
-    <SidebarMenuButton asChild isActive={active} tooltip={label} className="h-9 rounded-e-none pe-3 max-md:me-2 max-md:rounded-e-md group-data-[collapsible=icon]:rounded-md data-active:bg-sidebar-primary data-active:font-bold data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground">
+    <SidebarMenuButton asChild isActive={active} tooltip={label} className={navItemClass}>
       <Link href={href} aria-current={active ? "page" : undefined}
         aria-label={count && countLabel ? `${label}, ${count} ${countLabel}` : label}
         onClick={() => setOpenMobile(false)}>
+        <NavPill active={active} />
         <Icon /><span className="truncate">{label}</span>
         {count > 0 && <span aria-hidden="true"
-          className="pointer-events-none ms-auto grid h-5 min-w-5 place-items-center rounded-[4px] bg-attention px-1 text-xs font-bold text-ink tabular-nums group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:end-0.5 group-data-[collapsible=icon]:top-0.5 group-data-[collapsible=icon]:h-2 group-data-[collapsible=icon]:min-w-2 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0]">{count}</span>}
+          className="pointer-events-none ms-auto grid h-5 min-w-5 place-items-center rounded-thumb bg-attention px-1 text-xs font-bold text-ink tabular-nums group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:end-0.5 group-data-[collapsible=icon]:top-0.5 group-data-[collapsible=icon]:h-2 group-data-[collapsible=icon]:min-w-2 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0]">{count}</span>}
       </Link>
     </SidebarMenuButton>
   );

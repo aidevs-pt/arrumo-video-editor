@@ -5,7 +5,7 @@ import { WorkspaceSettingsHeading } from "@/components/workspace/settings/worksp
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { LoadingShapes, WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -73,7 +73,7 @@ export function WorkspaceContext({ workspace }: {
                 setAttempt((current) => current + 1);
               }}>{copy.retry}</Button>
             </Alert>
-          ) : markdown === undefined ? <p role="status">{copy.loading}</p> : (
+          ) : markdown === undefined ? <LoadingShapes label={copy.loading} shape="text" /> : (
             <div className="flex flex-col gap-5">
             <ContextResearch workspaceId={workspace.id} startOpen={blank === true} onDraft={(draft) => {
               setMarkdown(draft);
@@ -83,7 +83,7 @@ export function WorkspaceContext({ workspace }: {
             }} />
             <form onSubmit={save} aria-busy={saving} aria-labelledby="context-about">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="context-about" className="text-[1.75rem]">{copy.aboutYou}</h2>
+                <h2 id="context-about" className="section-title">{copy.aboutYou}</h2>
                 <span role="status" className={cn("text-sm text-muted-foreground", dirty && "font-semibold text-foreground", result === "saveError" && "text-destructive")}>
                   {result === "saveError" ? copy.saveError : dirty ? copy.unsaved : result === "saved" ? copy.saved : ""}
                 </span>
@@ -116,7 +116,7 @@ function SettingsCascade({ workspace }: { workspace: { name: string } }) {
   ] as const;
   return (
     <aside className="rounded-xl border bg-card p-5 lg:sticky lg:top-20">
-      <h2 className="mb-3 text-[1.0625rem] font-bold [font-family:var(--font-sans)] [font-variation-settings:normal]">{copy.cascadeTitle}</h2>
+      <h2 className="mb-3 panel-title">{copy.cascadeTitle}</h2>
       <ol className="flex flex-col gap-1.5">
         {layers.map(({ layer, detail }, index) => (
           <li key={layer} style={{ marginInlineStart: `${index * 0.5}rem` }}

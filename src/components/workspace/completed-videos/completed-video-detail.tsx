@@ -1,16 +1,17 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { ActionSheet, PlacedPluginActions, usePlacedActionLabel, usePlacedActions } from "@/components/workspace/plugins/placed-actions";
 import type { InstalledAction } from "@/components/workspace/plugins/action-form";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { completedSubtitleTracks } from "./completed-subtitle-tracks";
 import { PluginSurfaces } from "@/components/workspace/plugins/plugin-surfaces";
 import { invoke } from "@tauri-apps/api/core";
-import { Archive, Captions, CheckCircle2, ChevronDown, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
+import { Archive, Captions, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -20,7 +21,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { WorkspaceHeading } from "@/components/workspace/layout";
+import { BackLink, PageHeader, pageTitleClass } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { completedVideoHref, workspaceHref, type CompletedFile } from "../home/workspace-links";
@@ -35,6 +36,7 @@ import { SupplementalMediaPreview, type SupplementalMedia } from "./supplemental
 import { CompletedOutputPreview } from "./completed-output-preview";
 import { CompletedVideoFeedback, type FeedbackResult, type VideoFeedback } from "./completed-video-feedback";
 import { CompletedVideoReplay } from "./completed-video-replay";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Output = {
   format_id: number;
@@ -99,16 +101,14 @@ export function CompletedVideoDetail({ workspaceId, runId, initialFormatId, file
   if (!video) {
     return (
       <>
-        <WorkspaceHeading><h1>{copy.details}</h1></WorkspaceHeading>
+        <PageHeader title={copy.details} />
         {loadError ? (
           <Alert variant="destructive">
             <AlertDescription>{copy.loadError}</AlertDescription>
-            <AlertAction>
-              <Button size="sm" variant="outline" onClick={() => {
+            <Button variant="outline" onClick={() => {
                 setLoadError(false);
                 setAttempt((current) => current + 1);
               }}>{queue.retry}</Button>
-            </AlertAction>
           </Alert>
         ) : (
           <div className="flex flex-col gap-4" role="status" aria-label={copy.loading}>
@@ -140,12 +140,6 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
   const finished = [...video.activity].reverse().find((entry) => entry.state === "completed");
   const completedAt = finished ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(finished.created_at * 1000)) : null;
   const crumbOutput = video.delivery.verified_outputs.find((output) => output.format_id === initialFormatId) ?? video.delivery.verified_outputs[0];
-  const fileCrumb = file === "subtitles" ? crumbOutput?.subtitles ?? copy.subtitleText : undefined;
-  useStudioTrail([
-    { label: studio.videos, href: workspaceHref("videos", workspaceId) },
-    { label: savedTitle, href: fileCrumb ? completedVideoHref(workspaceId, runId, crumbOutput?.format_id) : undefined },
-    ...(fileCrumb ? [{ label: fileCrumb }] : []),
-  ]);
   const [formatId, setFormatId] = useState(video.delivery.verified_outputs.find((output) => output.format_id === initialFormatId)?.format_id
     ?? video.delivery.verified_outputs[0]?.format_id);
   const selected = video.delivery.verified_outputs.find((output) => output.format_id === formatId);
@@ -216,89 +210,83 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
     const Icon = item.kind === "image" ? Image : item.kind === "audio" ? Music : Film;
     const mediaFile: CompletedFile = item.attachment_id !== undefined
       ? `attachment-${item.attachment_id}` : `media-${index + 1}`;
-    return <Button key={mediaFile} asChild size="sm" variant="outline" className="max-w-full">
-      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, mediaFile)}>
-        <Icon data-icon="inline-start" /><span className="truncate" title={item.name}>{item.name}</span>
-      </Link>
-    </Button>;
+    const current = file === mediaFile;
+    return <FileRow key={mediaFile} href={completedVideoHref(workspaceId, runId, selected?.format_id, mediaFile)}
+      current={current} icon={Icon} name={item.name} />;
   });
   const textIndex = file?.startsWith("text-") ? Number(file.slice(5)) - 1 : undefined;
   const textOutput = textIndex === undefined ? undefined : textOutputs[textIndex];
   const textFilename = (item: TextOutput, index: number) => `supplemental-${item.kind}-${index + 1}.txt`;
+  // Numbered within each kind ("Title 2", "Description 1"), and not at all when a kind has one file.
+  const textName = (item: TextOutput, index: number) => {
+    const same = textOutputs.filter((other) => other.kind === item.kind);
+    const label = copy[`supplemental_${item.kind}`];
+    return same.length > 1 ? `${label} ${textOutputs.slice(0, index + 1).filter((other) => other.kind === item.kind).length}` : label;
+  };
   const textLinks = textOutputs.map((item, index) => (
-    <Button key={index} asChild size="sm" variant="outline">
-      <Link href={completedVideoHref(workspaceId, runId, selected?.format_id, `text-${index + 1}`)}>
-        <FileText data-icon="inline-start" />{copy[`supplemental_${item.kind}`]} {index + 1}
-      </Link>
-    </Button>
+    <FileRow key={index} href={completedVideoHref(workspaceId, runId, selected?.format_id, `text-${index + 1}`)}
+      current={textIndex === index} icon={FileText} name={textName(item, index)} />
   ));
+  const fileCrumb = file === "subtitles" ? crumbOutput?.subtitles ?? copy.subtitleText
+    : mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : undefined);
+  useStudioTrail([
+    { label: studio.videos, href: workspaceHref("videos", workspaceId) },
+    { label: savedTitle, href: fileCrumb ? completedVideoHref(workspaceId, runId, crumbOutput?.format_id) : undefined },
+    ...(fileCrumb ? [{ label: fileCrumb }] : []),
+  ]);
+  const backToVideo = <BackLink href={completedVideoHref(workspaceId, runId, selected?.format_id)}>{savedTitle}</BackLink>;
   if (textIndex !== undefined || mediaIndex !== undefined || attachmentId !== undefined) {
     const outputFormat = formats.find(({ format }) => format.id === (mediaOutput?.format_id ?? textOutput?.format_id))?.format;
     const filename = mediaOutput?.name ?? (textOutput && textIndex !== undefined ? textFilename(textOutput, textIndex) : copy.otherFiles);
     return <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <WorkspaceHeading className="mb-0">
-          <h1>{filename}</h1>
-          <p>{savedTitle}{outputFormat && ` / ${outputFormat.name}`}</p>
-        </WorkspaceHeading>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link href={completedVideoHref(workspaceId, runId, selected?.format_id)}>{copy.videoTab}</Link>
-          </Button>
+      {backToVideo}
+      {/* Text files read by what they are ("Title 2"); the file name stays as the caption. */}
+      <PageHeader title={<span className="hyphens-none wrap-anywhere">{textOutput && textIndex !== undefined ? textName(textOutput, textIndex) : filename}</span>}
+        description={<>{savedTitle}{outputFormat && `, ${outputFormat.name}`}{textOutput && <span className="mt-1 block text-sm">{filename}</span>}</>}>
           {attachmentId !== undefined && mediaOutput && <DetachCompletedMedia key={attachmentId}
             workspaceId={workspaceId} runId={runId} attachmentId={attachmentId} name={mediaOutput.name}
             onDetached={() => {
               onDetach(attachmentId);
               router.replace(completedVideoHref(workspaceId, runId, selected?.format_id));
             }} />}
-        </div>
-      </div>
+      </PageHeader>
       {mediaOutput ? <SupplementalMediaPreview key={file}
         workspaceId={workspaceId} runId={runId} index={mediaIndex} media={mediaOutput} />
-        : textOutput ? <article className="max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-lg border bg-card p-5">
+        : textOutput ? <article className="w-full max-w-3xl whitespace-pre-wrap wrap-anywhere rounded-xl border bg-card p-5">
         {textOutput.text}
       </article> : <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
-      <div className="mt-6 flex flex-wrap gap-2">{textLinks}{mediaLinks}</div>
+      <section className="mt-8 border-t pt-4">
+        <h2 className="mb-2 group-title">{copy.otherFiles}</h2>
+        <ul className="grid gap-x-6 sm:grid-cols-2">{textLinks}{mediaLinks}</ul>
+      </section>
     </>;
   }
 
   if (file === "subtitles" && selected) {
     return <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <WorkspaceHeading className="mb-0">
-          <h1>{selected.subtitles ?? copy.subtitleText}</h1>
-          <p>{copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))}</p>
-        </WorkspaceHeading>
-        <Button asChild variant="outline" size="sm">
-          <Link href={completedVideoHref(workspaceId, runId, selected.format_id)}>{copy.videoTab}</Link>
-        </Button>
-      </div>
+      {backToVideo}
+      <PageHeader title={<span className="hyphens-none">{selected.subtitles ?? copy.subtitleText}</span>}
+        description={copy.subtitlesIntro.replace("{video}", savedTitle).replace("{output}", outputName(selected))} />
       <CompletedOutputPreview key={selected.format_id} workspaceId={workspaceId} runId={runId}
         formatId={selected.format_id} label={outputName(selected)} subtitleName={selected.subtitles ?? `${selected.format_id}.srt`} showTranscript />
       <section className="mt-6 border-t pt-4">
-        <h2 className="mb-2 text-[1.3125rem]">{copy.otherFiles}</h2>
-        <div className="flex flex-wrap gap-2">
+        <h2 className="mb-2 group-title">{copy.otherFiles}</h2>
+        <ul className="grid gap-x-6 sm:grid-cols-2">
           {video.delivery.verified_outputs.map((output) => (
-            <Button key={output.format_id} asChild variant="outline" size="sm">
-              <Link href={completedVideoHref(workspaceId, runId, output.format_id)}>
-                <Film data-icon="inline-start" />{output.video}
-              </Link>
-            </Button>
+            <FileRow key={`video-${output.format_id}`} href={completedVideoHref(workspaceId, runId, output.format_id)}
+              current={false} icon={Film} name={output.video} />
           ))}
           {video.delivery.verified_outputs.filter((output) => output.format_id !== selected.format_id && output.subtitles).map((output) => (
-            <Button key={output.format_id} asChild variant="outline" size="sm">
-              <Link href={completedVideoHref(workspaceId, runId, output.format_id, "subtitles")}>
-                <Captions data-icon="inline-start" />{output.subtitles}
-              </Link>
-            </Button>
+            <FileRow key={`subtitles-${output.format_id}`} href={completedVideoHref(workspaceId, runId, output.format_id, "subtitles")}
+              current={false} icon={Captions} name={output.subtitles ?? ""} />
           ))}
           {textLinks}{mediaLinks}
-          <Button variant="outline" size="sm" disabled={Boolean(action)} onClick={() => void exportZip()}>
-            <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
-          </Button>
-        </div>
+        </ul>
+        <Button variant="outline" className="mt-4" disabled={Boolean(action)} onClick={() => void exportZip()}>
+          <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
+        </Button>
         {error === "exportError" && <Alert className="mt-3" variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-        {notice === "exported" && <p className="mt-3 text-sm text-muted-foreground" role="status">{copy[notice]}</p>}
+        {notice === "exported" && <StatusNote tone="done" className="mt-3">{copy[notice]}</StatusNote>}
       </section>
     </>;
   }
@@ -306,10 +294,11 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        {/* A basis, so narrow windows wrap the buttons below the title instead of squeezing it. */}
+        <div className="flex min-w-0 flex-1 basis-[min(100%,24rem)] flex-col gap-2">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
             {snapshot.profile && <span className="flex items-center gap-2">
-              <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: snapshot.profile.color ?? "var(--border)" }} />
+              <ProfileSwatch color={snapshot.profile.color} />
               {snapshot.profile.name}
             </span>}
             <span className="flex items-center gap-1.5 text-approval">
@@ -317,9 +306,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
               {completedAt ? copy.completedAt.replace("{date}", completedAt) : queue.completed}
             </span>
           </p>
-          <WorkspaceHeading className="mb-0 border-0 pb-0">
-            <h1>{savedTitle}</h1>
-          </WorkspaceHeading>
+          <h1 className={pageTitleClass()}>{savedTitle}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={Boolean(action)} onClick={() => void exportZip()}>
@@ -333,7 +320,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
         </div>
       </div>
       {error === "exportError" && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-      {notice === "exported" && <p role="status" className="mb-4 text-sm text-muted-foreground">{copy[notice]}</p>}
+      {notice === "exported" && <StatusNote tone="done" className="mb-4">{copy[notice]}</StatusNote>}
       <div className="@container">
           {selected ? (
             <div className="grid items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_13rem]">
@@ -379,9 +366,9 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                     <Button size="sm" variant="outline" disabled={Boolean(action)} onClick={() => void saveCaptioned(selected.format_id)}>
                       <Download data-icon="inline-start" />{action === "captioned" ? copy.savingCaptioned : copy.saveCaptioned}
                     </Button>
-                    {action === "captioned" && <p role="status" className="text-sm text-muted-foreground">{copy.savingCaptionedHint}</p>}
+                    {action === "captioned" && <StatusNote>{copy.savingCaptionedHint}</StatusNote>}
                     {error === "captionedError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-                    {notice === "captionedSaved" && <p role="status" className="text-sm text-muted-foreground">{copy[notice]}</p>}
+                    {notice === "captionedSaved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
                   </>}
                   <Separator />
                   <OutputDateField key={selected.format_id} workspaceId={workspaceId} runId={runId}
@@ -395,7 +382,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
           )}
           {(selected || textLinks.length > 0 || mediaLinks.length > 0) && <section className="mt-6 border-t pt-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[1.3125rem]">{copy.otherFiles}</h2>
+              <h2 className="group-title">{copy.otherFiles}</h2>
               {selected && <div className="flex flex-wrap items-start gap-2">
                 <AttachCompletedMedia key={selected.format_id} workspaceId={workspaceId} runId={runId}
                   formatId={selected.format_id} formatName={outputName(selected)} onAttached={onAttach}
@@ -404,7 +391,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                   formatId={selected.format_id} onImported={onAttach} />
               </div>}
             </div>
-            <div className="flex flex-wrap gap-2">{textLinks}{mediaLinks}</div>
+            {(textLinks.length > 0 || mediaLinks.length > 0) && <ul className="grid gap-x-6 @2xl:grid-cols-2">{textLinks}{mediaLinks}</ul>}
           </section>}
           <PlacedPluginActions className="mt-6" workspaceId={workspaceId} placement="completed-video" context={trackContext} />
           <ActionSheet workspaceId={workspaceId} entry={placedOpen} context={trackContext} onClose={() => setPlacedOpen(undefined)} />
@@ -412,7 +399,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
       <div className="mt-10 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-labelledby="completed-story" className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="completed-story" className="text-[1.5rem]">{copy.story}</h2>
+            <h2 id="completed-story" className="section-title">{copy.story}</h2>
             <p className="text-sm text-muted-foreground">{copy.storyHint}</p>
           </div>
           <CompletedVideoFeedback workspaceId={workspaceId} runId={runId} initialFeedback={video.feedback}
@@ -429,7 +416,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
           </Collapsible>
         </section>
         <aside aria-labelledby="completed-settings" className="flex min-w-0 flex-col gap-5">
-          <h2 id="completed-settings" className="text-[1.5rem]">{copy.settingsUsed}</h2>
+          <h2 id="completed-settings" className="section-title">{copy.settingsUsed}</h2>
           <Card>
             <CardHeader><CardTitle>{copy.replaySettings}</CardTitle></CardHeader>
             <CardContent><CompletedVideoReplay workspaceId={workspaceId} runId={runId} footageRemoved={video.footage_removed} /></CardContent>
@@ -456,7 +443,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                     </div>
                   </Field>
                   {error === "renameError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-                  {notice === "saved" && <p role="status" className="text-sm text-muted-foreground">{copy[notice]}</p>}
+                  {notice === "saved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
                 </FieldGroup>
               </form>
             </CardContent>
@@ -499,4 +486,16 @@ function CompletedVideoActivity({ events }: { events: Activity[] }) {
       })}
     </ol>
   );
+}
+
+/** One file of a finished video in the hairline list: its icon and name, opening the file viewer. */
+function FileRow({ href, current, icon: Icon, name }: { href: string; current: boolean; icon: typeof FileText; name: string }) {
+  return <li className="border-b">
+    <Link href={href} aria-current={current ? "page" : undefined} title={name}
+      className="group/file -mx-2 my-1 flex min-h-10 items-center gap-3 rounded-md px-2 text-sm font-semibold transition-colors duration-(--duration-press) hover:bg-muted focus-visible:outline-2 focus-visible:outline-attention aria-[current=page]:bg-muted">
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-press) group-hover/file:translate-x-0.5 motion-reduce:transition-none" />
+    </Link>
+  </li>;
 }

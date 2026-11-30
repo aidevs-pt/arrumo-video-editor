@@ -44,14 +44,14 @@ export function TagInput({ id, name, value, onChange, placeholder, suggestions =
   const open = suggestions.filter((tag) => !has(tag));
   return (
     <div className={cn(
-      "flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm shadow-xs transition-[color,box-shadow]",
+      "flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm shadow-xs transition-[color,box-shadow]",
       "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
       disabled && "pointer-events-none opacity-50", className)}>
       {value.map((tag) => (
-        <span key={tag} className="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary py-0.5 ps-2 pe-1 text-sm font-medium text-secondary-foreground">
+        <span key={tag} className="inline-flex max-w-full items-center gap-1 rounded-sm bg-secondary py-0.5 ps-2 pe-1 text-sm font-medium text-secondary-foreground">
           <span className="truncate">{tag}</span>
           <button type="button" disabled={disabled} aria-label={removeLabel.replace("{tag}", tag)}
-            className="grid size-4 place-items-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="relative grid size-4 place-items-center rounded-sm after:absolute after:-inset-1 after:content-[''] text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => onChange(value.filter((existing) => existing !== tag))}>
             <X className="size-3" aria-hidden="true" />
           </button>

@@ -2,7 +2,7 @@
 
 import { useLocale } from "@/lib/locale-provider";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Ban, Check, Circle, Clock3, Ellipsis, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, Check, ChevronRight, Circle, Clock3, Ellipsis, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -22,6 +22,7 @@ import { VideoThumbnail } from "@/components/workspace/video-thumbnail";
 import { AgentLogs } from "./agent-logs";
 import { GenerationPlan } from "./generation-plan";
 import type { DeliveryFormat } from "./delivery-subtitles";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type RunState = "queued" | "running" | "paused" | "failed" | "completed" | "cancelled";
 
@@ -94,14 +95,14 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
       { label: completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun, icon: ArrowUpRight, href },
       ...menu,
     ]}>
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 py-(--row-pad) sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       <VideoThumbnail title={title} color={run.snapshot.profile?.color} small className="row-span-2 w-24 sm:row-span-1 sm:w-36" />
       <div className="flex min-w-0 flex-col gap-1.5">
         {run.snapshot.profile && <span className="flex items-center gap-2 text-sm font-semibold">
-          <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: run.snapshot.profile.color ?? "var(--border)" }} />
+          <ProfileSwatch color={run.snapshot.profile.color} />
           {run.snapshot.profile.name}
         </span>}
-        <Link href={href} className="min-w-0 font-semibold leading-tight wrap-anywhere hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+        <Link href={href} className="inline-flex min-h-6 min-w-0 items-center font-semibold leading-tight wrap-anywhere hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
           {title}
         </Link>
         {!completed && run.progress && <StepTrack count={run.progress.stage_count} current={run.progress.stage_index}
@@ -110,13 +111,16 @@ export function GenerationRunRow({ run, workspaceId, actions, menu = [] }: { run
       </div>
       <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3">
         <RunStatus run={run} />
-        <Button asChild size="sm" variant={runNeedsReview(run) ? "default" : "outline"}>
-          <Link href={href}>
-            {completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun}
-            <ArrowUpRight data-icon="inline-end" />
-          </Link>
-        </Button>
-        {actions}
+        {/* The open and delete buttons wrap together, so delete never sits alone on a line. */}
+        <span className="flex items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={href}>
+              {completed ? messages.completedVideo.details : runNeedsReview(run) ? messages.queue.reviewRun : messages.queue.openRun}
+              <ChevronRight data-icon="inline-end" />
+            </Link>
+          </Button>
+          {actions}
+        </span>
       </div>
     </li>
     </ItemContextMenu>

@@ -1,13 +1,18 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { PlacedPluginActions } from "@/components/workspace/plugins/placed-actions";
-import { PluginIcon } from "@/lib/plugin-text";
+
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Check, ChevronDown, MessageSquare, CircleCheck, Clapperboard, Film, Image as ImageIcon, Music, PencilLine, Sparkles, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, MessageSquare, CircleCheck, Clapperboard, Film, Image as ImageIcon, Music, PencilLine, Shapes, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { isScriptSections, ScriptSectionReview } from "./script-section-review";
 import { AgentProgress } from "./agent-progress";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { ActivityDock } from "./activity-dock";
+import { AgentMessage, type AgentMood } from "./agent-message";
+import type { RunState } from "./stage-track-machine";
+import { StageTrack } from "./stage-track";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -18,12 +23,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import dynamic from "next/dynamic";
-import { motion, useReducedMotionConfig } from "motion/react";
+
 import { useLocale } from "@/lib/locale-provider";
 import { AssetPlayer, AssetThumbnail } from "@/components/workspace/assets/asset-thumbnail";
 import { MotionPreviewDialog } from "@/components/workspace/motion-library/motion-preview-dialog";
@@ -42,6 +46,9 @@ export type Stage = "script" | "assets" | "preview" | "supplemental_outputs" | "
 type Plan = { steps: { stage: Stage; review_required: boolean }[] };
 type StageResult = MotionStageResult & { supplemental_review?: SupplementalReview; preview_review?: PreviewChoice[] };
 type StageProgress = { stage_index: number; pending_review_id: number | null; results: StageResult[]; automatic_subtitles?: AutomaticSubtitles };
+const agentMood: Record<RunState, AgentMood> = {
+  queued: "queued", running: "working", paused: "paused", failed: "failed", cancelled: "cancelled", completed: "done",
+};
 type Decision = "approved" | "revise" | "rejected";
 type PreviewChoice = { format_id: number; decision: Decision; note?: string };
 type SupplementalChoices<T = Decision> = { text: T[]; media: T[] };
@@ -53,7 +60,7 @@ const ScriptReviewText = dynamic(() => import("./script-review-text"), { ssr: fa
 const decisions = [
   { value: "approved", label: "approve", icon: Check, fill: "bg-approval text-white hover:bg-approval hover:text-white", marker: "bg-approval" },
   { value: "revise", label: "revise", icon: PencilLine, fill: "bg-attention text-ink hover:bg-attention hover:text-ink", marker: "bg-attention" },
-  { value: "rejected", label: "reject", icon: X, fill: "bg-destructive text-white hover:bg-destructive hover:text-white", marker: "bg-destructive" },
+  { value: "rejected", label: "reject", icon: X, fill: "bg-destructive text-destructive-foreground hover:bg-destructive hover:text-destructive-foreground", marker: "bg-destructive" },
 ] as const;
 const emptyDraft: ReviewDraft = { decision: "", notes: "" };
 
@@ -73,7 +80,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
   agentId?: string | null;
 }) {
   const { messages: { productionPlan: copy, queue } } = useLocale();
-  const reduceMotion = useReducedMotionConfig();
+
   const timeline = useRef<HTMLElement>(null);
   const [agent, setAgent] = useState<string>();
   const [progress, setProgress] = useState<StageProgress>();
@@ -82,6 +89,11 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
   const [plan, setPlan] = useState<Plan | null>();
   const [loadError, setLoadError] = useState(false);
   const [goBackTo, setGoBackTo] = useState<number>();
+  const [stageStart, setStageStart] = useState<{ stage: string; at: number }>();
+  const onStageStarted = useCallback((stage: string, at: number) => setStageStart({ stage, at }), []);
+  // A decision clears the pending review at once; the track keeps showing the review until the
+  // next poll says where the run went, so the stage doesn't empty and refill in between.
+  const [heldReview, setHeldReview] = useState<number>();
   const [goingBack, setGoingBack] = useState(false);
   const [goBackError, setGoBackError] = useState(false);
   const awaiting = progress?.results.find((entry) => entry.id === progress.pending_review_id);
@@ -109,6 +121,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
         setPlan(current);
         setLoadError(false);
         setProgress(status);
+        setHeldReview(undefined);
       } catch {
         if (active) setLoadError(true);
       }
@@ -132,6 +145,8 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
       return automatic.includes("failed") ? copy.captionSubtitlesFailed : copy.captionNeedsSubtitles;
     }
     if (runState === "paused") return copy.captionPaused.replace("{stage}", stageName(stage));
+    if (runState === "failed") return copy.captionFailed.replace("{stage}", stageName(stage));
+    if (runState === "cancelled") return copy.captionCancelled.replace("{stage}", stageName(stage));
     return (runState === "running" ? copy.captionRunning : copy.captionQueued).replace("{stage}", stageName(stage));
   }
   const mediaStage = currentStage === "verify_delivery"
@@ -168,6 +183,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
       } else {
         await invoke("review_production_result", { workspaceId, runId, resultId, decision, notes, saveMotionIndexes });
       }
+      setHeldReview(progress?.stage_index);
       setProgress((current) => current && { ...current, pending_review_id: null });
       timeline.current?.focus();
       return true;
@@ -179,55 +195,24 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
     }
   }
 
-  function stepFace(stage: Stage, complete: boolean, current: boolean, hover?: string) {
-    return <>
-      <span className={cn("h-[30px] rounded-xs border transition-colors", complete
-        ? cn("border-white/85 bg-white/85", hover) : current ? (runState === "paused"
-          ? "border-white/85 bg-[repeating-linear-gradient(135deg,rgb(255_255_255_/_30%)_0,rgb(255_255_255_/_30%)_4px,transparent_4px,transparent_9px)]"
-          : "border-transparent bg-attention") : "border-white/35")} aria-hidden="true" />
-      <span className={cn("min-w-0 px-1 text-xs font-bold wrap-anywhere",
-        current && runState !== "paused" ? "text-attention" : "text-white/85")}>{copy[stage]}</span>
-    </>;
-  }
-
+  // From 84rem of page width the activity docks at the end, beside the work.
   return (
+    <div className="@container/plan min-w-0">
     <div className="flex min-w-0 flex-col gap-4">
       <section ref={timeline} tabIndex={-1} aria-label={copy.title} className="flex min-w-0 flex-col gap-2 outline-none">
         {goBackError && <Alert variant="destructive"><AlertDescription>{copy.goBackError}</AlertDescription></Alert>}
         {loadError && <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
         {plan === undefined && !loadError && <Skeleton className="h-14 bg-white/15" aria-label={copy.loading} />}
-        {plan === null && <p role="status" className="border-y border-white/20 py-3 text-sm text-white/80">{copy.waiting}</p>}
+        {plan === null && <StatusNote className="border-y border-white/20 py-3 text-white/80">{copy.waiting}</StatusNote>}
         {plan && (
-          <ol className="grid grid-cols-2 gap-x-1 gap-y-3 sm:grid-cols-3 xl:grid-cols-[repeat(var(--stage-count),minmax(0,1fr))]"
-            style={{ "--stage-count": plan.steps.length } as CSSProperties}>
-            {plan.steps.map((step, index) => {
-              const complete = index < (progress?.stage_index ?? 0);
-              const current = index === progress?.stage_index;
-              const activeColor = runState === "paused" ? "bg-white" : "bg-attention";
-              return (
-                <li key={step.stage} aria-current={current ? "step" : undefined}
-                  className="relative flex min-w-0 flex-col pb-2.5">
-                  {canGoBack(index) ? (
-                    <button type="button" onClick={() => setGoBackTo(index)}
-                      aria-label={copy.goBackLabel.replace("{stage}", copy[step.stage])} title={copy.goBackLabel.replace("{stage}", copy[step.stage])}
-                      className="group flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-xs pt-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-white/80">
-                      {stepFace(step.stage, complete, current, "group-hover:bg-white group-hover:border-white")}
-                    </button>
-                  ) : <div className="flex min-w-0 flex-col gap-1.5 pt-1.5">{stepFace(step.stage, complete, current)}</div>}
-                  <span className="absolute inset-x-0 bottom-0 h-1.5 border-t border-white/30 bg-[repeating-linear-gradient(to_right,transparent_0,transparent_calc(25%_-_1px),rgb(255_255_255_/_20%)_calc(25%_-_1px),rgb(255_255_255_/_20%)_25%)]" aria-hidden="true" />
-                  {complete && <span className="sr-only">{copy.stageComplete}</span>}
-                  {step.review_required && current && <span className="sr-only">{copy.reviewRequired}</span>}
-                  {current && (
-                    <motion.span aria-hidden="true"
-                      className={cn("pointer-events-none absolute -top-1 bottom-0 start-0 w-[3px]", activeColor)}
-                      initial={reduceMotion ? false : { x: -16 }}
-                      animate={{ x: 0 }}
-                      transition={{ duration: reduceMotion ? 0 : 1.1, ease: [0.165, 0.84, 0.44, 1] }} />
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <StageTrack key={runId} runId={runId} steps={plan.steps} stageIndex={progress?.stage_index ?? 0} runState={runState}
+            awaitingReview={Boolean(awaiting) || (heldReview !== undefined && heldReview === progress?.stage_index)}
+            startedAt={stageStart && stageStart.stage === currentStage ? stageStart.at : undefined}
+            label={(stage) => copy[stage as Stage]} completeLabel={copy.stageComplete} reviewLabel={copy.reviewRequired}
+            goBack={(index) => canGoBack(index) ? {
+              label: copy.goBackLabel.replace("{stage}", copy[plan.steps[index].stage]),
+              onSelect: () => setGoBackTo(index),
+            } : undefined} />
         )}
       </section>
       <AlertDialog open={goBackTo !== undefined} onOpenChange={(open) => { if (!open && !goingBack) setGoBackTo(undefined); }}>
@@ -245,28 +230,24 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {(currentStage || runState === "completed") && <div className="flex items-center gap-3 py-2 text-white">
-        <PluginIcon pluginId={agentId} tone="dark" className="size-11" />
-        <div className="flex min-w-0 flex-col items-start gap-1" role="status">
-          <p className={cn("flex flex-wrap gap-x-2 text-sm font-bold", awaiting ? "text-attention" : "text-white/80")}>
-            {awaiting ? copy.waitingFor.replace("{agent}", agent ?? copy.agentFallback) : <>{agent && <span>{agent}</span>}<span>{queue[runState]}</span></>}
-          </p>
-          <p className="max-w-[60ch] rounded-thumb bg-caption px-2.5 py-0.5 text-[clamp(1.125rem,2vw,1.4375rem)] leading-[1.35] font-bold text-balance wrap-anywhere">
-            {currentStage ? agentCaption(currentStage) : copy.captionDone}
-          </p>
-        </div>
-      </div>}
+      <div className="flex min-w-0 flex-col gap-4">
+      {(currentStage || runState === "completed") && (
+        <AgentMessage agentId={agentId} agent={agent} mood={awaiting ? "review" : agentMood[runState]}
+          state={awaiting ? copy.waitingChip : queue[runState]}
+          text={currentStage && runState !== "completed" ? agentCaption(currentStage) : copy.captionDone}
+          moreLabel={copy.showMore} lessLabel={copy.showLess} />
+      )}
       <div className="@container">
-        <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_17rem] @min-[84rem]/plan:grid-cols-[minmax(0,1fr)_var(--activity-w)]">
           <div className="flex min-w-0 flex-col gap-4">
             {runState === "running" && currentStage && !awaiting && (
               <AgentProgress workspaceId={workspaceId} runId={runId} agent={agent ?? copy.agentFallback} stage={stageName(currentStage)}
-                stageLabel={(stage) => (stage in copy ? copy[stage as Stage] : stage)} />
+                stageLabel={(stage) => (stage in copy ? copy[stage as Stage] : stage)} onStarted={onStageStarted} />
             )}
             {runState === "completed" && (
               <Card size="sm">
                 <CardHeader>
-                  <CardTitle className="font-heading text-lg font-[850]">{copy.finishedTitle}</CardTitle>
+                  <CardTitle className="card-title">{copy.finishedTitle}</CardTitle>
                   <CardDescription>{copy.finishedDescription}</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -276,7 +257,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             )}
             {currentStage === "assets" && !awaiting && runState !== "completed" && runState !== "cancelled" && runState !== "running" && (
               <Card size="sm">
-                <CardHeader><CardTitle className="font-heading text-lg font-[850]">{copy.assets}</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="card-title">{copy.assets}</CardTitle></CardHeader>
                 <CardContent className="flex flex-col items-start gap-3">
                   <MotionArtifactAction workspaceId={workspaceId} runId={runId} available={runState === "queued"} />
                   <MotionRendererAction workspaceId={workspaceId} runId={runId} available={runState === "queued"} />
@@ -285,7 +266,7 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             )}
             {mediaStage && !awaiting && runState !== "completed" && runState !== "cancelled" && runState !== "running" && (
               <Card size="sm">
-                <CardHeader><CardTitle className="font-heading text-lg font-[850]">{copy[mediaStage]}</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="card-title">{copy[mediaStage]}</CardTitle></CardHeader>
                 <CardContent>
                   <MediaStageAction key={mediaStage} workspaceId={workspaceId} runId={runId} stage={mediaStage}
                     available={runState === "queued"} canImportSubtitles={runState === "queued" || runState === "failed"} formats={formats}
@@ -304,9 +285,11 @@ export function GenerationPlan({ workspaceId, runId, pendingReviewId, runState, 
             )}
             <PlacedPluginActions workspaceId={workspaceId} placement="generation" />
           </div>
-          {activity}
+          <ActivityDock>{activity}</ActivityDock>
         </div>
       </div>
+      </div>
+    </div>
     </div>
   );
 }
@@ -524,7 +507,7 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
   if (stage === "script" && isScriptSections(result.result.sections)) {
     const sections = result.result.sections;
     return (
-      <Card className="overflow-visible rounded-[14px]">
+      <Card className="overflow-visible rounded-xl">
         <CardHeader className="border-b">
           <CardTitle className="font-heading text-[1.5rem] font-[850] [font-variation-settings:'wdth'_112]">
             {copy.draftTitle.replace("{stage}", copy[stage]).replace("{version}", String(version))}
@@ -541,14 +524,43 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
   }
 
   return (
-    <Card className="overflow-visible rounded-[14px]">
+    <Card className="overflow-visible rounded-xl">
       <CardHeader className="border-b">
         <CardTitle className="font-heading text-[1.5rem] font-[850] [font-variation-settings:'wdth'_112]">
           {copy.draftTitle.replace("{stage}", copy[stage]).replace("{version}", String(version))}
         </CardTitle>
         <CardDescription>{copy.reviewHint}</CardDescription>
       </CardHeader>
+      {/* The tray sits under the heading and follows the reader down, so it never covers the heading. */}
+      <ReviewActionBar className="mx-4" total={footerItems ? (motionReview ? motionItems.length : textCount + mediaCount) : 0}
+        decided={stagedCount} selected={hasItemReview ? selectedCount : 0} reviewing={reviewing}
+        onDecide={footerItems ? decideBulk : undefined} onClearSelection={() => setBatchSelection(new Set())}
+        notes={draft.notes} onNotes={(notes) => updateDraft({ ...draft, notes })} notesLabel={copy.reviewNotes}
+        status={<p className={cn("flex flex-wrap items-center gap-2 text-sm", (draft.decision || stagedCount > 0 || draft.notes || hasItemNotes) && "font-bold text-attention")} role="status">
+          {draft.decision && <span aria-hidden="true"
+            className={cn("size-2 rounded-xs", decisions.find((option) => option.value === draft.decision)?.marker)} />}
+          {!footerItems && draft.decision ? copy.stagedOne.replace("{agent}", agent ?? copy.agentFallback)
+            : footerItems && stagedCount > 0 && undecided > 0 ? <>{(stagedCount === 1 ? copy.stagedItemsOne : copy.stagedItems).replace("{count}", String(stagedCount))}
+              <span className="font-normal text-white">{(undecided === 1 ? copy.stillNeedsOne : copy.stillNeeds).replace("{count}", String(undecided))}</span></>
+            : draft.decision || stagedCount > 0 || draft.notes || hasItemNotes ? copy.unsentReview : footerItems ? (motionReview ? copy.selectEveryAnimation : copy.selectEveryItem) : copy.selectDecision}
+        </p>}
+        actions={<>
+          {!footerItems && <DecisionToggles value={draft.decision} label={copy[stage]} disabled={reviewing}
+            onChange={(value) => updateDraft({ ...draft, decision: draft.decision === value ? "" : value })} />}
+          <Button type="submit" form={reviewFormId} disabled={!canSend || reviewing}
+            className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
+            {footerItems ? (stagedCount === 0 ? copy.sendNothing : stagedCount === 1 ? copy.submitDecision : copy.submitDecisions.replace("{count}", String(stagedCount)))
+              : draft.decision ? copy.submitDecision : copy.sendNothing}
+          </Button>
+        </>} />
       <CardContent className="flex flex-col gap-4">
+        <form id={reviewFormId} onSubmit={(event) => void submit(event)}>
+          <fieldset disabled={reviewing}>
+            <FieldGroup>
+              {reviewError && <Alert variant="destructive"><AlertDescription>{copy.reviewError}</AlertDescription></Alert>}
+            </FieldGroup>
+          </fieldset>
+        </form>
         <NoTranscriptNote workspaceId={workspaceId} clips={result.result.footage_without_transcript} />
         {markdown && <ScriptReviewText markdown={markdown} />}
         {itemDraft && <>
@@ -623,36 +635,7 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
             </CollapsibleContent>
           </Collapsible>
         )}
-        <Separator />
-        <form id={reviewFormId} onSubmit={(event) => void submit(event)}>
-          <fieldset disabled={reviewing}>
-            <FieldGroup>
-              {reviewError && <Alert variant="destructive"><AlertDescription>{copy.reviewError}</AlertDescription></Alert>}
-            </FieldGroup>
-          </fieldset>
-        </form>
       </CardContent>
-      <ReviewActionBar className="mx-4" total={footerItems ? (motionReview ? motionItems.length : textCount + mediaCount) : 0}
-        decided={stagedCount} selected={hasItemReview ? selectedCount : 0} reviewing={reviewing}
-        onDecide={footerItems ? decideBulk : undefined} onClearSelection={() => setBatchSelection(new Set())}
-        notes={draft.notes} onNotes={(notes) => updateDraft({ ...draft, notes })} notesLabel={copy.reviewNotes}
-        status={<p className={cn("flex flex-wrap items-center gap-2 text-sm", (draft.decision || stagedCount > 0 || draft.notes || hasItemNotes) && "font-bold text-attention")} role="status">
-          {draft.decision && <span aria-hidden="true"
-            className={cn("size-2 rounded-xs", decisions.find((option) => option.value === draft.decision)?.marker)} />}
-          {!footerItems && draft.decision ? copy.stagedOne.replace("{agent}", agent ?? copy.agentFallback)
-            : footerItems && stagedCount > 0 && undecided > 0 ? <>{(stagedCount === 1 ? copy.stagedItemsOne : copy.stagedItems).replace("{count}", String(stagedCount))}
-              <span className="font-normal text-white">{(undecided === 1 ? copy.stillNeedsOne : copy.stillNeeds).replace("{count}", String(undecided))}</span></>
-            : draft.decision || stagedCount > 0 || draft.notes || hasItemNotes ? copy.unsentReview : footerItems ? (motionReview ? copy.selectEveryAnimation : copy.selectEveryItem) : copy.selectDecision}
-        </p>}
-        actions={<>
-          {!footerItems && <DecisionToggles value={draft.decision} label={copy[stage]} disabled={reviewing}
-            onChange={(value) => updateDraft({ ...draft, decision: draft.decision === value ? "" : value })} />}
-          <Button type="submit" form={reviewFormId} disabled={!canSend || reviewing}
-            className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
-            {footerItems ? (stagedCount === 0 ? copy.sendNothing : stagedCount === 1 ? copy.submitDecision : copy.submitDecisions.replace("{count}", String(stagedCount)))
-              : draft.decision ? copy.submitDecision : copy.sendNothing}
-          </Button>
-        </>} />
     </Card>
   );
 }
@@ -702,13 +685,13 @@ function AssetPlan({ workspaceId, runId, resultId, plan, agent }: { workspaceId:
   const sections = [...new Set(plan.map((entry) => entry.section || copy.assetPlanAnywhere))];
   return (
     <section aria-labelledby="asset-plan" className="flex flex-col gap-3">
-      <h3 id="asset-plan" className="font-bold">{agent ? copy.assetPlanTitle.replace("{agent}", agent) : copy.assetPlanTitleFallback}</h3>
+      <h3 id="asset-plan">{agent ? copy.assetPlanTitle.replace("{agent}", agent) : copy.assetPlanTitleFallback}</h3>
       {sections.map((section) => (
         <div key={section} className="flex flex-col gap-1.5">
           <p className="text-sm font-semibold text-muted-foreground">{section}</p>
           <ul className="flex flex-col divide-y rounded-lg border">
             {plan.filter((entry) => (entry.section || copy.assetPlanAnywhere) === section).map((entry, index) => {
-              const Icon = placementIcons[entry.kind] ?? Sparkles;
+              const Icon = placementIcons[entry.kind] ?? Shapes;
               return (
                 <li key={index} className="flex flex-col gap-2 px-3 py-2 text-sm">
                   <div className="flex items-start gap-3">
@@ -757,7 +740,7 @@ function CutList({ cuts, notes, agent }: { cuts: unknown; notes: unknown; agent?
   return (
     <section aria-labelledby="cut-list" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="cut-list" className="font-bold">{agent ? copy.cutsTitle.replace("{agent}", agent) : copy.cutsTitleFallback}</h3>
+        <h3 id="cut-list">{agent ? copy.cutsTitle.replace("{agent}", agent) : copy.cutsTitleFallback}</h3>
         <p className="text-sm text-muted-foreground tabular-nums">
           {copy.cutsSummary.replace("{count}", String(cuts.length)).replace("{duration}", clock(total))}</p>
       </div>
@@ -797,7 +780,7 @@ function JoinReview({ review, agent, notes, onAdd }: { review: unknown; agent?: 
   return (
     <section aria-labelledby="join-review" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="join-review" className="font-bold">{agent ? copy.joinsTitle.replace("{agent}", agent) : copy.joinsTitleFallback}</h3>
+        <h3 id="join-review">{agent ? copy.joinsTitle.replace("{agent}", agent) : copy.joinsTitleFallback}</h3>
         <p className="text-sm text-muted-foreground">
           {problems ? copy.joinsProblems.replace("{count}", String(problems)).replace("{total}", String(review.joins.length)) : copy.joinsAllOk}
         </p>

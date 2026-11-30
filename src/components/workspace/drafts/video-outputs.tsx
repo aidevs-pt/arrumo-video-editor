@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Captions, ChevronDown, FileText, Image as ImageIcon, RectangleHorizontal, RectangleVertical, RotateCcw } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -84,7 +85,7 @@ export function VideoOutputs({ workspaceId, images, plan, choice, onChange, subt
   }
 
   return (<>
-    {importFailed && <p role="alert" className="mb-2 text-sm text-destructive">{delivery.importReferenceError}</p>}
+    {importFailed && <Alert variant="destructive" role="alert" className="mb-2"><AlertDescription>{delivery.importReferenceError}</AlertDescription></Alert>}
     <ul className="flex flex-col divide-y">
       {plan.map(({ format, supplemental }) => {
         const skipped = choice.skipped.includes(format.id);
@@ -130,7 +131,7 @@ export function VideoOutputs({ workspaceId, images, plan, choice, onChange, subt
                       <span className="flex -space-x-2">
                         {previews.slice(0, REFERENCE_PREVIEWS).map((image) => (
                           <AssetThumbnail key={image.id} workspaceId={workspaceId} assetId={image.id} kind="image"
-                            className="size-7 shrink-0 overflow-hidden rounded-[5px] ring-2 ring-card" />
+                            className="size-7 shrink-0 overflow-hidden rounded-sm ring-2 ring-card" />
                         ))}
                       </span>
                       {previews.length === 1 ? copy.referenceOne : copy.referenceCount.replace("{count}", String(previews.length))}
@@ -139,7 +140,7 @@ export function VideoOutputs({ workspaceId, images, plan, choice, onChange, subt
                 ))}
               </ul>}
               <Collapsible>
-                <CollapsibleTrigger className="group ms-6.5 flex items-center gap-1 text-sm font-semibold text-primary">
+                <CollapsibleTrigger className="group ms-6.5 flex min-h-6 items-center gap-1 text-sm font-semibold text-anchor">
                   {customised ? copy.customised : copy.customise}
                   <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                 </CollapsibleTrigger>

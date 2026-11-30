@@ -1,12 +1,13 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { Check, Copy, FileUp, Zap } from "lucide-react";
+import { FileUp, Zap } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -281,7 +282,7 @@ function SubtitlesField({ id, label, description, described, value, disabled, li
     </>}
     {source !== "" && value && <p className="text-xs text-muted-foreground tabular-nums">{copy.cues.replace("{count}", String(value.split(/\n\s*\n/).filter((cue) => cue.trim()).length))}</p>}
     {description}
-    {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+    {problem && <Alert variant="destructive" role="alert"><AlertDescription>{problem}</AlertDescription></Alert>}
   </Field>;
 }
 
@@ -295,24 +296,17 @@ export function ActionResult({ result }: { result: string }) {
   const fields = body && typeof body === "object" && !Array.isArray(body)
     ? Object.entries(body as Record<string, unknown>) : [[copy.result, body] as const];
   return <section className="flex min-w-0 flex-col gap-3" aria-label={copy.result}>
-    <h3 className="text-sm font-bold">{copy.result}</h3>
+    <h3 className="text-sm">{copy.result}</h3>
     {fields.map(([name, value]) => <ResultBlock key={name} name={name}
       text={typeof value === "string" ? value : JSON.stringify(value, null, 2)} />)}
   </section>;
 }
 
 function ResultBlock({ name, text }: { name: string; text: string }) {
-  const { messages: { pluginActions: copy } } = useLocale();
-  const [copied, setCopied] = useState(false);
   return <div className="flex min-w-0 flex-col gap-1.5">
     <div className="flex items-center justify-between gap-2">
-      <span className="text-xs font-bold text-muted-foreground uppercase">{name}</span>
-      <Button type="button" variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(text).then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }, () => undefined)}>
-        {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}{copied ? copy.copied : copy.copy}
-      </Button>
+      <span className="text-sm font-bold text-muted-foreground">{name}</span>
+      <CopyButton value={text} />
     </div>
     <pre tabIndex={0} className="max-h-72 overflow-auto rounded-md border bg-muted p-3 text-xs whitespace-pre-wrap">{text}</pre>
   </div>;

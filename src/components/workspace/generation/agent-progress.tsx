@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { BrainIcon, Clapperboard, FolderSearch, ImagesIcon, PackageSearch, SearchIcon, SparklesIcon, TriangleAlert } from "lucide-react";
+import { BrainIcon, Clapperboard, FolderSearch, ImagesIcon, PackageSearch, SearchIcon, BookOpenIcon, PenLineIcon, TriangleAlert } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -37,12 +37,14 @@ const REFRESH_MS = 1500;
  * round starts when the creator sends feedback): every step of every agent run, including the
  * follow-ups that hand over workspace material it asked for, then the host's own work (such as
  * rendering) once the agent has answered. */
-export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: {
+export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel, onStarted }: {
   workspaceId: number;
   runId: number;
   agent: string;
   stage: string;
   stageLabel: (stage: string) => string;
+  /** Called with the stage the agent is on and when its current round started, in seconds. */
+  onStarted?: (stage: string, startedAt: number) => void;
 }) {
   const { messages: { agentProgress: copy } } = useLocale();
   const reduceMotion = useReducedMotion();
@@ -84,6 +86,11 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
     else all.push({ key, stage: log.stage, round, logs: [log] });
     return all;
   }, []);
+  const latest = logs.at(-1);
+  const roundStart = latest && Math.min(...logs.filter((log) => log.stage === latest.stage && (log.round ?? 1) === (latest.round ?? 1)).map((log) => log.startedAt));
+  useEffect(() => {
+    if (latest && roundStart !== undefined) onStarted?.(latest.stage, roundStart);
+  }, [latest?.stage, roundStart, onStarted]);
   const stepCount = logs.reduce((total, log) => total + log.steps.length, 0);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" }); }, [stepCount, logs.length, reduceMotion]);
 
@@ -96,13 +103,13 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
     <section aria-label={copy.label} className="rounded-xl border bg-card p-4 text-card-foreground">
       <ChainOfThought defaultOpen className="max-w-none">
         <ChainOfThoughtHeader>
-          {reduceMotion ? heading : <Shimmer as="span" duration={2.4}>{heading}</Shimmer>}
+          <span className="tabular-nums">{reduceMotion ? heading : <Shimmer as="span" duration={2.4}>{heading}</Shimmer>}</span>
         </ChainOfThoughtHeader>
         <ChainOfThoughtContent>
           <div className="max-h-96 scroll-fade overflow-y-auto pe-1" role="log" aria-live="polite">
             {groups.map((group, groupIndex) => (
               <div key={group.key} className="flex flex-col gap-3 pb-4 last:pb-0">
-                <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                <p className="text-sm font-bold text-muted-foreground">
                   {group.round > 1
                     ? copy.stageRound.replace("{stage}", stageLabel(group.stage)).replace("{round}", String(group.round))
                     : stageLabel(group.stage)}
@@ -119,10 +126,10 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
                   return (
                     <div key={log.id} className="flex flex-col gap-3">
                       {material && <ChainOfThoughtStep icon={FolderSearch} label={copy.lookingAtMaterial} status="complete" />}
-                      {others.length === 0 && live && <ChainOfThoughtStep icon={SparklesIcon} label={copy.reading} status="active" />}
+                      {others.length === 0 && live && <ChainOfThoughtStep icon={BookOpenIcon} label={copy.reading} status="active" />}
                       {outcome && <ChainOfThoughtStep icon={outcome === "material" ? PackageSearch : ImagesIcon} label={copy[outcome === "material" ? "askedForMaterial" : outcome === "adjusted" ? "adjustedAnimations" : "checkedAnimations"]} status="complete" />}
                       {others.map((step, index) => (
-                        <ChainOfThoughtStep key={`${index}:${step.text}`} icon={step.kind === "thinking" ? BrainIcon : SparklesIcon}
+                        <ChainOfThoughtStep key={`${index}:${step.text}`} icon={step.kind === "thinking" ? BrainIcon : PenLineIcon}
                           label={step.text} status={live && index === others.length - 1 ? "active" : "complete"} />
                       ))}
                       {log.status === "failed" && log.problem && <ChainOfThoughtStep icon={TriangleAlert} label={log.problem} status="complete" />}
@@ -139,7 +146,7 @@ export function AgentProgress({ workspaceId, runId, agent, stage, stageLabel }: 
                 {groupIndex === groups.length - 1 && !running && <ChainOfThoughtStep icon={Clapperboard} label={copy.hostWork} status="active" />}
               </div>
             ))}
-            {groups.length === 0 && <ChainOfThoughtStep icon={SparklesIcon} label={copy.reading} status="active" />}
+            {groups.length === 0 && <ChainOfThoughtStep icon={BookOpenIcon} label={copy.reading} status="active" />}
             <div ref={end} />
           </div>
         </ChainOfThoughtContent>

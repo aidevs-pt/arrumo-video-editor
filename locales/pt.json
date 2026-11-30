@@ -1,4 +1,21 @@
 {
+  "common": {
+    "close": "Fechar",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "clearSearch": "Limpar pesquisa",
+    "colors": {
+      "pink": "Rosa",
+      "blue": "Azul",
+      "green": "Verde",
+      "red": "Vermelho",
+      "amber": "Âmbar",
+      "teal": "Verde-azulado",
+      "indigo": "Índigo",
+      "plum": "Ameixa"
+    },
+    "addCustomColor": "Adicionar uma cor personalizada"
+  },
   "videoCatalog": {
     "singleClip": "1 gravação",
     "clipCount": "{count} gravações",
@@ -86,8 +103,6 @@
     "chooseLanguage": "Escolhe uma língua",
     "chooseOption": "Escolhe uma opção",
     "yes": "Sim",
-    "copy": "Copiar",
-    "copied": "Copiado",
     "placedTitle": "Ações de plugins",
     "placedDescription": "Executa a ação de um plugin instalado neste {place}.",
     "place": {
@@ -267,10 +282,11 @@
   },
   "dashboard": {
     "search": "Pesquisar no espaço",
-    "searchHint": "Encontra um perfil ou vídeo",
+    "searchHint": "Encontra uma página, um perfil ou um vídeo",
     "noMatches": "Sem resultados",
     "oneReview": "1 vídeo aguarda a tua revisão",
     "manyReviews": "{count} vídeos aguardam a tua revisão",
+    "nothingWaiting": "Nada está à tua espera",
     "inProgress": "Em curso",
     "publishing": "Publicações desta semana",
     "viewQueue": "Ver fila",
@@ -287,7 +303,9 @@
     "noVideos": "Ainda sem vídeos",
     "progressLabel": "Progresso da produção",
     "contextTitle": "Fala de ti a {agent}",
-    "contextHint": "Partilha o teu site ou canal para que cada guião, corte e título parta de quem é."
+    "contextHint": "Partilha o teu site ou canal para que cada guião, corte e título parta de quem é.",
+    "searchPages": "Páginas",
+    "searchCreate": "Criar"
   },
   "layers": {
     "app": "Aplicação",
@@ -356,7 +374,11 @@
     "storage": "Armazenamento",
     "deleteUsedFootage": "Apagar os clipes carregados quando o vídeo estiver concluído",
     "deleteUsedFootageHint": "Evita que o Arrumo cresça a cada vídeo. Os clipes que outro rascunho ou um vídeo aberto ainda usa ficam. Um vídeo concluído cujos clipes foram apagados não pode voltar a ser feito a partir deles.",
-    "storageError": "Não foi possível guardar esta definição. Tenta de novo."
+    "storageError": "Não foi possível guardar esta definição. Tenta de novo.",
+    "density": "Densidade",
+    "densityHint": "A compacta mostra mais linhas e controlos mais pequenos; o texto mantém o tamanho.",
+    "densityComfortable": "Confortável",
+    "densityCompact": "Compacta"
   },
   "studio": {
     "videos": "Vídeos",
@@ -400,7 +422,7 @@
     "workspaceCountsOne": "1 perfil, {videos} vídeos",
     "importWorkspaces": "Importar",
     "markAllRead": "Marcar tudo como lido",
-    "noticeReview": "Pronto para a tua revisão",
+    "noticeReview": "Por rever",
     "noticeCompleted": "Vídeo pronto",
     "opensIn": "Abre {profile}, {place}",
     "placeGeneration": "geração",
@@ -429,6 +451,7 @@
     "runItems": "Animações e transições",
     "saveRunItem": "Guardar na biblioteca",
     "openSavedItem": "Abrir biblioteca de movimento",
+    "inLibrary": "Na biblioteca",
     "runItemError": "Não foi possível guardar este elemento. Verifica os recursos e volta a tentar.",
     "playPreview": "Reproduzir pré-visualização",
     "previewDescription": "O vídeo repete-se durante a reprodução. Podes ouvir o som associado em separado.",
@@ -553,7 +576,6 @@
     "componentIntro": "Os agentes usam este componente em novas animações para os vídeos com que é partilhado. Para o alterar, pede ao agente; as animações feitas antes mantêm a versão com que foram feitas.",
     "importPath": "Caminho de importação",
     "copyImport": "Copiar caminho de importação",
-    "copied": "Copiado",
     "options": "Opções",
     "noOptions": "Sem opções.",
     "viewCode": "Ver código",
@@ -964,7 +986,7 @@
     "submitting": "A enviar…",
     "submitError": "Não foi possível adicionar o rascunho à fila.",
     "queued": "Em fila",
-    "running": "Em execução",
+    "running": "A trabalhar",
     "paused": "Em pausa",
     "failed": "Falhou",
     "completed": "Concluída",
@@ -985,11 +1007,11 @@
     "activityStarted": "O trabalho começou",
     "activityQueued": "De volta à fila",
     "activityRunning": "A trabalhar",
-    "activityReview": "À espera da tua revisão",
+    "activityReview": "Por rever",
     "activityPaused": "Em pausa",
     "activityFailed": "Parou com um problema",
-    "activityCompleted": "Concluído",
-    "activityCancelled": "Cancelado",
+    "activityCompleted": "Concluída",
+    "activityCancelled": "Cancelada",
     "stop": "Parar",
     "stopTitle": "Parar e voltar ao passo anterior?",
     "stopDescription": "O trabalho atual para. O último resultado que aprovaste volta a abrir para o poderes alterar; a tua decisão anterior fica no histórico.",
@@ -1273,7 +1295,6 @@
     "supplemental_tags": "Etiquetas",
     "otherFiles": "Outros ficheiros deste vídeo",
     "subtitleText": "Texto das legendas",
-    "videoTab": "Vídeo",
     "detailsTab": "Detalhes",
     "outputFormat": "Formato de saída",
     "resolution": "Resolução",
@@ -1300,7 +1321,10 @@
     "story": "Como foi feito",
     "storyHint": "Comenta qualquer passo; o agente lê-o quando este vídeo for gerado de novo.",
     "settingsUsed": "Definições usadas",
-    "replayFootageRemoved": "Os clipes carregados foram apagados quando ficou concluído, por isso não pode voltar a ser feito a partir deles. Começa um vídeo novo com os clipes."
+    "replayFootageRemoved": "Os clipes carregados foram apagados quando ficou concluído, por isso não pode voltar a ser feito a partir deles. Começa um vídeo novo com os clipes.",
+    "typeDate": "Escreve uma data e carrega em Enter",
+    "dateFormat": "DD/MM/AAAA",
+    "dateInvalid": "Isso não é uma data. Experimenta 05/12/2026."
   },
   "productionPlan": {
     "addItemNote": "Adicionar nota",
@@ -1355,7 +1379,7 @@
     "supplemental_outputs": "Saídas adicionais",
     "final_render": "Renderização final",
     "verify_delivery": "Verificar a entrega",
-    "awaitingReview": "A aguardar revisão",
+    "awaitingReview": "Por rever",
     "currentStage": "Etapa atual",
     "stageComplete": "Concluída",
     "reviewNotes": "Notas da revisão",
@@ -1423,7 +1447,13 @@
     "rest_menu": "Decidir o resto",
     "selected_menu": "Decidir {count} selecionados",
     "moreActions": "Mais",
-    "templateValues": "Preenchido para este uso"
+    "templateValues": "Preenchido para este uso",
+    "resizeActivity": "Ajusta a largura do painel de atividade",
+    "waitingChip": "À tua espera",
+    "showMore": "Ver tudo",
+    "showLess": "Ver menos",
+    "captionFailed": "Algo falhou em: {stage}.",
+    "captionCancelled": "Cancelado durante: {stage}."
   },
   "markdownEditor": {
     "loading": "A carregar o editor de texto formatado…",
@@ -1445,6 +1475,7 @@
   },
   "profileHub": {
     "generate": "Gerar um vídeo de {profile}",
+    "generateHere": "Gerar um vídeo",
     "color": "Cor",
     "colorTitle": "Cor do perfil",
     "colorHint": "Marca os vídeos deste perfil nas listas e no calendário.",
@@ -1823,10 +1854,8 @@
     "answer": "Resposta",
     "command": "Comando",
     "nothing": "Nada registado.",
-    "copy": "Copiar",
-    "copied": "Copiado",
     "status": {
-      "running": "Em curso",
+      "running": "A trabalhar",
       "succeeded": "Concluído",
       "failed": "Falhou",
       "timed_out": "Tempo esgotado",
@@ -1948,7 +1977,7 @@
     "left": "Restam {percent}",
     "usedOf": "{used} de {limit} {unit} usados",
     "resets": "renova a {date}",
-    "unknown": "Não foi possível ler a utilização ({reason}). Verifica se a chave pode ler a conta.",
+    "unknown": "O uso desta chave não está disponível. Confirma que consegue ler a conta.",
     "units": {
       "characters": "caracteres",
       "credits": "créditos",
@@ -1963,7 +1992,7 @@
     "weekly": "Limite semanal",
     "hourly": "Limite de {hours} horas",
     "planLimit": "Limite do plano",
-    "unknownAgent": "Não foi possível ler a utilização do plano ({reason}).",
+    "unknownAgent": "O agente não indicou o uso do plano.",
     "columnService": "Serviço",
     "columnLeft": "Restante",
     "columnDetails": "Detalhes",
@@ -2135,5 +2164,14 @@
     "libraries": "Bibliotecas",
     "failed": "Não foi possível descarregar o renderizador. Verifica a tua ligação e tenta novamente.",
     "removeFailed": "Não foi possível remover a descarga."
+  },
+  "viewLayout": {
+    "layout": "Vista",
+    "list": "Lista",
+    "grid": "Grelha",
+    "cardSize": "Tamanho dos cartões",
+    "small": "Pequeno",
+    "medium": "Médio",
+    "large": "Grande"
   }
 }

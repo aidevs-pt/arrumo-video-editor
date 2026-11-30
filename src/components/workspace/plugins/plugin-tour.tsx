@@ -116,7 +116,7 @@ function PluginTour({ stops, replaying, onFinish }: { stops: Stop[]; replaying: 
           {stops.length > 1 && (
             <ol className="mt-5 flex gap-2" aria-label={heading}>
               {stops.map((entry, position) => (
-                <li key={entry.pluginId} className="h-1 flex-1 rounded-full transition-colors"
+                <li key={entry.pluginId} className="h-1 flex-1 rounded-xs transition-colors"
                   style={{ background: position < index ? "var(--yellow)" : position === index ? "var(--on-cobalt)" : "color-mix(in oklab, var(--on-cobalt) 30%, transparent)" }}>
                   <span className="sr-only">{name(entry)}</span>
                 </li>
@@ -137,6 +137,8 @@ function PluginTour({ stops, replaying, onFinish }: { stops: Stop[]; replaying: 
           </div>
         </div>
         <div className="px-6 pt-6 pb-6 sm:px-8 sm:pb-8">
+          {/* Room for a two-line headline and three-line body, so the dialog keeps its size between stops. */}
+          <div className="min-h-52">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={stop.pluginId}
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
@@ -148,6 +150,7 @@ function PluginTour({ stops, replaying, onFinish }: { stops: Stop[]; replaying: 
               <DialogDescription className="mt-3 text-base text-foreground/80">{text(stop.body)}</DialogDescription>
             </motion.div>
           </AnimatePresence>
+          </div>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             {previous && (
               <Button variant="ghost" onClick={() => setIndex(index - 1)}>

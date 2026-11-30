@@ -2,7 +2,7 @@
 
 import { WorkspaceSettingsHeading } from "@/components/workspace/settings/workspace-settings-heading";
 import { useLocale } from "@/lib/locale-provider";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { LoadingShapes, WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -74,10 +74,10 @@ export function WorkspaceBrand({ workspace }: { workspace: Workspace }) {
             setAttempt((current) => current + 1);
           }}>{copy.retry}</Button>
         </Alert>
-      ) : !palette || !colors ? <p role="status">{copy.loading}</p> : (
+      ) : !palette || !colors ? <LoadingShapes label={copy.loading} shape="tiles" /> : (
         <section aria-labelledby="brand-colors">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id="brand-colors" className="text-[1.75rem]">{copy.colors}</h2>
+            <h2 id="brand-colors" className="section-title">{copy.colors}</h2>
             {palette.length > 0 && <p className="text-sm text-muted-foreground" role="status">
               {copy.forVideosCount.replace("{count}", String(palette.filter((color) => color.forVideos).length)).replace("{total}", String(palette.length))}
             </p>}
@@ -99,7 +99,7 @@ export function WorkspaceBrand({ workspace }: { workspace: Workspace }) {
                   className="-mx-1 w-[calc(100%+0.5rem)] text-ellipsis rounded-sm px-1 py-0.5 font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground/60 hover:bg-secondary focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-ring"
                   onBlur={(event) => void saveDetails(color, event.currentTarget.value, color.forVideos)}
                   onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-                <span className={cn("text-sm tabular-nums", color.forVideos ? "text-muted-foreground" : "text-muted-foreground/70 line-through")}>{color.hex}</span>
+                <span className={cn("text-sm tabular-nums", color.forVideos ? "text-muted-foreground" : "text-muted-foreground line-through")}>{color.hex}</span>
               </li>
             ))}
             <li className="w-36">
@@ -111,7 +111,7 @@ export function WorkspaceBrand({ workspace }: { workspace: Workspace }) {
               </label>
             </li>
           </ul>
-          {result === "saveError" && <p role="alert" className="mt-3 text-destructive">{copy.saveError}</p>}
+          {result === "saveError" && <Alert variant="destructive" role="alert" className="mt-3"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
         </section>
       )}
       <WorkspaceBrandFonts workspaceId={workspace.id} />

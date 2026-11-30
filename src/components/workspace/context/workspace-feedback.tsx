@@ -83,8 +83,8 @@ export function WorkspaceFeedback({ workspaceId }: {
   return (
     <section aria-labelledby="feedback-title">
       <div className="mb-1 flex items-baseline justify-between gap-3">
-        <h2 id="feedback-title" className="text-[1.75rem]">{agent ? copy.title.replace("{agent}", agent) : copy.titleFallback}</h2>
-        {cards && cards.length > 0 && <span className="rounded-[5px] bg-secondary px-2 text-sm font-bold tabular-nums">{cards.length}</span>}
+        <h2 id="feedback-title" className="section-title">{agent ? copy.title.replace("{agent}", agent) : copy.titleFallback}</h2>
+        {cards && cards.length > 0 && <span className="rounded-sm bg-secondary px-2 text-sm font-bold tabular-nums">{cards.length}</span>}
       </div>
       <p className="mb-4 text-muted-foreground">{copy.hint.replace("{agent}", agent ?? copy.titleFallback)}</p>
       {removeError && <Alert variant="destructive" className="mb-3"><AlertDescription>{copy.removeError}</AlertDescription></Alert>}
@@ -121,7 +121,7 @@ export function WorkspaceFeedback({ workspaceId }: {
                           <FieldLabel htmlFor="feedback-edit-markdown">{copy.markdown}</FieldLabel>
                           <Textarea id="feedback-edit-markdown" name="markdown" defaultValue={card.markdown} required />
                         </Field>
-                        {saveError && <p role="alert" className="text-destructive">{copy.saveError}</p>}
+                        {saveError && <Alert variant="destructive" role="alert"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
                         <div className="flex flex-wrap items-baseline gap-2.5">
                           <Button type="submit">{copy.save}</Button>
                           <Button type="button" variant="outline" onClick={() => {

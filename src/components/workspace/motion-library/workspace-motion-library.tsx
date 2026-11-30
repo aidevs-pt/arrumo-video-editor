@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { Copy, PanelRight, Pencil, Plus, Sparkles, SquareCheck, SquareMinus, Trash2, Volume2, X } from "lucide-react";
+import { Copy, PanelRight, Pencil, Plus, Shapes, SquareCheck, SquareMinus, Trash2, Volume2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,10 +14,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmTitleDelete } from "@/components/workspace/confirm-title-delete";
 import { InspectorPanel } from "@/components/workspace/inspector-panel";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { workspaceHref, type Workspace } from "@/components/workspace/home/workspace-links";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -168,13 +169,10 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
     : catalog?.profiles.find((profile) => profile.id === profileId)?.name ?? copy.workspaceScope;
 
   return (
-    <Shell>
+    <Shell {...(!embedded && { className: "max-w-[120rem]" })}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <WorkspaceHeading className="order-1 mb-0 basis-full">
-          <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
-          <p>{copy.intro}</p>
-        </WorkspaceHeading>}
-        <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", embedded && !hasComponents && "invisible")}>
+        {embedded ? <p className="order-1 max-w-[65ch] basis-full text-muted-foreground">{copy.intro}</p> : <PageHeader title={copy.title} description={copy.intro} headingRef={heading} className="order-1 mb-0 basis-full" />}
+        <div className={cn("order-2 flex flex-1 flex-wrap items-end gap-4", loadError ? "hidden" : embedded && !hasComponents && "invisible")}>
         <Field className={cn("w-60", embedded && "hidden")}>
           <FieldLabel htmlFor="motion-scope">{copy.scope}</FieldLabel>
           <NativeSelect id="motion-scope" className="w-60!" value={scope} disabled={!catalog || open}
@@ -195,8 +193,8 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
           </NativeSelect>
         </Field>}
         </div>
-        <div className="order-3 flex flex-wrap gap-2 self-end">
-        <GenerateMotionDialog<Item> components={canvasReady} workspaceId={workspaceId} profileId={scope ? Number(scope) : null}
+        <div className={cn("order-3 flex flex-wrap gap-2 self-end", loadError && "hidden")}>
+        <GenerateMotionDialog<Item> secondary={embedded} components={canvasReady} workspaceId={workspaceId} profileId={scope ? Number(scope) : null}
           disabled={!items || open} onCreate={(item) => { setItems((current) => [...(current ?? []), item]); setChosenId(item.id); setShow("everything"); }} />
 
         <Dialog open={open} onOpenChange={(next) => {
@@ -256,16 +254,20 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
       </div>
       {loadError ? <Alert variant="destructive"><AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{copy.retry}</Button>
-      </Alert> : !items ? <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>
-        : items.length === 0 ? <Empty className="min-h-56 rounded-xl border border-dashed">
+      </Alert> : !items ? (
+        <ul role="status" aria-label={copy.loading} className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-4">
+          {[0, 1, 2].map((index) => <li key={index}><Skeleton className="aspect-video" /><Skeleton className="mt-3 h-4 w-3/4" /><Skeleton className="mt-2 h-3 w-1/2" /></li>)}
+        </ul>
+      )
+        : items.length === 0 ? <Empty className="min-h-56">
           <EmptyHeader>
-            <EmptyMedia variant="icon"><Sparkles /></EmptyMedia>
+            <EmptyMedia variant="icon"><Shapes /></EmptyMedia>
             <EmptyTitle>{copy.empty}</EmptyTitle>
             <EmptyDescription>{videos.length ? copy.emptyGenerate : copy.emptyGenerateOnly}</EmptyDescription>
           </EmptyHeader>
         </Empty>
         : <div className={cn("grid items-start gap-6", chosen && "xl:grid-cols-[minmax(0,1fr)_22rem]")}>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-4">
+          <ul className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-4">
             {(shown ?? []).map((item) => { const { id, settings } = item; const checked = picked.includes(id); return <ItemContextMenu key={id} label={settings.title} items={[
               { label: copy.showDetails, icon: PanelRight, onSelect: () => setChosenId(id) },
               { label: checked ? copy.unselect : copy.select, icon: checked ? SquareMinus : SquareCheck, onSelect: () => pick(id, !checked) },
@@ -278,10 +280,10 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
                 className={cn("absolute top-4 start-4 z-[1] size-5 border-2 border-white bg-card/90 shadow-md data-[state=checked]:border-white transition-opacity duration-150 motion-reduce:transition-none",
                   !checked && !picked.length && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} />
               <button type="button" aria-pressed={chosen?.id === id} onClick={() => picked.length ? pick(id, !checked) : setChosenId(chosenId === id ? null : id)}
-                className={cn("flex h-full w-full flex-col gap-3 rounded-xl border-2 border-border bg-card p-2 text-start transition-colors duration-150 hover:border-line-strong",
+                className={cn("lift flex h-full w-full flex-col gap-3 rounded-xl border-2 border-border bg-card p-2 [--nest-radius:var(--radius-xl)] [--nest-gap:10px] text-start hover:border-line-strong",
                   chosen?.id === id && "border-primary hover:border-primary", checked && "border-primary ring-3 ring-primary/25 hover:border-primary")}>
                 <MotionClip mode="still" workspaceId={workspaceId} profileId={scope ? Number(scope) : null} itemId={id}
-                  title={settings.title} revision={settings}
+                  title={settings.title} revision={settings} className="rounded-nested!"
                   thumbnail={{ kind: settings.thumbnail_asset_id ? "image" : "video", assetId: settings.thumbnail_asset_id ?? settings.preview_asset_id }} />
                 <span className="flex flex-col items-start gap-2 px-1.5 pb-1.5">
                   <span className="flex w-full items-center gap-2 font-semibold wrap-anywhere">
@@ -299,7 +301,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
           </ul>
           {chosen && <InspectorPanel aria-labelledby="motion-panel-title"
             header={<>
-              <h2 id="motion-panel-title" className="font-sans min-w-0 text-[1.125rem] leading-snug font-bold text-balance wrap-anywhere">{chosen.settings.title}</h2>
+              <h2 id="motion-panel-title" className="min-w-0 panel-title text-balance wrap-anywhere">{chosen.settings.title}</h2>
               <Button variant="ghost" size="icon-sm" aria-label={copy.close} onClick={() => setChosenId(null)}><X /></Button>
 
             </>}
@@ -344,7 +346,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
                   itemId={chosen.id} title={chosen.settings.title} />
               </>}
             {chosen.settings.usage_markdown && <div>
-              <h3 className="mb-1 font-bold">{copy.usage}</h3>
+              <h3 className="mb-1">{copy.usage}</h3>
               <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">{chosen.settings.usage_markdown}</p>
             </div>}
             {!chosen.component && <MotionTemplateInputs workspaceId={workspaceId} itemId={chosen.id} revision={chosen.settings} />}
@@ -360,7 +362,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
         <Button type="button" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
           disabled={picked.length === items.length} onClick={() => setPicked(items.map(({ id }) => id))}>{copy.selectAll}</Button>
         <Button type="button" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={() => setPicked([])}>{copy.clearSelection}</Button>
-        <Button type="button" disabled={open} onClick={() => setBulkDeleting(true)} className="bg-destructive text-white hover:bg-destructive/90"><Trash2 data-icon="inline-start" />{copy.bulkDeletion.button}</Button>
+        <Button type="button" disabled={open} onClick={() => setBulkDeleting(true)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90"><Trash2 data-icon="inline-start" />{copy.bulkDeletion.button}</Button>
         <ConfirmTitleDelete hideTrigger title={copy.bulkDeletion.phrase} disabled={open} open={bulkDeleting} onOpenChange={setBulkDeleting}
           copy={{ ...copy.bulkDeletion, deleteTitle: copy.bulkDeletion.deleteTitle.replace("{count}", String(picked.length)) }}
           onConfirm={() => deletePicked()} onDelete={() => setPicked([])} />

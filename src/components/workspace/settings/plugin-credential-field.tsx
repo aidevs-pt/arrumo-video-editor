@@ -1,7 +1,8 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, CircleCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { SecretInput, SecretStatus } from "@/components/ui/secret-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -85,15 +86,12 @@ export function PluginCredentialField({ field, pluginId, workspaceId }: {
     <Field>
       <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
       <FieldDescription id={id + "-description"}>{field.description}</FieldDescription>
-      <Input ref={input} id={id} type="password" autoComplete="new-password" spellCheck={false}
-        aria-describedby={id + "-description " + id + "-status"} disabled={pending} maxLength={2048}
-        placeholder={stored ? "••••••••••••••••" : undefined}
-        className={stored ? "placeholder:tracking-widest placeholder:text-foreground/60" : undefined}
+      <SecretInput ref={input} id={id} stored={stored} disabled={pending}
+        aria-describedby={id + "-description " + id + "-status"}
         onChange={(event) => setHasInput(event.target.value !== "")} />
-      <p id={id + "-status"} className={stored ? "flex items-center gap-1.5 text-sm font-medium text-foreground" : "text-sm text-muted-foreground"}>
-        {stored && <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />}
+      <SecretStatus id={id + "-status"} stored={stored}>
         {stored ? `${copy.stored} · ${copy[status.source ?? "unset"]}` : copy.unset}
-      </p>
+      </SecretStatus>
       <SettingHelpLink pluginId={pluginId} settingId={field.id} helpUrl={field.helpUrl} />
     </Field>
     <div className="flex flex-wrap gap-2">
@@ -114,7 +112,7 @@ export function PluginCredentialField({ field, pluginId, workspaceId }: {
         </AlertDialogContent>
       </AlertDialog>}
     </div>
-    {feedback === "saved" && <p role="status" className="text-sm text-muted-foreground">{copy.saved}</p>}
+    {feedback === "saved" && <StatusNote tone="done">{copy.saved}</StatusNote>}
     {feedback === "saveError" && <Alert variant="destructive"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
   </form>;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronUp, MessageSquare, PencilLine, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, MessageSquare, PencilLine, X, type LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,7 @@ export type BulkDecision = "approved" | "revise" | "rejected";
 export const decisionStyles = [
   { value: "approved", icon: Check, fill: "bg-approval text-white hover:bg-approval hover:text-white", marker: "bg-approval" },
   { value: "revise", icon: PencilLine, fill: "bg-attention text-ink hover:bg-attention hover:text-ink", marker: "bg-attention" },
-  { value: "rejected", icon: X, fill: "bg-destructive text-white hover:bg-destructive hover:text-white", marker: "bg-destructive" },
+  { value: "rejected", icon: X, fill: "bg-destructive text-destructive-foreground hover:bg-destructive hover:text-destructive-foreground", marker: "bg-destructive" },
 ] as const;
 
 /** Which items a bulk decision applies to: the selection, else the undecided ones, else all of them. */
@@ -27,7 +27,7 @@ export function bulkTargets<T>(items: T[], decided: (item: T) => boolean, select
   return rest.length ? rest : items;
 }
 
-/** One item's decision as three icon toggles with tooltips, so each card stays calm. */
+/** One item's decision as three toggles: icons with tooltips until chosen, then the chosen one reads as words. */
 export function DecisionToggles({ value, label, disabled, onChange, className }: {
   value?: BulkDecision | "";
   label: string;
@@ -39,14 +39,15 @@ export function DecisionToggles({ value, label, disabled, onChange, className }:
   return (
     <TooltipProvider delayDuration={250}>
       <div role="group" aria-label={copy.decisionFor.replace("{label}", label)}
-        className={cn("inline-flex items-center gap-0.5 rounded-lg border bg-card p-0.5", className)}>
+        className={cn("inline-flex h-8 items-center gap-0.5 rounded-md border bg-card p-0.5 [--nest-radius:var(--radius-md)] [--nest-gap:3px]", className)}>
         {decisionStyles.map(({ value: option, icon: Icon, fill }) => {
           const active = value === option;
           return <Tooltip key={option}>
             <TooltipTrigger asChild>
-              <Button type="button" size="icon-sm" variant="ghost" disabled={disabled} aria-pressed={active}
-                aria-label={copy[`item_${option}`]} className={cn(active && fill)} onClick={() => onChange(option)}>
-                <Icon />
+              <Button type="button" variant="ghost" disabled={disabled} aria-pressed={active}
+                aria-label={copy[`item_${option}`]} onClick={() => onChange(option)}
+                className={cn("h-full gap-1.5 rounded-nested text-xs", active ? cn(fill, "px-2") : "w-7 px-0")}>
+                <Icon />{active && <span aria-hidden="true">{copy[`item_${option}`]}</span>}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{copy[`item_${option}`]}</TooltipContent>
@@ -87,7 +88,7 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
   const bulk = Boolean(onDecide && total > 0);
   const notesLabelNow = notesOpen ? copy.hideNotes : notes.trim() ? copy.editNotes : copy.addNotes;
   return (
-    <div className={cn("sticky bottom-4 z-[1] flex flex-col gap-2 rounded-lg bg-ink px-3 py-2 text-white shadow-lg", className)}>
+    <div className={cn("sticky top-20 z-20 flex flex-col gap-2 rounded-lg bg-ink px-3 py-2 text-white shadow-lg", className)}>
       {notesOpen && <div className="flex flex-col gap-1.5 pt-1">
         <label htmlFor={notesId} className="text-sm font-semibold">{notesLabel}</label>
         <Textarea id={notesId} autoFocus value={notes} maxLength={4096} disabled={reviewing}
@@ -109,14 +110,16 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
             <TooltipContent>{notesLabelNow}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        {/* On narrow bars the buttons share a row and one width; the decision toggles keep their own width. */}
+        <div className="flex gap-2 max-sm:basis-full max-sm:*:data-[slot=button]:flex-1">
         {(bulk || menuItems.length > 0) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" disabled={reviewing}
               className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10">
-              {bulk ? copy[`${scope}_menu`].replace("{count}", String(selected)) : copy.moreActions}<ChevronUp data-icon="inline-end" />
+              {bulk ? copy[`${scope}_menu`].replace("{count}", String(selected)) : copy.moreActions}<ChevronDown data-icon="inline-end" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" className="min-w-56">
+          <DropdownMenuContent side="bottom" align="end" className="min-w-56">
             {bulk && <>
               <DropdownMenuLabel>{copy[`${scope}_menu`].replace("{count}", String(selected))}</DropdownMenuLabel>
               {decisionStyles.map(({ value, icon: Icon }) => (
@@ -133,6 +136,7 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
           </DropdownMenuContent>
         </DropdownMenu>}
         {actions}
+        </div>
       </div>
     </div>
   );

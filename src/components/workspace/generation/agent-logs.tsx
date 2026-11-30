@@ -1,11 +1,12 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { Copy, ScrollText } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -139,7 +140,7 @@ function AgentLogDetail({ workspaceId, logId }: { workspaceId: number; logId: nu
     return () => { active = false; clearTimeout(timer); };
   }, [workspaceId, logId]);
 
-  if (failed) return <Alert variant="destructive"><AlertDescription>{copy.error}</AlertDescription></Alert>;
+  if (failed) return <Alert variant="destructive" className="self-start"><AlertDescription>{copy.error}</AlertDescription></Alert>;
   if (log === undefined) return <Skeleton className="h-48" aria-label={copy.loading} />;
   if (log === null) return <p className="text-sm text-muted-foreground">{copy.empty}</p>;
 
@@ -172,15 +173,11 @@ function AgentLogDetail({ workspaceId, logId }: { workspaceId: number; logId: nu
 
 function LogText({ value, text }: { value: string; text: string }) {
   const { messages: { agentLogs: copy } } = useLocale();
-  const [copied, setCopied] = useState(false);
   return (
     <TabsContent value={value} className="relative min-h-0">
       {text ? (
         <>
-          <Button type="button" variant="ghost" size="icon-sm" className="absolute end-2 top-2" aria-label={copied ? copy.copied : copy.copy}
-            onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
-            <Copy aria-hidden="true" />
-          </Button>
+          <CopyButton iconOnly value={text} className="absolute end-2 top-2" />
           <pre className="max-h-[60dvh] overflow-auto rounded-md bg-muted p-3 pe-10 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{text}</pre>
         </>
       ) : <p className="text-sm text-muted-foreground">{copy.nothing}</p>}

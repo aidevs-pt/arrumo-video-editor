@@ -19,7 +19,7 @@ type Staged = { decisions: Record<number, Decision>; notes: Record<number, strin
 const options = [
   { value: "approved", icon: Check, fill: "bg-approval text-white hover:bg-approval hover:text-white", marker: "bg-approval" },
   { value: "revise", icon: PencilLine, fill: "bg-attention text-ink hover:bg-attention hover:text-ink", marker: "bg-attention" },
-  { value: "rejected", icon: X, fill: "bg-destructive text-white hover:bg-destructive hover:text-white", marker: "bg-destructive" },
+  { value: "rejected", icon: X, fill: "bg-destructive text-destructive-foreground hover:bg-destructive hover:text-destructive-foreground", marker: "bg-destructive" },
 ] as const;
 
 export function isScriptSections(value: unknown): value is ScriptSection[] {
@@ -93,6 +93,26 @@ export function ScriptSectionReview({ storageKey, sections, agent, reviewing, re
 
   return (
     <div className="flex flex-col gap-4">
+      <ReviewActionBar total={sections.length} decided={count} selected={selected.length} reviewing={reviewing}
+        onDecide={(decision) => {
+          const indexes = sections.map((_, index) => index);
+          decide(bulkTargets(indexes, (index) => Boolean(staged.decisions[index]), (index) => selected.includes(index)), decision, shared, true);
+          setSelected([]);
+          setShared("");
+        }}
+        onClearSelection={() => setSelected([])}
+        notes={staged.overall} onNotes={(overall) => update({ ...staged, overall })} notesLabel={copy.overall}
+        status={<p className="text-sm" role="status" title={count ? copy.stagedHint.replace("{agent}", agentName) : copy.nothingStaged}>
+          {count ? <span className="font-bold text-attention">{count === 1 ? copy.stagedOne : copy.staged.replace("{count}", String(count))}</span> : copy.noDecisionsYet}
+        </p>}
+        menuItems={[{ label: copy.rejectAll, icon: Trash2, destructive: true, onSelect: () => void send("rejected") }]}
+        actions={<>
+          <Button type="button" disabled={reviewing || (!count && !staged.overall.trim())} onClick={() => void send()}
+            className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
+            {count === 0 ? plan.sendNothing : count === 1 ? copy.sendOne : copy.send.replace("{count}", String(count))}
+          </Button>
+        </>} />
+      {reviewError && <Alert variant="destructive"><AlertDescription>{plan.reviewError}</AlertDescription></Alert>}
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary px-3 py-2" role="group" aria-label={copy.selected.replace("{count}", String(selected.length))}>
         <label className="flex items-center gap-2 text-sm font-semibold">
           <Checkbox checked={selected.length === sections.length ? true : selected.length ? "indeterminate" : false}
@@ -109,7 +129,6 @@ export function ScriptSectionReview({ storageKey, sections, agent, reviewing, re
           const decision = staged.decisions[index];
           const note = staged.notes[index] ?? "";
           const chosen = selected.includes(index);
-          const marker = options.find((option) => option.value === decision)?.marker;
           return (
             <li key={index} className={cn("grid gap-x-4 gap-y-2 rounded-lg border-2 border-transparent p-3 sm:grid-cols-[auto_8rem_minmax(0,1fr)]",
               chosen && "border-primary")}>
@@ -136,9 +155,9 @@ export function ScriptSectionReview({ storageKey, sections, agent, reviewing, re
                     onBlur={() => setOpenNotes((current) => current.filter((value) => value !== index))} />
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="me-auto flex items-center gap-1.5 text-sm font-semibold">
-                    {marker && <span aria-hidden="true" className={cn("size-2.5 rounded-[2px]", marker)} />}
-                    {decision ? labels[decision] : <span className="rounded-md bg-secondary px-2 py-0.5 font-normal text-muted-foreground">{copy.noDecision}</span>}
+                  {/* A chosen decision is named on its toggle, so only the undecided state needs a label here. */}
+                  <span className="me-auto flex items-center text-sm">
+                    {!decision && <span className="rounded-sm bg-secondary px-2 py-0.5 text-muted-foreground">{copy.noDecision}</span>}
                   </span>
                   <TooltipProvider delayDuration={250}>
                     <Tooltip>
@@ -156,26 +175,6 @@ export function ScriptSectionReview({ storageKey, sections, agent, reviewing, re
           );
         })}
       </ol>
-      {reviewError && <Alert variant="destructive"><AlertDescription>{plan.reviewError}</AlertDescription></Alert>}
-      <ReviewActionBar total={sections.length} decided={count} selected={selected.length} reviewing={reviewing}
-        onDecide={(decision) => {
-          const indexes = sections.map((_, index) => index);
-          decide(bulkTargets(indexes, (index) => Boolean(staged.decisions[index]), (index) => selected.includes(index)), decision, shared, true);
-          setSelected([]);
-          setShared("");
-        }}
-        onClearSelection={() => setSelected([])}
-        notes={staged.overall} onNotes={(overall) => update({ ...staged, overall })} notesLabel={copy.overall}
-        status={<p className="text-sm" role="status" title={count ? copy.stagedHint.replace("{agent}", agentName) : copy.nothingStaged}>
-          {count ? <span className="font-bold text-attention">{count === 1 ? copy.stagedOne : copy.staged.replace("{count}", String(count))}</span> : copy.noDecisionsYet}
-        </p>}
-        menuItems={[{ label: copy.rejectAll, icon: Trash2, destructive: true, onSelect: () => void send("rejected") }]}
-        actions={<>
-          <Button type="button" disabled={reviewing || (!count && !staged.overall.trim())} onClick={() => void send()}
-            className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
-            {count === 0 ? plan.sendNothing : count === 1 ? copy.sendOne : copy.send.replace("{count}", String(count))}
-          </Button>
-        </>} />
     </div>
   );
 }

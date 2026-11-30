@@ -1,8 +1,9 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openFiles } from "@tauri-apps/plugin-dialog";
-import { AudioLines, Clapperboard, ImageIcon, Images, Info, Music, Sparkles, Upload, Volume2, X } from "lucide-react";
+import { AudioLines, Clapperboard, ImageIcon, Images, Info, Music, Upload, Wand, Volume2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -235,7 +236,7 @@ export function GenerateAssetDialog({ workspaceId, disabled, onCreated, imagesOn
 
   return <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
     <DialogTrigger asChild>
-      <Button variant="outline" disabled={disabled}><Sparkles data-icon="inline-start" />
+      <Button variant="outline" disabled={disabled}><Wand data-icon="inline-start" />
         {imagesOnly && inOrder[0] ? copy.openWith.replace("{provider}", name(inOrder[0])) : copy.open}</Button>
     </DialogTrigger>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
@@ -346,7 +347,7 @@ export function GenerateAssetDialog({ workspaceId, disabled, onCreated, imagesOn
           </Field>
           {none && <Alert><Info /><AlertDescription>{kind === "image" ? copy.noProvider : kind === "video" ? copy.noVideoProvider : made ? copy.noAudioProvider : copy.noSpeechProvider}</AlertDescription></Alert>}
           {problem && <Alert variant="destructive" role="alert"><AlertDescription>{problem}</AlertDescription></Alert>}
-          {pending && <p role="status" className="text-sm text-muted-foreground">{kind === "video" ? copy.videoPendingHint : made ? copy.audioPendingHint : copy.pendingHint}</p>}
+          {pending && <StatusNote>{kind === "video" ? copy.videoPendingHint : made ? copy.audioPendingHint : copy.pendingHint}</StatusNote>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>{copy.cancel}</Button>
             <Button type="submit" disabled={pending || !prompt.trim() || none || unfit || unsupported || wrongRatio}>

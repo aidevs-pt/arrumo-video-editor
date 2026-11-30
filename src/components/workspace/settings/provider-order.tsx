@@ -94,10 +94,10 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
 
   return (
     <section aria-labelledby="provider-order" className="flex flex-col gap-4">
-      <h2 id="provider-order" className="text-[1.5rem]">{copy.title}</h2>
+      <h2 id="provider-order" className="section-title">{copy.title}</h2>
       <p className="text-muted-foreground">{workspaceId === null ? copy.appIntro : copy.workspaceIntro}</p>
       {failed && <Alert variant="destructive"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr))]">
         {capabilities.map((capability) => {
           const entry = preferences[capability];
           const names = new Map(entry.available.map((provider) => [provider.id, pluginText.name(provider.id, provider.name)]));
@@ -112,7 +112,7 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
           return (
             <div key={capability} className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">{copy.capabilities[capability as keyof typeof copy.capabilities] ?? label ?? capability}</h3>
+                <h3>{copy.capabilities[capability as keyof typeof copy.capabilities] ?? label ?? capability}</h3>
                 {custom && <Button variant="ghost" size="sm" disabled={pending === capability} onClick={() => void save(capability, null)}>
                   <RotateCcw aria-hidden="true" />{workspaceId === null ? copy.resetApp : copy.resetWorkspace}
                 </Button>}
@@ -125,12 +125,12 @@ export function ProviderOrder({ catalog, workspaceId }: { catalog: CatalogEntry[
                     <span className="flex-1 font-semibold whitespace-nowrap">{names.get(id)}</span>
                     <span className="min-w-0 text-end text-sm text-muted-foreground">{note(capability, id)}</span>
                     {order.length > 1 && <span className="flex">
-                      <Button variant="ghost" size="icon" className="size-7" disabled={index === 0 || pending === capability}
-                        aria-label={copy.moveUp.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, -1)}>
+                      <Button variant="ghost" size="icon-sm" disabled={index === 0 || pending === capability}
+                        aria-label={copy.moveUp.replace("{provider}", names.get(id) ?? id)} title={copy.moveUp.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, -1)}>
                         <ArrowUp aria-hidden="true" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="size-7" disabled={index === order.length - 1 || pending === capability}
-                        aria-label={copy.moveDown.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, 1)}>
+                      <Button variant="ghost" size="icon-sm" disabled={index === order.length - 1 || pending === capability}
+                        aria-label={copy.moveDown.replace("{provider}", names.get(id) ?? id)} title={copy.moveDown.replace("{provider}", names.get(id) ?? id)} onClick={() => move(index, 1)}>
                         <ArrowDown aria-hidden="true" />
                       </Button>
                     </span>}

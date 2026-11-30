@@ -18,6 +18,7 @@ import type { PluginSettingsManifest } from "@/components/workspace/settings/plu
 import { chooseAgentProgram } from "@/lib/agent-cli";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
+import { TileAssembly } from "@/components/glass/tile-assembly";
 import { announceAgentChange } from "@/lib/agent-changes";
 
 type Agent = { id: string; label: string };
@@ -117,8 +118,9 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
 
   return (
     <div className="grid min-h-svh bg-background md:grid-cols-[minmax(17rem,36%)_minmax(0,1fr)]">
-      <aside className="relative isolate flex flex-col justify-between overflow-hidden bg-primary px-5 py-5 text-primary-foreground sm:px-9 md:sticky md:top-0 md:h-svh md:min-h-[32rem] md:px-[8%] md:py-10">
-        <AzulejoTilework />
+      <aside className="glass-backdrop relative isolate flex flex-col justify-between overflow-hidden px-5 py-5 text-primary-foreground sm:px-9 md:sticky md:top-0 md:h-svh md:min-h-[32rem] md:px-[8%] md:py-10">
+        <TileAssembly fallback={<AzulejoTilework />}
+          className="absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,transparent_4%,#000_16%,#000_58%,transparent_76%)]" />
         <div className="flex items-center gap-2.5 font-heading text-2xl font-extrabold [font-stretch:135%]">
           <ArrumoFace />
           <span>Arrumo</span>
@@ -128,7 +130,7 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
           <ol className="mt-5 grid grid-cols-3 gap-2 text-sm md:mt-0 md:flex md:flex-col md:gap-3">
             {steps.map((label, index) => (
               <li key={label} aria-current={step === index ? "step" : undefined} className={cn("flex flex-col items-start gap-1 md:flex-row md:items-center md:gap-2.5", index > step ? "text-white/75" : "font-semibold")}>
-                <span aria-hidden="true" className={cn("grid h-1.5 w-full shrink-0 place-items-center rounded-[4px] border border-white/55 md:size-5", index === step && "border-white bg-white", index < step && "border-attention bg-attention text-foreground")}>
+                <span aria-hidden="true" className={cn("grid h-1.5 w-full shrink-0 place-items-center rounded-thumb border border-white/55 md:size-5", index === step && "border-white bg-white", index < step && "border-attention bg-attention text-foreground")}>
                   {index < step && <Check className="hidden size-3.5 md:block" />}
                 </span>
                 <span>{label}{index === 0 && step > 0 && agent && <span className="ms-1 font-normal">{agent.label}</span>}</span>
@@ -138,7 +140,7 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
             <div className="flex flex-wrap gap-x-3 gap-y-2" role="group" aria-label={copy.language}>
               {Object.entries({ en: "English", es: "Español", pt: "Português" }).map(([code, label]) => (
-                <button type="button" key={code} lang={code} aria-pressed={locale === code} className={cn("rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring", locale === code ? "font-bold" : "underline")} onClick={() => setLocale(code)}>{label}</button>
+                <button type="button" key={code} lang={code} aria-pressed={locale === code} className={cn("min-h-6 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring", locale === code ? "font-bold" : "underline")} onClick={() => setLocale(code)}>{label}</button>
               ))}
             </div>
             {desktop && <FirstOpenPreferences />}
@@ -169,7 +171,7 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
             <AlertDescription>{copy.connectionNote}</AlertDescription>
           </Alert> : null}
           {saveError && <SetupError>{agentSettings.saveError}</SetupError>}
-          <footer className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-4 backdrop-blur-sm mt-10">
+          <footer className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-4 can-blur:backdrop-blur-sm mt-10">
             <p className="self-center text-sm text-muted-foreground">{copy.stepCount.replace("{step}", "1")}</p>
             <Button size="lg" disabled={!agent || pending} onClick={() => void chooseProvider()}>{agent ? copy.useAgent.replace("{agent}", agent.label) : copy.next}</Button>
           </footer>
@@ -206,7 +208,7 @@ export function WorkspaceOnboarding({ desktop, onCreate }: {
             <FieldDescription>{links.length || link.trim() ? copy.learnAfter.replace("{agent}", agent?.label ?? copy.agent) : copy.workspaceHint}</FieldDescription>
           </Field>
           {saveError && <SetupError>{workspaces.createError}</SetupError>}
-          <footer className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-4 backdrop-blur-sm mt-10">
+          <footer className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-4 can-blur:backdrop-blur-sm mt-10">
             <Back onClick={back} disabled={pending}>{copy.back}</Back>
             <Button type="submit" size="lg" disabled={pending || !name.trim()}>{pending ? workspaces.creating
               : links.length || link.trim() ? copy.createAndRead.replace("{name}", name.trim() || workspaces.name) : workspaces.create}</Button>
@@ -224,60 +226,32 @@ function SetupHeading({ title, children }: { title: string; children: ReactNode 
   </header>;
 }
 
-/** Cobalt azulejo tiles behind the top of the panel. They fade out behind the logo and toward the
- * tagline, so the wordmark and text sit on plain cobalt. */
+/** The window's lattice tile, still, shown when the assembling tiles cannot render. */
 function AzulejoTilework() {
   const id = useId();
-  const [pattern, fade, mask] = [`${id}-tile`, `${id}-fade`, `${id}-mask`];
+  const pattern = `${id}-tile`;
   return (
-    <svg aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[58%] w-full">
+    <svg aria-hidden="true" className="size-full">
       <defs>
-        <pattern id={pattern} width={84} height={84} patternUnits="userSpaceOnUse">
-          <g fill="none" stroke="white" strokeWidth={5} opacity={0.23}>
-            <circle cx={0} cy={0} r={24} />
-            <circle cx={84} cy={0} r={24} />
-            <circle cx={0} cy={84} r={24} />
-            <circle cx={84} cy={84} r={24} />
+        <pattern id={pattern} width={132} height={132} patternUnits="userSpaceOnUse">
+          <g fill="none" stroke="white" strokeWidth={1.5} opacity={0.16}>
+            <circle cx={0} cy={0} r={66} />
+            <circle cx={132} cy={0} r={66} />
+            <circle cx={0} cy={132} r={66} />
+            <circle cx={132} cy={132} r={66} />
+            <circle cx={66} cy={66} r={26.4} />
+            <rect x={0} y={0} width={132} height={132} />
           </g>
-          <g fill="none" stroke="white" strokeWidth={2} opacity={0.16}>
-            <circle cx={0} cy={0} r={13} />
-            <circle cx={84} cy={0} r={13} />
-            <circle cx={0} cy={84} r={13} />
-            <circle cx={84} cy={84} r={13} />
-          </g>
-          <g fill="white" opacity={0.23}>
-            <rect x={38} y={20} width={8} height={15} rx={4} />
-            <rect x={38} y={49} width={8} height={15} rx={4} />
-            <rect x={20} y={38} width={15} height={8} rx={4} />
-            <rect x={49} y={38} width={15} height={8} rx={4} />
-          </g>
-          <g fill="white" opacity={0.16}>
-            <path d="M42 -5 L47 0 L42 5 L37 0 Z" />
-            <path d="M42 79 L47 84 L42 89 L37 84 Z" />
-            <path d="M-5 42 L0 37 L5 42 L0 47 Z" />
-            <path d="M79 42 L84 37 L89 42 L84 47 Z" />
-          </g>
-          <circle cx={42} cy={42} r={4.5} fill="var(--attention)" />
         </pattern>
-        <linearGradient id={fade} x1={0} y1={0} x2={0} y2={1}>
-          <stop offset="0" stopColor="white" stopOpacity={0} />
-          <stop offset="0.2" stopColor="white" stopOpacity={0} />
-          <stop offset="0.38" stopColor="white" stopOpacity={1} />
-          <stop offset="0.72" stopColor="white" stopOpacity={1} />
-          <stop offset="1" stopColor="white" stopOpacity={0} />
-        </linearGradient>
-        <mask id={mask} maskContentUnits="objectBoundingBox">
-          <rect width={1} height={1} fill={`url(#${fade})`} />
-        </mask>
       </defs>
-      <rect width="100%" height="100%" fill={`url(#${pattern})`} mask={`url(#${mask})`} />
+      <rect width="100%" height="100%" fill={`url(#${pattern})`} />
     </svg>
   );
 }
 
 function ArrumoFace() {
   return (
-    <span className="size-10 shrink-0 overflow-hidden rounded-[10px] bg-attention">
+    <span className="size-10 shrink-0 overflow-hidden rounded-md bg-attention">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/arrumo-icon.svg" width={40} height={40} alt="" className="size-full mix-blend-multiply invert" />
     </span>
@@ -335,7 +309,7 @@ function AgentOption({ agent, description, selected }: {
               : (detected === false || failed) && <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
             <span className={cn(!detected && "text-muted-foreground")}>{failed ? copy.checkFailed : detected === undefined ? copy.checking : detected ? copy.detected : copy.notDetected}</span>
           </span>
-          {detected === false && <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => {
+          {detected === false && <button type="button" className="inline-flex min-h-6 items-center gap-0.5 rounded-sm font-semibold text-anchor underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => {
             setGuideError(false);
             void invoke("open_agent_setup_guide", { provider: agent.id }).catch(() => setGuideError(true));
           }}>{copy.guide}<ArrowUpRight aria-hidden="true" className="size-3.5" /></button>}

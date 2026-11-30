@@ -116,7 +116,7 @@ export function UsageBanner({ workspaceId }: { workspaceId: number }) {
   }
 
   return (
-    <div role="alert" className={cn("flex items-center gap-3 px-3 py-2.5 text-sm sm:px-5", danger ? "bg-destructive text-white" : "bg-attention text-ink")}>
+    <div role="alert" className={cn("flex items-center gap-3 px-3 py-2.5 text-sm sm:px-5", danger ? "bg-destructive text-destructive-foreground" : "bg-attention text-ink")}>
       <TriangleAlert className="size-5 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1">
         <strong>{copy.bannerTitle.replace("{provider}", name).replace("{percent}", percent(entry.remainingPercent!, locale)).replace("{unit}", copy.units[entry.unit])}</strong>{" "}
@@ -153,24 +153,24 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
 
   return (
     <section aria-labelledby="usage-title" aria-busy={!usage}>
-      <h2 id="usage-title" className="mb-3 text-[1.5rem]">{copy.panelTitle}</h2>
-      <div className="rounded-xl border bg-card">
+      <h2 id="usage-title" className="mb-3 section-title">{copy.panelTitle}</h2>
+      <div className="@container rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-[32%] ps-4">{copy.columnService}</TableHead>
-              <TableHead className="w-44">{copy.columnLeft}</TableHead>
-              <TableHead className="hidden sm:table-cell">{copy.columnDetails}</TableHead>
-              <TableHead className="pe-4"><span className="sr-only">{copy.columnActions}</span></TableHead>
+              <TableHead className="@xl:w-44">{copy.columnLeft}</TableHead>
+              <TableHead className="hidden @xl:table-cell">{copy.columnDetails}</TableHead>
+              <TableHead className="hidden pe-4 @xl:table-cell"><span className="sr-only">{copy.columnActions}</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {!usage && Array.from({ length: expected }, (_, index) => (
               <TableRow key={index} className="h-[4.25rem]">
                 <TableCell className="ps-4"><span className="flex items-center gap-2.5"><Skeleton className="size-7 rounded-md" /><Skeleton className="h-4 w-24" /></span></TableCell>
-                <TableCell><span className="flex w-36 flex-col gap-1.5"><Skeleton className="h-4 w-16" /><Skeleton className="h-1.5 w-full" /></span></TableCell>
-                <TableCell className="hidden sm:table-cell"><Skeleton className="h-4 w-40" /></TableCell>
-                <TableCell className="pe-4" />
+                <TableCell><span className="flex w-28 flex-col gap-1.5 @xl:w-36"><Skeleton className="h-4 w-16" /><Skeleton className="h-1.5 w-full" /></span></TableCell>
+                <TableCell className="hidden @xl:table-cell"><Skeleton className="h-4 w-40" /></TableCell>
+                <TableCell className="hidden pe-4 @xl:table-cell" />
               </TableRow>
             ))}
             {usage?.providers.map((entry) => {
@@ -179,10 +179,12 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
               const agent = entry.unit === "percent";
               const windowName = entry.windowMinutes === 10080 ? copy.weekly
                 : entry.windowMinutes && entry.windowMinutes % 60 === 0 ? copy.hourly.replace("{hours}", String(entry.windowMinutes / 60)) : copy.planLimit;
-              const tone = entry.level === "danger" ? "text-destructive" : entry.level === "warning" ? "text-[oklch(52%_.13_65)]" : "text-[oklch(50%_.13_150)]";
+              const tone = entry.level === "danger" ? "text-destructive" : entry.level === "warning" ? "text-[oklch(52%_.13_65)] dark:text-[oklch(78%_.12_70)]" : "text-[oklch(50%_.13_150)] dark:text-[oklch(74%_.13_150)]";
               const details = left !== null
                 ? `${agent ? windowName : copy.usedOf.replace("{used}", count.format(entry.used ?? 0)).replace("{limit}", count.format(entry.limit ?? 0)).replace("{unit}", copy.units[entry.unit])}${entry.resetsAt ? `, ${copy.resets.replace("{date}", day.format(new Date(entry.resetsAt * 1000)))}` : ""}`
-                : (agent ? copy.unknownAgent : copy.unknown).replace("{reason}", entry.problem ?? "");
+                : agent ? copy.unknownAgent : copy.unknown;
+              // The provider's own wording is kept for the tooltip; the row says what to do in plain words.
+              const reason = left === null ? entry.problem ?? undefined : undefined;
               return (
                 <TableRow key={entry.pluginId} className="h-[4.25rem]">
                   <TableCell className="ps-4">
@@ -190,21 +192,23 @@ export function UsagePanel({ workspaceId, keysHref }: { workspaceId: number; key
                       <PluginIcon pluginId={entry.pluginId} className="size-7 shrink-0" />
                       <span className="truncate font-semibold">{name}</span>
                     </span>
+                    {/* On phones the button sits under the name, as the details sit under the gauge. */}
+                    {!agent && <Button asChild size="sm" variant="outline" className="mt-2 @xl:hidden"><Link href={keysHref}>{copy.manageKey}</Link></Button>}
                   </TableCell>
                   <TableCell>
-                    {left !== null ? <span className="flex w-36 flex-col gap-1.5">
+                    {left !== null ? <span className="flex w-28 flex-col gap-1.5 @xl:w-36">
                       <span className={cn("text-sm font-semibold tabular-nums", tone)}>{copy.left.replace("{percent}", percent(left, locale))}</span>
                       <Progress value={left} aria-label={copy.left.replace("{percent}", percent(left, locale))} className={cn(
                         "h-1.5",
                         entry.level === "danger" ? "*:data-[slot=progress-indicator]:bg-destructive"
                           : entry.level === "warning" ? "*:data-[slot=progress-indicator]:bg-[oklch(60%_.14_65)]" : "*:data-[slot=progress-indicator]:bg-[oklch(55%_.14_150)]")} />
-                      <span className="text-xs text-muted-foreground sm:hidden">{details}</span>
                     </span> : <span className="text-sm text-muted-foreground">{copy.unreadable}</span>}
+                    <span title={reason} className="mt-1 block max-w-64 text-xs whitespace-normal text-muted-foreground @xl:hidden">{details}</span>
                   </TableCell>
-                  <TableCell className={cn("hidden max-w-80 text-sm whitespace-normal sm:table-cell", left !== null && entry.level !== "ok" ? tone : "text-muted-foreground")}>
+                  <TableCell className={cn("hidden max-w-80 text-sm whitespace-normal @xl:table-cell", left !== null && entry.level !== "ok" ? tone : "text-muted-foreground")} title={reason}>
                     {details}
                   </TableCell>
-                  <TableCell className="pe-4 text-end">
+                  <TableCell className="hidden pe-4 text-end @xl:table-cell">
                     {!agent && <Button asChild size="sm" variant="outline"><Link href={keysHref}>{copy.manageKey}</Link></Button>}
                   </TableCell>
                 </TableRow>

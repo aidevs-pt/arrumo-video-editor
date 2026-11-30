@@ -1,8 +1,9 @@
 "use client";
 
+import { TabNav } from "@/components/ui/tab-nav";
 import { ColorPicker } from "@/components/workspace/color-picker";
 import { invoke } from "@tauri-apps/api/core";
-import { Palette, Pencil, Upload } from "lucide-react";
+import { Palette, Pencil, Wand } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -11,14 +12,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { WorkspaceCalendar } from "@/components/workspace/calendar/workspace-calendar";
-import { firstLine } from "@/components/workspace/home/studio-dashboard";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { LoadingShapes, PageHeader, WorkspaceShell, pageTitleClass } from "@/components/workspace/layout";
 import { WorkspaceMotionLibrary } from "@/components/workspace/motion-library/workspace-motion-library";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
+import { cn, markdownPreview } from "@/lib/utils";
 import { ProfileAssets } from "./profile-assets";
 import { ProfileBrand } from "./profile-brand";
 import { ProfileContext } from "./profile-context";
@@ -84,10 +84,12 @@ export function ProfileRoute() {
 
   return (
     <WorkspaceShell>
-      <WorkspaceHeading><h1>{copy.title}</h1></WorkspaceHeading>
-      {valid && !resolved ? <p role="status">{copy.loading}</p> : <>
-        <Alert variant="destructive"><AlertDescription>{copy.missingProfile}</AlertDescription></Alert>
-        <Button variant="outline" className="mt-4" onClick={() => navigate("profiles")}>{copy.back}</Button>
+      {valid && !resolved ? <LoadingShapes label={copy.loading} shape="page" /> : <>
+        <PageHeader title={copy.title} />
+        <Alert variant="destructive">
+          <AlertDescription>{copy.missingProfile}</AlertDescription>
+          <Button variant="outline" onClick={() => navigate("profiles")}>{copy.back}</Button>
+        </Alert>
       </>}
     </WorkspaceShell>
   );
@@ -107,34 +109,29 @@ function ProfileHeader({ workspaceId, profile, tab, onUpdate }: {
     assets: messages.profiles.assets, outputs: messages.profiles.outputs, animations: copy.animations, calendar: copy.calendar,
   };
   useStudioTrail([{ label: profile.name, href }, { label: labels[tab] }]);
+  // Videos introduces the profile; the other tabs shrink the header so their content starts sooner.
 
   return (
     <header className="mb-8">
+      <span aria-hidden="true" className="mb-3 block h-2 w-20 rounded-xs" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
+      <h1 className={cn(pageTitleClass(), "wrap-anywhere")}>{profile.name}</h1>
+      {/* The actions share the description's line, so long profile names keep the full width. */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div className="min-w-0 max-w-3xl">
-          <span aria-hidden="true" className="mb-3 block h-2 w-20 rounded-[2px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />
-          <h1 className="text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] tracking-[-.015em] wrap-anywhere [font-variation-settings:'wdth'_135]">{profile.name}</h1>
+        <div className="min-w-[min(100%,22rem)] flex-1">
           <ProfileDescription workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
         </div>
         <div className="flex flex-wrap gap-3">
           <ProfileColor workspaceId={workspaceId} profile={profile} onUpdate={onUpdate} />
           <Button asChild>
             <Link href={`${workspaceHref("drafts", workspaceId, profile.id)}&compose=1`}>
-              <Upload data-icon="inline-start" />{copy.generate.replace("{profile}", profile.name)}
+              <Wand data-icon="inline-start" />{copy.generateHere}
             </Link>
           </Button>
         </div>
       </div>
-      <div className="relative mt-8 before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border">
-      <nav className="relative z-[1] flex gap-x-1 scroll-fade-x overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={copy.tabs}>
-        {tabIds.map((id) => (
-          <Link key={id} href={id === "videos" ? href : `${href}&tab=${id}`}
-            aria-current={id === tab ? "page" : undefined}
-            className={cn("inline-flex min-h-11 shrink-0 items-center border-b-[3px] border-transparent px-3 font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
-              id === tab && "border-primary text-foreground")}>{labels[id]}</Link>
-        ))}
-      </nav>
-    </div>
+      <TabNav label={copy.tabs} className="mt-8" items={tabIds.map((id) => ({
+        id, href: id === "videos" ? href : `${href}&tab=${id}`, label: labels[id], current: id === tab,
+      }))} />
     </header>
   );
 }
@@ -148,7 +145,7 @@ function ProfileDescription({ workspaceId, profile, onUpdate }: {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(profile.description);
   const [state, setState] = useState<"idle" | "saving" | "error">("idle");
-  const shown = profile.description || firstLine(profile.guidance);
+  const shown = profile.description || markdownPreview(profile.guidance.split("\n").find((line) => line.trim() && !line.trim().startsWith("#")) ?? "");
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -207,7 +204,6 @@ function ProfileColor({ workspaceId, profile, onUpdate }: {
       <PopoverTrigger asChild>
         <Button variant="outline">
           <Palette data-icon="inline-start" />{copy.color}
-          <span aria-hidden="true" className="size-3 rounded-[3px] border" style={{ backgroundColor: profile.color ?? "transparent" }} />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
@@ -215,7 +211,7 @@ function ProfileColor({ workspaceId, profile, onUpdate }: {
         <p className="mb-3 text-sm text-muted-foreground">{copy.colorHint}</p>
         <ColorPicker value={profile.color ?? null} onChange={(color) => void choose(color)}
           label={copy.colorTitle} customLabel={copy.customColor} noneLabel={copy.noColor} />
-        {failed && <p role="alert" className="mt-2 text-sm text-destructive">{copy.saveError}</p>}
+        {failed && <Alert variant="destructive" role="alert" className="mt-2"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
       </PopoverContent>
     </Popover>
   );

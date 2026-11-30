@@ -13,6 +13,15 @@
   }
 }
 
+/* Backdrop blur where it is drawn: Linux web views accept backdrop-filter but render nothing. */
+@custom-variant can-blur {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    html:not([data-platform="linux"]) & {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
     --font-heading: var(--font-anybody);
     --font-sans: var(--font-atkinson);
@@ -33,6 +42,7 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -55,19 +65,29 @@
     --color-caption: var(--caption-bg);
     --color-approval: var(--approval);
     --color-selected: var(--selected);
+    --color-anchor: var(--anchor);
     --color-selected-foreground: var(--selected-foreground);
+    --color-selected-accent: var(--selected-accent);
+    --color-caution: var(--caution);
+    --color-caution-surface: var(--caution-surface);
+    --color-caution-border: var(--caution-border);
     --color-workspace-panel: var(--workspace-panel);
+    --radius-xs: var(--azulejo-radius-xs);
     --radius-thumb: var(--azulejo-radius-thumb);
     --radius-sm: var(--azulejo-radius-sm);
     --radius-md: var(--azulejo-radius-md);
-    --radius-lg: var(--azulejo-radius-lg);
+    --radius-lg: var(--azulejo-radius-md);
     --radius-xl: var(--azulejo-radius-xl);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-dialog: var(--azulejo-radius-dialog);
+    --radius-2xl: var(--azulejo-radius-shell);
+    --radius-icon: 25%;
 }
 
 :root {
+    /* Control and list-row sizes; the compact density steps each one down the 24/32/40/48 scale. */
+    --control-h: 2.5rem;
+    --control-h-lg: 3rem;
+    --row-pad: 1rem;
     --attention: var(--yellow);
     --agent: var(--cobalt-deep);
     --approval: var(--ok);
@@ -75,6 +95,11 @@
     /* The chosen item in a list of filters or sections, and the hover of outline buttons. */
     --selected: var(--ink);
     --selected-foreground: var(--on-cobalt);
+    --selected-accent: var(--attention);
+    /* Notices that ask for attention without being an error. */
+    --caution: oklch(45% .12 60);
+    --caution-surface: oklch(97% .03 80);
+    --caution-border: oklch(80% .1 70);
     --workspace-panel: var(--sheet);
     --background: var(--paper);
     --foreground: var(--ink);
@@ -88,9 +113,12 @@
     --secondary-foreground: var(--ink);
     --muted: var(--sunk);
     --muted-foreground: var(--ink-2);
+    /* Text links: cobalt on paper, a lighter cobalt on navy so they keep 4.5:1. */
+    --anchor: var(--cobalt);
     --accent: var(--cobalt-tint);
     --accent-foreground: var(--cobalt);
     --destructive: var(--bad);
+    --destructive-foreground: oklch(100% 0 0);
     --border: var(--mist);
     --input: var(--line-strong);
     --ring: var(--attention);
@@ -99,15 +127,28 @@
     --chart-3: var(--approval);
     --chart-4: oklch(51% .16 300);
     --chart-5: oklch(54% .15 18);
-    --radius: .625rem;
+    --radius: .5rem;
     --sidebar: var(--cobalt);
     --sidebar-foreground: var(--on-cobalt);
     --sidebar-primary: var(--background);
     --sidebar-primary-foreground: var(--foreground);
-    --sidebar-accent: #3548bd;
+    --sidebar-accent: oklch(100% 0 0 / 13%);
     --sidebar-accent-foreground: var(--sheet);
-    --sidebar-border: #5261c5;
+    --sidebar-border: oklch(100% 0 0 / 18%);
     --sidebar-ring: var(--attention);
+    /* Glass: the window backdrop, the floating panels on it and the page sheet. Panels must read
+       as finished without backdrop blur, which Linux web views do not draw. */
+    --backdrop-top: #2941c4;
+    --backdrop-bottom: #192789;
+    --glass: oklch(100% 0 0 / 8%);
+    --glass-border: oklch(100% 0 0 / 17%);
+    --glass-highlight: oklch(100% 0 0 / 24%);
+    --glass-shadow: 0 18px 40px -20px oklch(12% .09 268 / 60%), 0 2px 8px -3px oklch(12% .09 268 / 30%);
+    --sheet-shadow: 0 24px 48px -24px oklch(12% .09 268 / 65%), 0 3px 10px -4px oklch(12% .09 268 / 35%);
+    --scrim: oklch(22% .09 268 / 38%);
+    /* Sheets inside the page: cards, grouped lists and panels lift off the paper a little. */
+    --card-shadow: 0 1px 2px oklch(23% .05 268 / 5%), 0 12px 28px -22px oklch(23% .05 268 / 28%);
+    --card-shadow-raised: 0 2px 4px oklch(23% .05 268 / 6%), 0 18px 36px -20px oklch(23% .08 268 / 38%);
 }
 
 .dark {
@@ -125,22 +166,40 @@
     --secondary-foreground: var(--foreground);
     --muted: oklch(27% .045 268);
     --muted-foreground: oklch(80% .03 265);
+    --anchor: oklch(76% .11 268);
     --accent: oklch(33% .08 268);
     --accent-foreground: oklch(90% .05 266);
-    --destructive: oklch(68% .17 27);
+    --destructive: oklch(73% .16 25);
+    --destructive-foreground: var(--ink);
     --approval: oklch(68% .14 150);
     --border: oklch(33% .045 268);
     --input: oklch(43% .05 268);
     --line-strong: oklch(43% .05 268);
     --selection: oklch(40% .1 268);
-    --selected: var(--primary);
+    /* The inverse of light mode's ink fill, so a selected section never reads as a second main action. */
+    --selected: var(--foreground);
+    --selected-foreground: var(--background);
+    --selected-accent: var(--primary);
+    --caution: oklch(85% .12 80);
+    --caution-surface: oklch(30% .06 70);
+    --caution-border: oklch(48% .1 70);
     --agent: oklch(24% .1 268);
     /* Matches darkSidebar in appearance.tsx, which paints the native window behind it. */
     --sidebar: oklch(24% .08 268);
-    --sidebar-primary: var(--background);
+    --sidebar-primary: oklch(100% 0 0 / 15%);
     --sidebar-primary-foreground: var(--foreground);
-    --sidebar-accent: oklch(31% .1 268);
-    --sidebar-border: oklch(32% .08 268);
+    --sidebar-accent: oklch(100% 0 0 / 9%);
+    --sidebar-border: oklch(100% 0 0 / 11%);
+    --backdrop-top: #121b4a;
+    --backdrop-bottom: #080c26;
+    --glass: oklch(100% 0 0 / 4.5%);
+    --glass-border: oklch(100% 0 0 / 10%);
+    --glass-highlight: oklch(100% 0 0 / 14%);
+    --glass-shadow: 0 18px 40px -20px oklch(0% 0 0 / 70%), 0 2px 8px -3px oklch(0% 0 0 / 40%);
+    --sheet-shadow: 0 24px 48px -24px oklch(0% 0 0 / 75%), 0 0 0 1px oklch(100% 0 0 / 6%);
+    --scrim: oklch(8% .04 268 / 55%);
+    --card-shadow: inset 0 1px 0 oklch(100% 0 0 / 4%), 0 12px 28px -22px oklch(0% 0 0 / 60%);
+    --card-shadow-raised: inset 0 1px 0 oklch(100% 0 0 / 6%), 0 18px 36px -18px oklch(0% 0 0 / 75%);
     --cobalt-deep: oklch(49% .17 268);
     --ring: var(--attention);
 }
@@ -171,8 +230,12 @@
   textarea:disabled {
     cursor: not-allowed;
   }
+  /* From 1440px of window width the whole interface grows with it, reaching 18px type at 2240px,
+     so a maximized window fills with larger content rather than empty margins. Percentages keep
+     the reader's own default text size as the base. */
   html {
     color-scheme: light;
+    font-size: clamp(100%, 0.25vw + 77.5%, 112.5%);
   }
   html.dark {
     color-scheme: dark;
@@ -180,7 +243,7 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans), system-ui, sans-serif;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-variant-numeric: tabular-nums;
     caret-color: var(--primary);
   }
@@ -221,6 +284,10 @@
     font-stretch: 125%;
     font-variation-settings: "wdth" 125;
   }
+  /* Headings inside a group: the body face, bold. */
+  h3 {
+    font-weight: 700;
+  }
   h2 {
     font-weight: 750;
     font-stretch: 112%;
@@ -236,8 +303,93 @@ html[data-reduce-motion] *,
 html[data-reduce-motion] *::before,
 html[data-reduce-motion] *::after {
   animation-duration: 0s !important;
+  animation-delay: 0s !important;
   transition-duration: 0s !important;
   scroll-behavior: auto !important;
+}
+
+.glass-backdrop {
+  background: linear-gradient(160deg, var(--backdrop-top), var(--backdrop-bottom));
+}
+
+/* Headings below the page title: a page's main sections, and the groups inside a section. */
+/* A box set inside another rounds at the outer radius minus half the gap between their edges
+   (border plus padding). Strictly concentric corners (minus the whole gap) read too sharp once the
+   gap grows; half the gap keeps both curves visibly related. The container sets --nest-radius and
+   --nest-gap. */
+@utility rounded-nested {
+  border-radius: max(var(--radius-xs), calc(var(--nest-radius) - var(--nest-gap) / 2));
+}
+
+@utility section-title {
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+@utility group-title {
+  font-size: 1.3125rem;
+  line-height: 1.2;
+}
+
+/* Headings in side panels and asides (details panels, settings-cascade notes): body face, quieter than a card title. */
+@utility panel-title {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.375;
+  font-weight: 700;
+  font-variation-settings: normal;
+}
+
+/* A card's own title: smaller than the section around it, in the heavy wide headline face. */
+@utility card-title {
+  font-family: var(--font-heading), system-ui, sans-serif;
+  font-size: 1.25rem;
+  line-height: 1.15;
+  font-weight: 850;
+  font-stretch: 112%;
+  font-variation-settings: "wdth" 112;
+}
+
+/* A link standing on its own (not inside a sentence): one look, and a 24px target. */
+@utility text-link {
+  @apply inline-flex min-h-6 items-center font-semibold text-anchor underline underline-offset-4;
+}
+
+@utility glass-panel {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  /* Linux web views accept backdrop-filter but draw nothing, at a cost. */
+  html:not([data-platform="linux"]) & {
+    /* macOS before Safari 18 knows only the prefixed property. */
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      backdrop-filter: blur(18px) saturate(140%);
+    }
+  }
+}
+
+/* On navy, cobalt text falls under 4.5:1: text and icons in the primary colour take the lighter
+   link colour in dark mode. Fills (bg-primary) keep the cobalt. */
+.dark .text-primary,
+.dark .hover\:text-primary:hover {
+  color: var(--anchor);
+}
+
+/* Links typed into the rich-text editor take the link colour, light enough on navy too. */
+.ProseMirror a[href],
+.rte-content .ProseMirror a[href] {
+  color: var(--anchor);
+}
+
+/* The editor body sits 5px inside its 12px frame. */
+.rte-root > .rte-content {
+  border-radius: calc(var(--radius) + 4px - 5px / 2);
+}
+
+/* Editor toolbar buttons take the button radius, like every other button of their size. */
+.rte-root button.rte-control-button,
+.rte-root[data-variant] .rte-controls-group > button.rte-control-button {
+  border-radius: var(--radius-md);
 }
 
 /* Toolbars read left to right like the reference; the end leaves room for the Markdown source toggle. */
@@ -304,4 +456,110 @@ html[data-no-splash] #arrumo-launch { transition: none; }
   .arrumo-launch-face rect { animation: none !important; }
 }
 html[data-reduce-motion] .arrumo-launch-face rect { animation: none !important; }
+/* shadcn's scroll-fade edges follow the scroll position rather than time, so they stay with reduced motion. */
+html[data-reduce-motion] :is(.scroll-fade-x, .scroll-fade-y) { animation-duration: auto !important; }
 html:not([data-app-ready]):not([data-no-splash]) { overflow: hidden; }
+
+/* Loading placeholders: a soft light sweeping across, slower than a pulse and easier on the eye. */
+/* Only a moving highlight: the placeholder's own background colour shows through, so
+   placeholders on the agent's cobalt keep their translucent white. Not called "shimmer":
+   shadcn already has a text shimmer by that name. */
+@utility sheen {
+  background-image: linear-gradient(100deg, transparent 35%, color-mix(in oklch, var(--background) 45%, transparent) 50%, transparent 65%);
+  background-size: 250% 100%;
+  animation: sheen 1.8s ease-in-out infinite;
+}
+
+@keyframes sheen {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
+}
+
+/* Linux repaints the whole placeholder for every step of a moving gradient; a fade only
+   changes opacity. */
+html[data-platform="linux"] .sheen {
+  background-image: none;
+  animation: sheen-fade 1.8s ease-in-out infinite;
+}
+
+@keyframes sheen-fade {
+  50% { opacity: .55; }
+}
+
+/* Cards that open something: a soft shadow that deepens as the card rises toward the pointer. */
+@utility lift {
+  /* Through Tailwind's shadow variable, so ring utilities on the same card still draw. */
+  --tw-shadow: var(--card-shadow);
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+  transition: translate 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms ease-out, border-color 140ms ease-out;
+  @media (hover: hover) {
+    &:hover {
+      translate: 0 -2px;
+      --tw-shadow: var(--card-shadow-raised);
+    }
+  }
+}
+
+/* Card grids arrive one card after another. Only the first few wait, so long lists are not slow. */
+@utility stagger {
+  & > * {
+    /* Backwards only: a filled end state would hold translate and stop the hover lift. */
+    animation: rise 360ms cubic-bezier(.2, .8, .2, 1) backwards;
+  }
+  & > :nth-child(2) { animation-delay: 40ms; }
+  & > :nth-child(3) { animation-delay: 80ms; }
+  & > :nth-child(4) { animation-delay: 120ms; }
+  & > :nth-child(5) { animation-delay: 160ms; }
+  & > :nth-child(n + 6) { animation-delay: 200ms; }
+}
+
+@keyframes rise {
+  from { opacity: 0; translate: 0 8px; }
+}
+
+:root[data-density="compact"] {
+  --control-h: 2rem;
+  --control-h-lg: 2.5rem;
+  --row-pad: 0.5rem;
+}
+
+/* Stage track. Only transforms and opacity move, so Linux never repaints the gradients; each loop
+   starts and ends at rest, so stopping it (reduced motion) leaves the resting picture. */
+.track-sheen {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent);
+  animation: track-sheen 2.6s cubic-bezier(.45, 0, .55, 1) infinite;
+  transform: translateX(-100%);
+}
+@keyframes track-sheen {
+  0% { transform: translateX(-100%); }
+  70%, 100% { transform: translateX(200%); }
+}
+.track-breathe { animation: track-breathe 2.4s ease-in-out infinite; }
+@keyframes track-breathe {
+  50% { opacity: .55; }
+}
+.track-glow {
+  box-shadow: 0 0 22px -2px var(--attention);
+  animation: track-glow 2.2s ease-in-out infinite;
+}
+@keyframes track-glow {
+  50% { opacity: .3; }
+}
+.track-head-pulse { animation: track-glow 2.2s ease-in-out infinite; }
+.track-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 70%), transparent);
+  transform: translateX(-100%);
+  animation: track-sweep 1.4s .5s cubic-bezier(.65, 0, .35, 1) forwards;
+}
+@keyframes track-sweep {
+  to { transform: translateX(340%); }
+}
+.typing-dot { animation: typing-dot 1.1s ease-in-out infinite; }
+@keyframes typing-dot {
+  0%, 60%, 100% { opacity: 1; transform: none; }
+  30% { opacity: .35; transform: translateY(-2px); }
+}

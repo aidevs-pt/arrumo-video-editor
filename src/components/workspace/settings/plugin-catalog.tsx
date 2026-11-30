@@ -2,8 +2,9 @@
 
 import { PluginIcon, usePluginText } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
-import { GitBranch, PackagePlus, Sparkles } from "lucide-react";
+import { GitBranch, PackagePlus, Play } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -124,7 +125,7 @@ export function PluginCatalog() {
           <CardDescription>{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
+          <div className={cn("flex flex-wrap gap-2", error === "loadError" && !plugins && "hidden")}>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" disabled={pending || !plugins}>
@@ -173,7 +174,7 @@ export function PluginCatalog() {
             </DialogContent>
           </Dialog>
           <Button variant="ghost" onClick={() => replayPluginTour()} disabled={!plugins}>
-            <Sparkles data-icon="inline-start" />
+            <Play data-icon="inline-start" />
             {tourCopy.replay}
           </Button>
           </div>
@@ -195,7 +196,7 @@ export function PluginCatalog() {
                 <li key={manifest.id} className="flex flex-wrap items-start gap-3 py-3 first:pt-0 last:pb-0">
                   <PluginIcon pluginId={manifest.id} className="size-9" />
                   <div className="min-w-32 flex-1 wrap-anywhere">
-                    <h3 className="text-sm font-semibold"><Link className="hover:underline" href={detailHref(manifest.id)}>{manifest.name}</Link></h3>
+                    <h3 className="text-sm"><Link className="inline-flex min-h-6 items-center hover:underline" href={detailHref(manifest.id)}>{manifest.name}</Link></h3>
                     <p className="text-sm text-muted-foreground">{manifest.description}</p>
                     {stored?.release && <p className="text-xs text-muted-foreground">{stored.release.version}</p>}
                     {pluginText.iconNotice(manifest.id) && <p className="mt-1 text-xs text-muted-foreground">{pluginText.iconNotice(manifest.id)}</p>}

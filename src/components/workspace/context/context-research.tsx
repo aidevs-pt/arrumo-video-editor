@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronDown, Globe, Image as ImageIcon, Link2, LoaderCircle, Plus, TriangleAlert, X } from "lucide-react";
@@ -171,7 +172,7 @@ export function ContextResearch({ workspaceId, startOpen, onDraft }: {
           <Button type="button" disabled={pending || (!filled.length && !notes.trim())} onClick={() => void research()}>
             {pending ? <><LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />{copy.reading}</> : copy.draft}
           </Button>
-          {pending && <p role="status" className="text-sm text-muted-foreground">{copy.readingHint.replace("{agent}", agentName)}</p>}
+          {pending && <StatusNote>{copy.readingHint.replace("{agent}", agentName)}</StatusNote>}
         </div>
         {failure && <Alert variant="destructive"><AlertDescription>{copy.failures[failure].replace("{agent}", agentName)}</AlertDescription></Alert>}
         {draft && (
@@ -229,9 +230,9 @@ function FoundItems({ workspaceId, draft }: { workspaceId: number; draft: Draft 
   }
 
   return (
-    <section aria-labelledby="found-items" className="flex flex-col gap-4 rounded-lg border p-3">
+    <section aria-labelledby="found-items" className="flex flex-col gap-4 rounded-xl border p-3">
       <div>
-        <h3 id="found-items" className="text-sm font-semibold">{copy.foundTitle}</h3>
+        <h3 id="found-items" className="text-sm">{copy.foundTitle}</h3>
         <p className="text-sm text-muted-foreground">{copy.foundIntro}</p>
       </div>
       {draft.colors.length > 0 && (
@@ -242,7 +243,7 @@ function FoundItems({ workspaceId, draft }: { workspaceId: number; draft: Draft 
               <label key={color} className="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-sm has-checked:border-primary">
                 <Checkbox checked={colors.has(color)} onCheckedChange={() => setColors((current) => toggle(current, color))} />
                 <span className="size-4 rounded-sm border" style={{ background: color }} aria-hidden="true" />
-                <span className="font-mono text-xs">{color}</span>
+                <span className="text-xs tabular-nums">{color}</span>
               </label>
             ))}
           </div>
@@ -298,7 +299,7 @@ function FoundItems({ workspaceId, draft }: { workspaceId: number; draft: Draft 
           <Button type="button" disabled={pending || chosen === 0} onClick={() => void apply()}>
             {pending ? <><LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />{copy.importing}</> : copy.importSelected.replace("{count}", String(chosen))}
           </Button>
-          {failed && <p role="alert" className="text-sm text-destructive">{copy.importError}</p>}
+          {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.importError}</AlertDescription></Alert>}
         </div>
       )}
     </section>

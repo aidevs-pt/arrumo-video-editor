@@ -2,7 +2,7 @@
 
 import { PlacedPluginActions } from "@/components/workspace/plugins/placed-actions";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronDown, Zap } from "lucide-react";
+import { ArrowLeft, ChevronDown, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,6 +22,7 @@ import { LayerGauge } from "@/components/workspace/layer-gauge";
 import { useSubtitleProviderPrompt } from "@/components/workspace/generation/subtitle-provider-prompt";
 import { useLocale } from "@/lib/locale-provider";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 export type DraftSettings = { title: string; intent: string; profile_id: number | null; source_ids: number[] };
 export type SavedDraft = DraftSettings & { id: number };
@@ -172,11 +173,16 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
               {copy.position.replace("{index}", String(position + 1)).replace("{total}", String(queue.length))}
             </p>}
             <label htmlFor="video-title" className="sr-only">{copy.title}</label>
-            <input id="video-title" value={draft.title} maxLength={200} required placeholder={copy.title}
-              onChange={(event) => onChange({ title: event.target.value })}
-              className="w-full rounded-md bg-transparent font-heading text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-[850] outline-none [font-variation-settings:'wdth'_130] placeholder:text-muted-foreground/50 focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring" />
+            {/* A textarea so long titles wrap like the page titles they become. The hidden copy of
+                the text sizes it in every web view; Enter still submits, as it did from an input. */}
+            <div data-value={`${draft.title || copy.title} `} className="grid font-heading text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-[850] [font-variation-settings:'wdth'_130] after:invisible after:col-start-1 after:row-start-1 after:whitespace-pre-wrap after:wrap-break-word after:content-[attr(data-value)]">
+              <textarea id="video-title" value={draft.title} maxLength={200} required placeholder={copy.title} rows={1}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
+                onChange={(event) => onChange({ title: event.target.value.replace(/\s*\n\s*/g, " ") })}
+                className="col-start-1 row-start-1 w-full resize-none overflow-hidden rounded-md bg-transparent outline-none placeholder:text-muted-foreground/50 focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring" />
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-              <span aria-hidden="true" className="size-3 rounded-[3px]" style={{ backgroundColor: profile?.color ?? "var(--border)" }} />
+              <ProfileSwatch color={profile?.color} />
               <NativeSelect aria-label={messages.drafts.profile} value={draft.profile_id ?? ""} size="sm" className="font-semibold"
                 onChange={(event) => onChange({ profile_id: event.target.value ? Number(event.target.value) : null })}>
                 <NativeSelectOption value="">{messages.drafts.noProfile}</NativeSelectOption>
@@ -236,12 +242,12 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
           </FieldGroup>
           <aside className="flex flex-col gap-4 lg:sticky lg:top-20">
             <section className="rounded-xl border bg-card p-5" aria-labelledby="video-makes">
-              <h2 id="video-makes" className="mb-3 text-[1.0625rem] font-bold [font-family:var(--font-sans)] [font-variation-settings:normal]">
+              <h2 id="video-makes" className="mb-3 panel-title">
                 {agent ? copy.willMake.replace("{agent}", agent) : copy.willMakeFallback}
               </h2>
               <VideoOutputs workspaceId={workspaceId} images={images} plan={plan ?? []} choice={outputChoice} onChange={setOutputChoice} subtitles={withSubtitles} disabled={pending !== null} />
               <Link href={profile ? `${profileHref(workspaceId, profile.id)}&tab=outputs` : workspaceHref("outputs", workspaceId)}
-                className="mt-4 inline-block font-semibold text-primary underline underline-offset-4">
+                className="mt-4 text-link">
                 {copy.changeOutputs.replace("{name}", profile?.name ?? workspace.name)}
               </Link>
             </section>
@@ -260,7 +266,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
             <Button type="submit" size="lg" className="h-12 text-base">{pending === "generating" ? copy.generating : copy.generate}</Button>
             {next && <p className="text-center text-sm text-muted-foreground">{copy.thenNext.replace("{title}", next.title)}</p>}
             <Button type="button" variant="ghost" onClick={() => void saveAndStop()}>{copy.saveStop}</Button>
-            <Button type="button" variant="link" className="self-center" onClick={onBack}>{clips ? copy.backToFootage : copy.backToBrief}</Button>
+            <Button type="button" variant="ghost" className="self-center" onClick={onBack}><ArrowLeft data-icon="inline-start" />{clips ? copy.backToFootage : copy.backToBrief}</Button>
           </aside>
         </div>
       </fieldset>
@@ -268,3 +274,4 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
     </form>
   );
 }
+

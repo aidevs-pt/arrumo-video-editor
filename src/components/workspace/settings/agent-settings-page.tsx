@@ -1,5 +1,7 @@
 "use client";
 
+import { motion } from "motion/react";
+import { StatusNote } from "@/components/ui/status-note";
 import { PluginIcon } from "@/lib/plugin-text";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight, Bot, Check, CircleAlert, DatabaseBackup, FolderOpen, Gauge, Info, KeyRound, LoaderCircle, Package, RefreshCw, RotateCcw, Settings2, UserRoundCheck } from "lucide-react";
@@ -14,7 +16,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceCatalog, workspaceHref } from "@/components/workspace/home/workspace-router";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
 import { useAppearance } from "@/lib/appearance";
 import { type AgentCliLocation, agentCliLocation, chooseAgentProgram, resetAgentProgram } from "@/lib/agent-cli";
@@ -84,25 +86,26 @@ export function AgentSettingsPage() {
   };
 
   return (
-    <WorkspaceShell className="grid max-w-7xl items-start gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
-      <nav className="flex flex-wrap gap-1 md:sticky md:top-20 md:flex-col" aria-label={copy.title}>
+    <WorkspaceShell className="grid items-start gap-8 md:max-w-[72rem] md:grid-cols-[12rem_minmax(0,1fr)]">
+      {/* Phones get one scrolling row, like tabs, with the current section scrolled into view. */}
+      <nav className="flex gap-1 scroll-fade-x overflow-x-auto [scrollbar-width:none] max-md:-mx-1 max-md:px-1 md:sticky md:top-20 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden" aria-label={copy.title}>
         {sections.map((key) => {
           const Icon = sectionIcons[key];
           const active = key === tab;
           return (
             <Link key={key} href={settingsHref(key)} aria-current={active ? "page" : undefined}
-              className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
-                active && "bg-selected text-selected-foreground hover:bg-selected hover:text-selected-foreground")}>
-              <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />{titles[key][0]}
+              ref={active ? (link) => link?.scrollIntoView({ inline: "nearest", block: "nearest" }) : undefined}
+              className={cn("relative isolate flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
+                active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground")}>
+              {active && <motion.span layoutId="settings-section-pill" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-selected"
+                transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}
+              <Icon className={cn("size-4", active && "text-selected-accent")} aria-hidden="true" />{titles[key][0]}
             </Link>
           );
         })}
       </nav>
       {pluginDetail ? <div className="min-w-0"><PluginDetail key={pluginDetail} pluginId={pluginDetail} backHref={settingsHref("plugins")} /></div> : <div className="min-w-0">
-        <header className="mb-6">
-          <h1 className="text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] [font-variation-settings:'wdth'_135]">{titles[tab][0]}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{titles[tab][1]}</p>
-        </header>
+        <PageHeader title={titles[tab][0]} description={titles[tab][1]} />
         {status === "browser" ? <Alert><AlertDescription>{workspaceCopy.desktop}</AlertDescription></Alert>
           : status === "error" ? <Alert variant="destructive">
             <AlertDescription>{workspaceCopy.loadError}</AlertDescription>
@@ -165,11 +168,11 @@ function Segmented<T extends string>({ labelledBy, value, options, onChange }: {
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex flex-wrap rounded-lg bg-secondary p-1">
+    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex h-10 rounded-md bg-muted p-[3px] [--nest-radius:var(--radius-md)] [--nest-gap:3px]">
       {options.map((option) => (
         <button key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}
-          className={cn("rounded-md px-3 py-1.5 font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
-            value === option.value && "bg-card text-foreground shadow-xs")}>{option.label}</button>
+          className={cn("rounded-nested px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+            value === option.value && "bg-background text-foreground shadow-sm")}>{option.label}</button>
       ))}
     </div>
   );
@@ -180,7 +183,7 @@ function GeneralSettings() {
   const appearance = useAppearance();
   return (
     <section aria-labelledby="settings-appearance">
-      <h2 id="settings-appearance" className="mb-3 text-[1.5rem]">{text.appearance}</h2>
+      <h2 id="settings-appearance" className="mb-3 section-title">{text.appearance}</h2>
       <div className="divide-y rounded-xl border bg-card">
         <SettingRow label={text.language} hint={text.languageHint} labelId="settings-language">
           <Segmented labelledBy="settings-language" value={locale} onChange={setLocale}
@@ -189,6 +192,11 @@ function GeneralSettings() {
         <SettingRow label={text.theme} labelId="settings-theme">
           <Segmented labelledBy="settings-theme" value={appearance.theme} onChange={appearance.setTheme} options={[
             { value: "system", label: text.themeSystem }, { value: "light", label: text.themeLight }, { value: "dark", label: text.themeDark },
+          ]} />
+        </SettingRow>
+        <SettingRow label={text.density} hint={text.densityHint} labelId="settings-density">
+          <Segmented labelledBy="settings-density" value={appearance.density} onChange={appearance.setDensity} options={[
+            { value: "comfortable", label: text.densityComfortable }, { value: "compact", label: text.densityCompact },
           ]} />
         </SettingRow>
         <SettingRow label={text.motion} labelId="settings-motion"
@@ -223,7 +231,7 @@ function NotificationSettings() {
   }
   return (
     <section aria-labelledby="settings-notifications">
-      <h2 id="settings-notifications" className="mb-3 text-[1.5rem]">{text.notifications}</h2>
+      <h2 id="settings-notifications" className="mb-3 section-title">{text.notifications}</h2>
       <div className="rounded-xl border bg-card">
         <SettingRow label={copy.setting} hint={copy.settingHint} labelId="settings-system-notifications">
           {system === undefined && !failed ? <Skeleton className="h-6 w-11" />
@@ -259,7 +267,7 @@ function AgentSummary({ workspaceId, href }: { workspaceId?: number; href: strin
 
   return (
     <section aria-labelledby="settings-agent-summary">
-      <h2 id="settings-agent-summary" className="mb-3 text-[1.5rem]">{text.agentHeading}</h2>
+      <h2 id="settings-agent-summary" className="mb-3 section-title">{text.agentHeading}</h2>
       {agent ? <div className="rounded-xl border bg-card">
         <SettingRow label={agent.name ?? text.noAgent} labelId="settings-agent-name"
           hint={agent.name ? (agent.source === "workspace" ? text.agentFromWorkspace : text.agentFromApp) : text.noAgentHint}>
@@ -298,7 +306,7 @@ function PrivacySettings() {
 
   return (
     <section aria-labelledby="settings-privacy">
-      <h2 id="settings-privacy" className="mb-3 text-[1.5rem]">{text.privacy}</h2>
+      <h2 id="settings-privacy" className="mb-3 section-title">{text.privacy}</h2>
       {failed && <Alert variant="destructive" className="mb-3"><AlertDescription>{text.privacyError}</AlertDescription></Alert>}
       {privacy ? <div className="divide-y rounded-xl border bg-card">
         <SettingRow label={text.usageData} labelId="settings-usage"
@@ -440,7 +448,7 @@ function MediaOrderLimitSettings() {
   return (
     <section aria-labelledby="settings-media-limits" className="divide-y rounded-xl border bg-card">
       <div className="px-5 py-4">
-        <h3 id="settings-media-limits" className="font-bold">{text.mediaLimits}</h3>
+        <h3 id="settings-media-limits">{text.mediaLimits}</h3>
         <p className="text-sm text-muted-foreground">{text.mediaLimitsIntro}</p>
       </div>
       <SettingRow label={text.mediaLimitPieces} labelId="settings-media-pieces"
@@ -549,7 +557,7 @@ function ProviderForm({ workspaceId }: { workspaceId: number | null }) {
               {error && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={pending || choice === selected(settings)}>{copy.save}</Button>
-                {saved && <p role="status" className="text-sm text-muted-foreground">{copy.saved}</p>}
+                {saved && <StatusNote tone="done">{copy.saved}</StatusNote>}
               </div>
             </FieldGroup>
           </form>
@@ -626,7 +634,7 @@ function AgentSetupHelp({ provider }: { provider: string }) {
             <span className={cn(!detected && "text-muted-foreground")}>{failed ? copy.checkFailed
               : detected === undefined ? copy.checking : detected ? copy.detected : copy.notDetected}</span>
           </span>
-          <button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          <button type="button" className="inline-flex min-h-6 items-center gap-0.5 rounded-sm font-semibold text-anchor underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => {
               setGuideError(false);
               void invoke("open_agent_setup_guide", { provider }).catch(() => setGuideError(true));

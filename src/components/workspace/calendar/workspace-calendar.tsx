@@ -1,10 +1,10 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronLeft, ChevronRight, GripVertical, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
+import { ChevronLeft, CircleCheck, ChevronRight, GripVertical, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -12,9 +12,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarHref, completedVideoHref, isCalendarMonth } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog } from "@/components/workspace/home/workspace-router";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Profile = { id: number; name: string; color: string | null };
 type Output = {
@@ -161,13 +162,8 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
   return (
     <Shell>
       <section aria-label={copy.title}>
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className={cn("leading-[1] font-[850] [font-variation-settings:'wdth'_135]", monthHref ? "text-[2rem]" : "text-[clamp(2.25rem,5vw,3.25rem)]")}>{monthLabel}</h1>
-            <p className={cn("mt-2 text-muted-foreground", !monthHref && "text-lg")}>{profileName && monthHref ? copy.profileIntro.replace("{profile}", profileName)
-              : copy.intro.replace("{workspace}", workspace?.name ?? "")}</p>
-          </div>
-          <div className="flex gap-2">
+        <PageHeader title={monthLabel} size={monthHref ? "compact" : "page"}
+          description={profileName && monthHref ? copy.profileIntro.replace("{profile}", profileName) : copy.intro.replace("{workspace}", workspace?.name ?? "")}>
             <Button variant="outline" size="icon" aria-label={copy.previousMonth} disabled={year === 1 && monthIndex === 0}
               onClick={() => showMonth(-1)}><ChevronLeft /></Button>
             <Button variant="outline" onClick={() => router.push(
@@ -175,13 +171,12 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
             )}>{copy.today}</Button>
             <Button variant="outline" size="icon" aria-label={copy.nextMonth} disabled={year >= 9999 && monthIndex === 11}
               onClick={() => showMonth(1)}><ChevronRight /></Button>
-          </div>
-        </header>
+        </PageHeader>
         <div role="group" aria-label={copy.filters} className="mb-6 flex flex-wrap items-center gap-2">
           {!monthHref && profiles.map((profile) => (
             <label key={profile.id} className="flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-1.5 font-semibold">
               <Checkbox checked={!hiddenProfiles.includes(profile.id)} onCheckedChange={() => setHiddenProfiles((list) => toggle(list, profile.id))} />
-              <span aria-hidden="true" className="size-3 rounded-[3px]" style={{ backgroundColor: profile.color ?? "var(--border)" }} />{profile.name}
+              <ProfileSwatch color={profile.color} />{profile.name}
             </label>
           ))}
           {!monthHref && profiles.length > 0 && <span aria-hidden="true" className="mx-1 h-6 w-px bg-border" />}
@@ -198,11 +193,12 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
         {scheduleError && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy.scheduleError}</AlertDescription></Alert>}
         {failed ? <Alert variant="destructive">
           <AlertDescription>{copy.loadError}</AlertDescription>
-          <Button size="sm" variant="outline" onClick={() => setRetry((current) => current + 1)}>{messages.queue.retry}</Button>
+          <Button variant="outline" onClick={() => setRetry((current) => current + 1)}>{messages.queue.retry}</Button>
         </Alert> : !rows ? <Skeleton className="min-h-96" aria-label={copy.loading} /> : (
-          <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className={cn("grid items-start gap-6", unscheduled.length > 0 && "2xl:grid-cols-[minmax(0,1fr)_18rem]")}>
             <div className="min-w-0">
-              <div className="hidden overflow-hidden rounded-xl border bg-card lg:grid lg:grid-cols-7">
+              {/* Weeks share the window's height, so a tall window shows a taller month instead of empty space below it. */}
+              <div style={{ "--weeks": cells.length / 7 } as CSSProperties} className="hidden overflow-hidden rounded-xl border bg-card lg:grid lg:grid-cols-7">
                 {Array.from({ length: 7 }, (_, index) => (
                   <div key={index} className="border-b px-3 py-2 text-sm text-muted-foreground">
                     {weekday.format(new Date(Date.UTC(2024, 0, index + 1)))}
@@ -219,11 +215,11 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                         setDropTarget(null);
                         void schedule(event.dataTransfer.getData("text/plain"), date);
                       }}
-                      className={cn("min-h-28 min-w-0 border-b p-2 transition-colors duration-150", (index + 1) % 7 !== 0 && "border-e",
+                      className={cn("min-h-28 min-w-0 border-b p-2 transition-colors duration-150 lg:min-h-[max(7rem,calc((100svh-21rem)/var(--weeks)))]", (index + 1) % 7 !== 0 && "border-e",
                         outside && "bg-secondary/60", dropTarget === date && "bg-accent")}>
                       <time dateTime={date} aria-current={date === today ? "date" : undefined}
-                        className={cn("mb-1.5 inline-grid size-7 place-items-center rounded-full text-sm tabular-nums aria-[current=date]:bg-primary aria-[current=date]:font-bold aria-[current=date]:text-primary-foreground",
-                          outside ? "text-muted-foreground/70" : "text-muted-foreground")}>{Number(date.slice(-2))}</time>
+                        className={cn("mb-1.5 inline-grid size-7 place-items-center rounded-sm text-sm tabular-nums aria-[current=date]:bg-primary aria-[current=date]:font-bold aria-[current=date]:text-primary-foreground",
+                          "text-muted-foreground")}>{Number(date.slice(-2))}</time>
                       <OutputList rows={byDate.get(date) ?? []} workspaceId={workspaceId} />
                     </section>
                   );
@@ -239,13 +235,15 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                 <EmptyTitle>{copy.empty}</EmptyTitle><EmptyDescription>{copy.emptyHint}</EmptyDescription>
               </EmptyHeader></Empty>}
             </div>
-            <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
-              <div className="flex items-center justify-between">
-                <h2 id="calendar-unscheduled" className="font-sans text-[1.125rem] font-bold">{copy.unscheduled}</h2>
-                <span className="rounded-[5px] bg-secondary px-2 text-sm font-bold tabular-nums">{unscheduled.length}</span>
-              </div>
-              <p className="text-sm text-muted-foreground">{unscheduled.length ? copy.unscheduledHint : copy.allScheduled}</p>
-              {unscheduled.length > 0 && <ul className="divide-y rounded-xl border bg-card">
+            {unscheduled.length === 0 ? (rows.length > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <CircleCheck className="size-4 shrink-0 text-approval" aria-hidden="true" />{copy.allScheduled}
+            </p>) : <aside aria-labelledby="calendar-unscheduled" className="flex max-w-xl flex-col gap-2 2xl:sticky 2xl:top-20">
+              <h2 id="calendar-unscheduled" className="flex items-center gap-2 panel-title">
+                {copy.unscheduled}
+                <span className="rounded-sm bg-attention px-1.5 text-sm text-ink tabular-nums">{unscheduled.length}</span>
+              </h2>
+              <p className="text-sm text-muted-foreground">{copy.unscheduledHint}</p>
+              <ul className="divide-y rounded-xl border bg-card">
                 {unscheduled.map((output) => {
                   const Icon = output.portrait ? RectangleVertical : RectangleHorizontal;
                   return (
@@ -260,8 +258,8 @@ function CalendarContent({ workspaceId, profileId, monthQuery, monthHref }: {
                     </li>
                   );
                 })}
-              </ul>}
-            </aside>
+              </ul>
+            </aside>}
           </div>
         )}
       </section>

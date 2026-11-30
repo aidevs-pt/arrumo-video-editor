@@ -9,11 +9,11 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/lib/locale-provider";
+import { ColorField } from "@/components/workspace/color-picker";
 
 export type CaptionStyle = {
   font: "sans" | "serif" | "mono";
@@ -123,18 +123,16 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
             <Field>
               <FieldLabel htmlFor="caption-size">{copy.size.replace("{value}", (draft.size / 10).toLocaleString())}</FieldLabel>
               <input id="caption-size" type="range" min={20} max={120} step={1} value={draft.size}
-                onChange={(event) => set("size", Number(event.target.value))} className="accent-primary" />
+                onChange={(event) => set("size", Number(event.target.value))} className="h-6 accent-primary" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field>
                 <FieldLabel htmlFor="caption-color">{copy.color}</FieldLabel>
-                <Input id="caption-color" type="color" value={draft.color.toLowerCase()} className="h-10 p-1"
-                  onChange={(event) => set("color", event.target.value.toUpperCase())} />
+                <ColorField id="caption-color" value={draft.color} onChange={(color) => set("color", color)} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="caption-outline-color">{draft.background ? copy.boxColor : copy.outlineColor}</FieldLabel>
-                <Input id="caption-outline-color" type="color" value={draft.outline_color.toLowerCase()} className="h-10 p-1"
-                  onChange={(event) => set("outline_color", event.target.value.toUpperCase())} />
+                <ColorField id="caption-outline-color" value={draft.outline_color} onChange={(color) => set("outline_color", color)} />
               </Field>
             </div>
             <label className="flex items-center justify-between gap-3 text-sm font-medium">
@@ -143,7 +141,7 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
             {!draft.background && <Field>
               <FieldLabel htmlFor="caption-outline">{copy.outline.replace("{value}", String(draft.outline))}</FieldLabel>
               <input id="caption-outline" type="range" min={0} max={30} step={1} value={draft.outline}
-                onChange={(event) => set("outline", Number(event.target.value))} className="accent-primary" />
+                onChange={(event) => set("outline", Number(event.target.value))} className="h-6 accent-primary" />
             </Field>}
             <Field>
               <FieldLabel htmlFor="caption-position">{copy.position}</FieldLabel>
@@ -155,7 +153,7 @@ export function CaptionStyleDialog({ value, onChange, format, disabled, copySour
               <FieldLabel htmlFor="caption-margin">{draft.margin === null ? copy.marginAuto : copy.margin.replace("{value}", String(draft.margin))}</FieldLabel>
               <input id="caption-margin" type="range" min={-1} max={40} step={1} value={draft.margin ?? -1}
                 aria-valuetext={draft.margin === null ? copy.marginAuto : copy.margin.replace("{value}", String(draft.margin))}
-                onChange={(event) => { const next = Number(event.target.value); set("margin", next < 0 ? null : next); }} className="accent-primary" />
+                onChange={(event) => { const next = Number(event.target.value); set("margin", next < 0 ? null : next); }} className="h-6 accent-primary" />
             </Field>}
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(DEFAULT_CAPTION_STYLE)}>{copy.reset}</Button>
           </div>

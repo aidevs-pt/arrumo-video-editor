@@ -144,7 +144,7 @@ export function WorkspaceOutputs({ workspace }: { workspace: { id: number; name:
                   className="group flex min-w-0 flex-1 items-center gap-3 rounded-md text-start outline-none focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default">
                   <Icon className="size-5 shrink-0" aria-hidden="true" />
                   <span className="min-w-0">
-                    <h2 className="text-[1.35rem] leading-tight wrap-anywhere">{format.name}</h2>
+                    <h2 className="group-title wrap-anywhere">{format.name}</h2>
                     <span className="block text-sm text-muted-foreground">
                       {format.enabled ? copy.formatHint.replace("{width}", String(format.width)).replace("{height}", String(format.height)) : copy.formatOff}
                     </span>
@@ -221,7 +221,7 @@ export function WorkspaceOutputs({ workspace }: { workspace: { id: number; name:
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>{copy.cancel}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={pending}
-              className={cn("bg-destructive! text-white!")} onClick={(event) => { event.preventDefault(); void remove(); }}>{copy.remove}</AlertDialogAction>
+              className={cn("bg-destructive! text-destructive-foreground!")} onClick={(event) => { event.preventDefault(); void remove(); }}>{copy.remove}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

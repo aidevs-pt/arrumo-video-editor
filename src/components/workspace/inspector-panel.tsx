@@ -28,17 +28,21 @@ export function InspectorPanel({ header, footer, children, className, bodyClassN
       frame = requestAnimationFrame(() => {
         const element = panel.current;
         if (!element || !wide.matches) { setMaxHeight(undefined); return; }
-        const top = Math.max(element.getBoundingClientRect().top, STUCK_TOP);
-        setMaxHeight(Math.max(240, window.innerHeight - top - BOTTOM_GAP));
+        const sheetTop = element.closest("[data-page-sheet]")?.getBoundingClientRect().top ?? 0;
+        const top = Math.max(element.getBoundingClientRect().top, sheetTop + STUCK_TOP);
+        // The sheet stops short of the window bottom; that margin comes off too.
+        const sheet = element.closest("[data-page-sheet]")?.getBoundingClientRect().bottom ?? window.innerHeight;
+        setMaxHeight(Math.max(240, sheet - top - BOTTOM_GAP));
       });
     };
     fit();
-    window.addEventListener("scroll", fit, { passive: true });
+    // Capture: from tablet width up the page sheet scrolls, not the window.
+    document.addEventListener("scroll", fit, { passive: true, capture: true });
     window.addEventListener("resize", fit);
     wide.addEventListener("change", fit);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", fit);
+      document.removeEventListener("scroll", fit, { capture: true });
       window.removeEventListener("resize", fit);
       wide.removeEventListener("change", fit);
     };

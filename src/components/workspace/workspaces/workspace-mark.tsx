@@ -44,7 +44,7 @@ export function WorkspaceMark({ workspace, className = "size-8" }: {
   const Icon = WORKSPACE_ICONS[workspace.icon ?? ""] ?? Clapperboard;
   return (
     <span aria-hidden="true" style={image ? undefined : { backgroundColor: workspace.color ?? "var(--attention)" }}
-      className={cn("grid shrink-0 place-items-center overflow-hidden rounded-[25%] text-white", image && "bg-white ring-1 ring-black/10 ring-inset", className)}>
+      className={cn("grid shrink-0 place-items-center overflow-hidden rounded-icon text-white", image && "bg-white ring-1 ring-black/10 ring-inset", className)}>
       {image
         // Managed local preview provided by the desktop host.
         // eslint-disable-next-line @next/next/no-img-element

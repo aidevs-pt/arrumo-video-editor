@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown, History, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -96,7 +97,7 @@ export function MotionVersionHistory<Item>({ workspaceId, itemId, revision, disa
             </li>
           ))}
         </ol>
-        {failed && <p role="alert" className="text-sm text-destructive">{copy.versionRestoreError}</p>}
+        {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.versionRestoreError}</AlertDescription></Alert>}
       </CollapsibleContent>
     </Collapsible>
   );

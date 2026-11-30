@@ -105,12 +105,12 @@ export function ProfileAssets({ workspaceId, profile }: { workspaceId: number; p
         <p className="max-w-[60ch] text-muted-foreground">{copy.assetsIntro.replace("{profile}", profile.name)}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setLibraryOpen(true)} disabled={busy !== null}><FolderInput data-icon="inline-start" />{copy.addFromLibrary}</Button>
-          <Button onClick={upload} disabled={busy !== null}><Upload data-icon="inline-start" />{busy === "uploading" ? copy.uploading : copy.upload}</Button>
+          <Button variant="outline" onClick={upload} disabled={busy !== null}><Upload data-icon="inline-start" />{busy === "uploading" ? copy.uploading : copy.upload}</Button>
         </div>
       </div>
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy.saveError}</AlertDescription></Alert>}
       {catalog.shared.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon"><Upload /></EmptyMedia>
             <EmptyTitle>{copy.noAssets}</EmptyTitle>

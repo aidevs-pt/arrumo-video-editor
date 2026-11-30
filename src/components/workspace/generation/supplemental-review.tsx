@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
@@ -34,10 +34,10 @@ export function SupplementalReview({ workspaceId, runId, resultId, formats, prom
 
   if (failed) return <Alert variant="destructive">
     <AlertDescription>{messages.completedVideo.previewError}</AlertDescription>
-    <AlertAction><Button type="button" size="sm" variant="outline" onClick={() => {
+    <Button type="button" variant="outline" onClick={() => {
       setFailed(false);
       setAttempt((value) => value + 1);
-    }}>{messages.queue.retry}</Button></AlertAction>
+    }}>{messages.queue.retry}</Button>
   </Alert>;
   if (!payload) return <Skeleton className="h-24" role="status" aria-label={messages.completedVideo.loadingPreview} />;
 
@@ -53,7 +53,7 @@ export function SupplementalReview({ workspaceId, runId, resultId, formats, prom
     const media = payload.media.map((item, index) => ({ item, index })).filter(({ item }) => item.format_id === id);
     if (!text.length && !media.length) return null;
     return <section key={id ?? "shared"} className="min-w-0">
-      <h3 className="border-b pb-2 text-base font-bold">{name}</h3>
+      <h3 className="border-b pb-2 text-base">{name}</h3>
       <dl className="divide-y">
         {text.map(({ item, index }) => <div key={index} className="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
           <dt className="text-sm font-semibold text-muted-foreground">{messages.completedVideo[`supplemental_${item.kind}`]}</dt>

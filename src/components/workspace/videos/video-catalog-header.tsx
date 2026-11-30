@@ -1,13 +1,14 @@
 "use client";
 
+import { TabNav } from "@/components/ui/tab-nav";
+import { PageHeader } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
-import { Upload } from "lucide-react";
+import { Wand } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { workspaceHref } from "@/components/workspace/home/workspace-links";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
 
 type CatalogSection = "drafts" | "generations" | "videos";
 type Counts = Record<CatalogSection, number> & { reviews: number };
@@ -51,35 +52,23 @@ export function VideoCatalogHeader({ workspaceId, active, count }: {
   ] as const;
 
   return (
-    <header className="mb-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-        <div className="min-w-0">
-          <h1 className="wrap-anywhere font-heading text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] [font-variation-settings:'wdth'_135]">{copy.title}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{copy.description}</p>
-        </div>
+    <header className="mb-8">
+      <PageHeader title={copy.title} description={copy.description} className="mb-0">
         <Button asChild>
           <Link href={`${workspaceHref("drafts", workspaceId)}&compose=1`}>
-            <Upload data-icon="inline-start" />{copy.generate}
+            <Wand data-icon="inline-start" />{copy.generate}
           </Link>
         </Button>
-      </div>
-      <nav className="flex flex-wrap gap-x-5 border-b" aria-label={copy.title}>
-        {sections.map(({ id, label }) => (
-          <Link
-            key={id}
-            href={workspaceHref(id, workspaceId)}
-            aria-current={id === active ? "page" : undefined}
-            className={cn("-mb-px inline-flex min-h-11 items-center gap-2 border-b-[3px] border-transparent px-1 font-semibold text-muted-foreground transition-colors hover:text-foreground",
-              id === active && "border-primary text-foreground")}
-          >
-            {label}
-            {counts && (id === "generations" && counts.reviews > 0
-              ? <span className="rounded-[5px] bg-attention px-1.5 text-xs font-bold text-ink tabular-nums"
-                aria-label={`${counts.generations}, ${counts.reviews} ${messages.productionPlan.reviewRequired}`}>{counts.generations}</span>
-              : <span className="rounded-[5px] bg-secondary px-1.5 text-xs tabular-nums text-muted-foreground">{counts[id]}</span>)}
-          </Link>
-        ))}
-      </nav>
+      </PageHeader>
+      <TabNav label={copy.title} className="mt-8" items={sections.map(({ id, label }) => ({
+        id, href: workspaceHref(id, workspaceId), current: id === active, label: <>
+          {label}
+          {counts && (id === "generations" && counts.reviews > 0
+            ? <span className="rounded-sm bg-attention px-1.5 text-xs font-bold text-ink tabular-nums"
+              aria-label={`${counts.generations}, ${counts.reviews} ${messages.queue.reviewFilter}`}>{counts.generations}</span>
+            : <span className="rounded-sm bg-secondary px-1.5 text-xs tabular-nums text-muted-foreground">{counts[id]}</span>)}
+        </>,
+      }))} />
     </header>
   );
 }

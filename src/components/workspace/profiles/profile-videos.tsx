@@ -2,14 +2,14 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { madeProfileFormats } from "@/lib/profile-formats";
-import { ChevronRight, Film, RectangleHorizontal, RectangleVertical, Search } from "lucide-react";
+import { ChevronRight, Film, RectangleHorizontal, RectangleVertical } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SearchField } from "@/components/ui/search-field";
+import { useViewLayout, ViewLayoutControls, viewListClass } from "@/components/workspace/view-layout";
 import { runHref, runNeedsReview, runSummary, runTitle, type Run } from "@/components/workspace/generation/generation-run-row";
 import { completedVideoHref, profileHref, workspaceHref } from "@/components/workspace/home/workspace-links";
 import { LayerGauge } from "@/components/workspace/layer-gauge";
@@ -18,6 +18,7 @@ import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import type { Profile } from "./profile-route";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { LoadingShapes } from "@/components/workspace/layout";
 
 type Draft = { id: number; title: string; intent: string; profile_id: number | null; source_ids: number[] };
 type ProfileFormat = { id: number; name: string; width: number; height: number; overrides: { width: number | null; height: number | null } };
@@ -55,6 +56,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const view = useViewLayout("profile-videos");
 
   const agentChanges = useAgentChanges();
   useEffect(() => {
@@ -91,7 +93,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
       <Button type="button" variant="outline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>{messages.queue.retry}</Button>
     </Alert>
   );
-  if (!data) return <Skeleton className="h-64" role="status" aria-label={messages.queue.loading} />;
+  if (!data) return <LoadingShapes label={messages.queue.loading} shape="rows" />;
 
   const inProgress = data.runs.filter((run) => !["completed", "cancelled", "failed"].includes(run.state));
   const rows: Row[] = filter === "drafts" ? data.drafts.map((draft) => ({ kind: "draft", draft }))
@@ -107,23 +109,22 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <section className="min-w-0" aria-label={copy.videos}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div role="radiogroup" aria-label={copy.filterLabel} className="inline-flex rounded-lg bg-secondary p-1">
+          <div role="radiogroup" aria-label={copy.filterLabel} className="inline-flex h-10 rounded-md bg-muted p-[3px] [--nest-radius:var(--radius-md)] [--nest-gap:3px]">
             {(["all", "progress", "drafts"] as const).map((value) => (
               <button key={value} type="button" role="radio" aria-checked={filter === value} onClick={() => setFilter(value)}
-                className={cn("rounded-md px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:text-foreground",
-                  filter === value && "bg-card text-foreground shadow-xs")}>
+                className={cn("rounded-nested px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                  filter === value && "bg-background text-foreground shadow-sm")}>
                 {copy[value === "all" ? "filterAll" : value === "progress" ? "filterProgress" : "filterDrafts"]} <span className="tabular-nums">{counts[value]}</span>
               </button>
             ))}
           </div>
-          <label className="relative w-full sm:w-72">
-            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search}
-              aria-label={copy.search} className="ps-9" />
-          </label>
+          <div className="flex w-full items-center gap-3 sm:w-auto">
+            <SearchField value={search} onChange={setSearch} label={copy.search} className="w-full sm:w-72" />
+            <ViewLayoutControls layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />
+          </div>
         </div>
         {counts.all === 0 ? (
-          <Empty className="border">
+          <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon"><Film /></EmptyMedia>
               <EmptyTitle>{copy.empty}</EmptyTitle>
@@ -131,7 +132,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
             </EmptyHeader>
           </Empty>
         ) : visible.length === 0 ? <p className="border-t py-6 text-muted-foreground">{copy.noMatches}</p> : (
-          <ul className="divide-y border-y">
+          <ul className={viewListClass} {...view.listProps}>
             {visible.map((row) => row.kind === "draft"
               ? <DraftRow key={`draft-${row.draft.id}`} workspaceId={workspaceId} profile={profile} draft={row.draft} />
               : <RunRow key={`run-${row.run.id}`} workspaceId={workspaceId} profile={profile} run={row.run} />)}
@@ -140,7 +141,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
       </section>
       <aside className="flex flex-col gap-8">
         {data.cuts.length > 0 && <section>
-          <h2 className="mb-2 text-[1.3125rem]">{copy.portraitCuts}</h2>
+          <h2 className="mb-2 panel-title">{copy.portraitCuts}</h2>
           <ul className="flex flex-col gap-2">
             {data.cuts.map(({ run, count }) => (
               <li key={run.id}>
@@ -160,7 +161,7 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
           </ul>
         </section>}
         <section>
-          <h2 className="mb-2 text-[1.3125rem]">{copy.formats}</h2>
+          <h2 className="mb-2 panel-title">{copy.formats}</h2>
           <ul className="divide-y border-y">
             {data.formats.map((format) => {
               const Icon = format.height > format.width ? RectangleVertical : RectangleHorizontal;
@@ -177,20 +178,20 @@ export function ProfileVideos({ workspaceId, profile }: { workspaceId: number; p
               );
             })}
           </ul>
-          <Link href={`${profileHref(workspaceId, profile.id)}&tab=outputs`} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">{copy.changeOutputs}</Link>
+          <Link href={`${profileHref(workspaceId, profile.id)}&tab=outputs`} className="mt-3 text-link">{copy.changeOutputs}</Link>
         </section>
         <section>
-          <h2 className="mb-2 text-[1.3125rem]">{data.agent ? copy.feedback.replace("{agent}", data.agent) : copy.feedbackFallback}</h2>
+          <h2 className="mb-2 panel-title">{data.agent ? copy.feedback.replace("{agent}", data.agent) : copy.feedbackFallback}</h2>
           {data.feedback.length ? <>
             <ul className="flex flex-col gap-2">
               {data.feedback.slice(0, 3).map((item) => <li key={item.id} className="text-muted-foreground">“{item.title}”</li>)}
             </ul>
-            <Link href={workspaceHref("context", workspaceId)} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">{copy.seeContext}</Link>
+            <Link href={workspaceHref("context", workspaceId)} className="mt-3 text-link">{copy.seeContext}</Link>
           </> : <p className="text-muted-foreground">{copy.noFeedback}</p>}
         </section>
         <section>
-          <h2 className="mb-2 text-[1.3125rem]">{copy.nextUp}</h2>
-          {next ? <Link href={completedVideoHref(workspaceId, next.run_id, next.format_id)} className="text-muted-foreground hover:text-primary">
+          <h2 className="mb-2 panel-title">{copy.nextUp}</h2>
+          {next ? <Link href={completedVideoHref(workspaceId, next.run_id, next.format_id)} className="inline-block py-0.5 text-muted-foreground hover:text-anchor">
             {dateLabel.format(new Date(`${next.scheduled_date}T00:00:00Z`))}, <span className="font-semibold text-foreground">{next.title}</span> ({next.format_name})
           </Link> : <p className="text-muted-foreground">{copy.nothingScheduled}</p>}
         </section>
@@ -204,16 +205,16 @@ function DraftRow({ workspaceId, profile, draft }: { workspaceId: number; profil
   const copy = messages.profileHub;
   const clips = draft.source_ids.length;
   return (
-    <li className="flex items-center gap-5 py-5">
-      <VideoThumbnail title={draft.title} color={profile.color} className="w-32 opacity-60 sm:w-48" />
-      <div className="min-w-0 flex-1">
-        <p className="font-heading text-xl leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_112]">{draft.title}</p>
+    <li className="flex items-center gap-5 py-(--row-pad) group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:gap-2 group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2">
+      <VideoThumbnail title={draft.title} color={profile.color} small className="w-24 opacity-70 sm:w-36 group-data-[layout=grid]/view:w-full" />
+      <div className="min-w-0 flex-1 group-data-[layout=grid]/view:px-1">
+        <p className="font-semibold wrap-anywhere">{draft.title}</p>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
-          <span className="rounded-[5px] bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
+          <span className="rounded-sm bg-secondary px-2 py-0.5 text-sm font-semibold text-foreground">{copy.draft}</span>
           {clips === 0 ? messages.drafts.intentOnly : clips === 1 ? messages.videoCatalog.singleClip : messages.videoCatalog.clipCount.replace("{count}", String(clips))}
         </p>
       </div>
-      <Button variant="outline" asChild>
+      <Button variant="outline" asChild className="group-data-[layout=grid]/view:mx-1 group-data-[layout=grid]/view:mb-1 group-data-[layout=grid]/view:self-start">
         <Link href={`${workspaceHref("drafts", workspaceId)}&draft=${draft.id}`}>{copy.continueDraft}</Link>
       </Button>
     </li>
@@ -227,17 +228,17 @@ function RunRow({ workspaceId, profile, run }: { workspaceId: number; profile: P
   const review = runNeedsReview(run);
   return (
     <li>
-      <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-5">
-        <VideoThumbnail title={runTitle(run)} color={profile.color} className="w-32 sm:w-48" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-heading text-xl leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_112] group-hover:text-primary">{runTitle(run)}</span>
-          {!completed && <span className={cn("mt-2 inline-block rounded-[5px] px-2 py-0.5 text-sm font-semibold",
+      <Link href={runHref(workspaceId, run)} className="group flex items-center gap-5 py-(--row-pad) group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:gap-2 group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2 group-data-[layout=grid]/view:hover:border-primary">
+        <VideoThumbnail title={runTitle(run)} color={profile.color} small className="w-24 sm:w-36 group-data-[layout=grid]/view:w-full" />
+        <span className="min-w-0 flex-1 group-data-[layout=grid]/view:px-1 group-data-[layout=grid]/view:pb-1">
+          <span className="block font-semibold wrap-anywhere group-hover:text-primary">{runTitle(run)}</span>
+          {!completed && <span className={cn("mt-2 inline-block rounded-sm px-2 py-0.5 text-sm font-semibold",
             review ? "bg-attention text-ink" : run.state === "failed" ? "bg-destructive/10 text-destructive" : "bg-secondary")}>
             {review ? messages.productionPlan.awaitingReview : messages.queue[run.state]}
           </span>}
           <span className="mt-1.5 block text-muted-foreground">{completed ? formats : runSummary(run, messages)}</span>
         </span>
-        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover:text-primary" />
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover:text-primary group-data-[layout=grid]/view:hidden" />
       </Link>
     </li>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { invoke } from "@tauri-apps/api/core";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { ImagePlus, Info } from "lucide-react";
@@ -26,7 +27,7 @@ function ImageChoice({ workspaceId, asset, selected, onSelect }: {
 }) {
   const url = useWorkspaceImage(workspaceId, asset.id);
   return <button type="button" role="radio" aria-checked={selected} aria-label={asset.name} onClick={onSelect}
-    className={cn("aspect-square overflow-hidden rounded-[25%] bg-white ring-1 ring-black/10 ring-inset outline-offset-2 focus-visible:outline-2 focus-visible:outline-attention",
+    className={cn("aspect-square overflow-hidden rounded-icon bg-white ring-1 ring-black/10 ring-inset outline-offset-2 focus-visible:outline-2 focus-visible:outline-attention",
       selected && "outline-2 outline-foreground")}>
     {/* Managed local preview provided by the desktop host. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -39,7 +40,7 @@ export function WorkspaceAppearancePage({ workspace }: { workspace: Workspace })
   const { messages: { workspaces: copy } } = useLocale();
   return <WorkspaceShell>
     <WorkspaceSettingsHeading workspace={workspace} current="appearance" />
-    <p className="mb-6 flex max-w-[70ch] items-start gap-2.5 rounded-lg border bg-card px-4 py-3 text-sm">
+    <p className="mb-6 flex max-w-[70ch] items-start gap-2.5 rounded-xl border bg-card px-4 py-3 text-sm">
       <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /><span>{copy.customizeHint} {copy.appearanceNotGeneration}</span>
     </p>
     <WorkspaceAppearance workspace={workspace} />
@@ -144,7 +145,7 @@ function WorkspaceAppearance({ workspace }: { workspace: Workspace }) {
                 {images.map((asset) => <ImageChoice key={asset.id} workspaceId={workspace.id} asset={asset}
                   selected={image === asset.id} onSelect={() => { setImage(asset.id); setResult(null); }} />)}
                 <button type="button" onClick={() => void importImage()} aria-label={copy.importImage}
-                  className="grid aspect-square place-items-center rounded-[25%] border border-dashed text-muted-foreground hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-attention">
+                  className="grid aspect-square place-items-center rounded-icon border border-dashed text-muted-foreground hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-attention">
                   <ImagePlus className="size-5" />
                 </button>
               </div>
@@ -155,7 +156,7 @@ function WorkspaceAppearance({ workspace }: { workspace: Workspace }) {
       </div>
       {result === "failed" && <Alert variant="destructive" role="alert" className="mt-4"><AlertDescription>{copy.customizeError}</AlertDescription></Alert>}
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t pt-4">
-        {result === "saved" && <p role="status" className="text-sm font-semibold text-approval">{copy.appearanceSaved}</p>}
+        {result === "saved" && <StatusNote tone="done">{copy.appearanceSaved}</StatusNote>}
         <Button type="submit" disabled={saving || !name.trim() || !dirty || (mode === "image" && !image)}>{saving ? copy.saving : copy.save}</Button>
       </div>
     </form>

@@ -11,10 +11,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
 import { MarkdownEditor } from "@/components/markdown/editor";
 import { GenerationQueue } from "@/components/workspace/generation/generation-queue";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { useWorkspaceCatalog } from "../home/workspace-router";
 import { useStudioTrail } from "../home/studio-trail";
@@ -25,8 +24,10 @@ import { DraftSourceClips } from "./draft-source-clips";
 import { RawFootageBatch } from "./raw-footage-batch";
 import { VideoDetails } from "./video-details";
 import { VideoThumbnail } from "../video-thumbnail";
+import { useViewLayout, ViewLayoutControls, viewListClass } from "../view-layout";
 import { VideoCatalogHeader } from "../videos/video-catalog-header";
 import { cn } from "@/lib/utils";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type CatalogEntry = { id: number; name: string; color?: string | null };
 type Asset = CatalogEntry & { kind: string };
@@ -46,6 +47,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
   const [queueView, setQueueView] = useState<{ draftId: number | null } | null>(startInQueue ? { draftId: null } : null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<"compose" | "saved">(startComposing ? "compose" : "saved");
+  const view = useViewLayout("drafts");
   const [mode, setMode] = useState<"recordings" | "scratch">(startFromScratch ? "scratch" : "recordings");
   const [step, setStep] = useState<"source" | "details">("source");
   const [dragging, setDragging] = useState(false);
@@ -218,35 +220,29 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
           <div className="mb-5">
             <ol className="grid max-w-4xl grid-cols-3 gap-1.5 text-sm text-muted-foreground" aria-label={messages.videoDetails.step2}>
               <li aria-current={sourceStep ? "step" : undefined}
-                className={cn("border-t-[6px] pt-1.5", sourceStep ? "border-primary font-semibold text-primary" : "border-foreground font-semibold text-foreground")}>
+                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-xs before:transition-colors before:duration-300", sourceStep ? "font-semibold text-primary before:bg-primary" : "font-semibold text-foreground before:bg-foreground")}>
                 {mode === "recordings" ? messages.videoDetails.step1 : catalog.scratchStep}
               </li>
               <li aria-current={sourceStep ? undefined : "step"}
-                className={cn("border-t-[6px] pt-1.5", !sourceStep ? "border-primary font-semibold text-primary" : "border-border")}>{messages.videoDetails.step2}</li>
-              <li className="border-t-[6px] border-border pt-1.5">{messages.videoDetails.step3}</li>
+                className={cn("before:mb-1.5 before:block before:h-1.5 before:rounded-xs before:transition-colors before:duration-300", !sourceStep ? "font-semibold text-primary before:bg-primary" : "before:bg-border")}>{messages.videoDetails.step2}</li>
+              <li className="before:mb-1.5 before:block before:h-1.5 before:rounded-xs before:transition-colors before:duration-300 before:bg-border">{messages.videoDetails.step3}</li>
             </ol>
           </div>
-          {sourceStep && <WorkspaceHeading>
-            <h1 ref={heading} tabIndex={-1}>{sourceStep
-              ? mode === "recordings" ? catalog.recordingsHeading : catalog.scratchHeading
-              : editing === null ? catalog.details : copy.edit}</h1>
-            {sourceStep && <p>{mode === "recordings" ? (editing === null ? messages.batch.intro : copy.sourcesHint) : catalog.scratchIntro}</p>}
-          </WorkspaceHeading>}
+          {sourceStep && <PageHeader headingRef={heading}
+            title={mode === "recordings" ? catalog.recordingsHeading : catalog.scratchHeading}
+            description={mode === "recordings" ? (editing === null ? messages.batch.intro : copy.sourcesHint) : catalog.scratchIntro} />}
         </>
       ) : <VideoCatalogHeader workspaceId={workspaceId} active={startInQueue ? "generations" : "drafts"} count={startInQueue ? undefined : drafts?.length} />}
       {loadError ? (
         <Alert variant="destructive">
-          <AlertDescription>{copy.loadError}</AlertDescription>
-          <Button type="button" variant="outline" size="sm" onClick={() => {
+          <AlertDescription>{startInQueue ? messages.queue.loadError : copy.loadError}</AlertDescription>
+          <Button type="button" variant="outline" onClick={() => {
             setLoadError(false);
             setAttempt((value) => value + 1);
           }}>{copy.retry}</Button>
         </Alert>
       ) : !drafts ? (
-        <div className="grid gap-3" role="status" aria-label={copy.loading}>
-          <Skeleton className="h-9 w-52" />
-          <Skeleton className="h-52 w-full" />
-        </div>
+        <LoadingShapes label={copy.loading} shape="rows" />
       ) : (
         composing && sourceStep && mode === "recordings" && editing === null ? (
           <RawFootageBatch workspaceId={workspaceId} clips={assets} pool={sources} profiles={profiles}
@@ -306,7 +302,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                             profile === entry.id && "border-primary")}>
                             <input type="radio" name="scratch-profile" className="size-4 accent-primary" checked={profile === entry.id}
                               disabled={pending !== null} onChange={() => setProfile(entry.id)} />
-                            {entry.color && <span aria-hidden="true" className="size-2.5 rounded-xs" style={{ backgroundColor: entry.color }} />}
+                            {entry.color && <ProfileSwatch color={entry.color} />}
                             {entry.name}
                           </label>
                         ))}
@@ -315,7 +311,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                     <Button type="button" variant="ghost" className="self-start" disabled={pending !== null}
                       onClick={() => setMode("recordings")}><Upload data-icon="inline-start" />{catalog.useFootage}</Button>
                   </div>
-                  <aside className="flex flex-col gap-3 lg:sticky lg:top-4">
+                  <aside className="flex flex-col gap-3 lg:sticky lg:top-20">
                     <div className="flex flex-col gap-2 rounded-xl bg-secondary p-4 text-sm">
                       <p className="flex items-center gap-2 font-semibold"><Info className="size-4" aria-hidden="true" />{catalog.beforeContinue}</p>
                       <p className="text-muted-foreground">{catalog.beforeContinueBody}</p>
@@ -362,7 +358,9 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
 
               </Empty>
             ) : (
-              <ul aria-label={copy.savedDrafts} className="divide-y border-y">
+              <>
+              <ViewLayoutControls className="justify-self-end" layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />
+              <ul aria-label={copy.savedDrafts} className={viewListClass} {...view.listProps}>
                 {drafts.map((draft) => {
                   const draftProfile = profiles.find((entry) => entry.id === draft.profile_id);
                   const busy = pending !== null || editing !== null;
@@ -371,18 +369,18 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                       { label: catalog.continue, icon: Pencil, disabled: busy, onSelect: () => edit(draft) },
                       { label: copy.deleteDraft, icon: Trash2, destructive: true, group: true, disabled: busy, onSelect: () => setDeletingDraft(draft.id) },
                     ]}>
-                    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-1 py-3 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
-                      <VideoThumbnail title={draft.title} color={draftProfile?.color} small className="w-24 opacity-70 sm:w-36" />
-                      <div className="min-w-0">
+                    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-1 py-(--row-pad) lg:grid-cols-[auto_minmax(0,1fr)_auto] group-data-[layout=grid]/view:flex group-data-[layout=grid]/view:h-full group-data-[layout=grid]/view:flex-col group-data-[layout=grid]/view:items-stretch group-data-[layout=grid]/view:rounded-xl group-data-[layout=grid]/view:border group-data-[layout=grid]/view:bg-card group-data-[layout=grid]/view:p-2">
+                      <VideoThumbnail title={draft.title} color={draftProfile?.color} small className="w-24 opacity-70 sm:w-36 group-data-[layout=grid]/view:w-full" />
+                      <div className="min-w-0 group-data-[layout=grid]/view:px-1">
                         <h2 className="font-sans text-base leading-tight font-semibold wrap-anywhere [font-variation-settings:normal]">{draft.title}</h2>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
                           {draftProfile && <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                            <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: draftProfile.color ?? "var(--border)" }} />{draftProfile.name}</span>}
+                            <ProfileSwatch color={draftProfile.color} />{draftProfile.name}</span>}
                           <span>{draft.source_ids.length === 0 ? copy.intentOnly : draft.source_ids.length === 1
                             ? catalog.singleClip : catalog.clipCount.replace("{count}", draft.source_ids.length.toLocaleString(locale))}</span>
                         </div>
                       </div>
-                      <div className="col-start-2 flex flex-wrap items-center gap-1.5 lg:col-start-3">
+                      <div className="col-start-2 flex flex-wrap items-center gap-1.5 lg:col-start-3 group-data-[layout=grid]/view:mt-auto group-data-[layout=grid]/view:px-1 group-data-[layout=grid]/view:pb-1">
                         <Button type="button" size="sm" variant="outline" disabled={pending !== null || editing !== null}
                           aria-label={`${catalog.continue} ${draft.title}`} onClick={() => edit(draft)}>{catalog.continue}</Button>
                         <ConfirmTitleDelete title={draft.title} compact
@@ -403,6 +401,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
                   );
                 })}
               </ul>
+              </>
             )}
           </section>
         )

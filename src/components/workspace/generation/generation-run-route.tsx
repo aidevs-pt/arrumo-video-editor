@@ -1,20 +1,21 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { GeneratingFlow } from "@/components/glass/generating-flow";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { profileHref } from "@/components/workspace/home/workspace-links";
 import { useWorkspaceCatalog, workspaceHref } from "@/components/workspace/home/workspace-router";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { BackLink, pageTitleClass, WorkspaceShell } from "@/components/workspace/layout";
+import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/locale-provider";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
-import { GenerationRunControls, GenerationRunPanels, RunStatus, runTitle, type Run, type RunAction } from "./generation-run-row";
+import { GenerationRunControls, GenerationRunPanels, RunStatus, runNeedsReview, runTitle, type Run, type RunAction } from "./generation-run-row";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 export function GenerationRunRoute() {
   const { workspace } = useWorkspaceCatalog();
@@ -34,6 +35,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
   const [loadError, setLoadError] = useState(false);
   const [controlError, setControlError] = useState(false);
   const [pending, setPending] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (runId === null || pending) return;
@@ -52,7 +54,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
     }
     void refresh();
     return () => { active = false; clearTimeout(timer); };
-  }, [pending, runId, workspaceId]);
+  }, [attempt, pending, runId, workspaceId]);
 
   async function control(id: number, action: RunAction) {
     if (pending) return;
@@ -75,19 +77,19 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
   ]);
   const problem = runId === null || run === null ? copy.missingRun : loadError ? copy.loadError : undefined;
   return (
-    <div className="min-h-[calc(100svh-3.5rem)] bg-agent text-white">
-      <WorkspaceShell className="flex flex-col gap-5">
+    <div className="relative isolate min-h-[calc(100svh-3.5rem)] bg-agent text-white md:min-h-[calc(100svh-4.5rem)]">
+      <GeneratingFlow working={run?.state === "running" && !runNeedsReview(run)}
+        className="absolute inset-x-0 top-0 -z-10 h-[min(100%,44rem)] [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
+      <WorkspaceShell className="flex max-w-[120rem] flex-col gap-5">
         <header className="grid items-end gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="flex min-w-0 flex-col items-start gap-3">
-            <Button asChild variant="ghost" size="sm" className="-ms-2 text-white/80 hover:bg-white/10 hover:text-white">
-              <Link href={workspaceHref("generations", workspaceId)}><ArrowLeft data-icon="inline-start" />{messages.studio.videos}</Link>
-            </Button>
+            <BackLink onColor href={workspaceHref("generations", workspaceId)}>{messages.studio.videos}</BackLink>
             {profile && <span className="flex items-center gap-2 text-sm font-semibold text-white/90">
-              <span aria-hidden="true" className="size-3 rounded-[3px] ring-1 ring-white/60" style={{ backgroundColor: profile.color ?? "transparent" }} />
+              <ProfileSwatch color={profile.color} className="ring-1 ring-white/60" />
               {profile.name}
             </span>}
-            {run && <span className="[&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}
-            <h1 className="max-w-[24ch] text-[clamp(2rem,4.5vw,3rem)] leading-[1] font-[850] tracking-[-.01em] text-balance wrap-anywhere [font-variation-settings:'wdth'_130]">
+            {run && <span className="[&_[data-slot=badge][data-variant=destructive]]:bg-destructive [&_[data-slot=badge][data-variant=destructive]]:text-destructive-foreground [&_[data-slot=badge][data-variant=outline]]:border-white/50 [&_[data-slot=badge][data-variant=outline]]:text-white [&_[data-slot=badge][data-variant=secondary]]:bg-white/15 [&_[data-slot=badge][data-variant=secondary]]:text-white"><RunStatus run={run} /></span>}
+            <h1 className={cn(pageTitleClass(), "max-w-[24ch] text-balance wrap-anywhere")}>
               {run ? runTitle(run) : copy.runDetail}
             </h1>
           </div>
@@ -103,7 +105,9 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
             </div>
           )}
         </header>
-        {problem && <Alert variant="destructive"><AlertDescription>{problem}</AlertDescription></Alert>}
+        {problem && <Alert variant="destructive"><AlertDescription>{problem}</AlertDescription>
+          {loadError && run !== null && <Button type="button" variant="outline" onClick={() => setAttempt((value) => value + 1)}>{messages.workspaces.retry}</Button>}
+        </Alert>}
         {controlError && <Alert variant="destructive"><AlertDescription>{copy.controlError}</AlertDescription></Alert>}
         {run ? <GenerationRunPanels run={run} workspaceId={workspaceId} />
           : !problem && <Skeleton className="min-h-40 bg-white/15" aria-label={copy.loading} />}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invoke } from "@tauri-apps/api/core";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export function ProfileBrand({ workspaceId, profile }: {
     return () => { active = false; };
   }, [profile.id, workspaceId]);
 
-  if (failed) return <p role="alert" className="text-destructive">{copy.loadError}</p>;
+  if (failed) return <Alert variant="destructive" role="alert"><AlertDescription>{copy.loadError}</AlertDescription></Alert>;
   if (!brand) return <Skeleton className="h-48" role="status" aria-label={messages.queue.loading} />;
 
   return (
@@ -48,39 +49,39 @@ export function ProfileBrand({ workspaceId, profile }: {
       <section className="rounded-xl bg-secondary p-5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <LayerGauge layer="workspace" />
-          <Link href={workspaceHref("brand", workspaceId)} className="font-semibold text-primary underline underline-offset-4">{copy.editWorkspaceBrand}</Link>
+          <Link href={workspaceHref("brand", workspaceId)} className="text-link">{copy.editWorkspaceBrand}</Link>
         </div>
-        <h2 className="mb-1 text-[1.5rem]">{copy.workspaceBrand}</h2>
+        <h2 className="mb-1 section-title">{copy.workspaceBrand}</h2>
         <p className="mb-4 text-muted-foreground">{copy.workspaceBrandHint.replace("{profile}", profile.name)}</p>
         {brand.colors.length ? <ul className="mb-4 flex flex-wrap gap-2" aria-label={messages.brand.colors}>
           {brand.colors.map(({ hex, name }) => (
             <li key={hex} className="flex items-center gap-2 rounded-lg border bg-card py-1.5 ps-1.5 pe-3 text-sm tabular-nums">
-              <span aria-hidden="true" className="size-6 rounded-[4px] border" style={{ backgroundColor: hex }} />
+              <span aria-hidden="true" className="size-6 rounded-thumb border" style={{ backgroundColor: hex }} />
               {name ? <><span className="font-semibold">{name}</span><span className="text-muted-foreground">{hex}</span></> : hex}
             </li>
           ))}
-        </ul> : <p className="mb-4 text-sm text-muted-foreground">{copy.noBrandColors}</p>}
+        </ul> : <p className="mb-4 text-muted-foreground">{copy.noBrandColors}</p>}
         {brand.images.length > 0 && <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
           {brand.images.map((image) => (
-            <li key={image.asset_id}><AssetThumbnail workspaceId={workspaceId} assetId={image.asset_id} kind="image" className="aspect-square w-full" /></li>
+            <li key={image.asset_id}><AssetThumbnail workspaceId={workspaceId} assetId={image.asset_id} kind="image" fit="auto" className="aspect-square w-full" /></li>
           ))}
         </ul>}
       </section>
       <section>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <LayerGauge layer="profile" />
-          <Link href={`${profileHref(workspaceId, profile.id)}&tab=assets`} className="font-semibold text-primary underline underline-offset-4">{messages.profiles.assets}</Link>
+          <Link href={`${profileHref(workspaceId, profile.id)}&tab=assets`} className="text-link">{messages.profiles.assets}</Link>
         </div>
-        <h2 className="mb-1 text-[1.5rem]">{copy.profileImages.replace("{profile}", profile.name)}</h2>
+        <h2 className="mb-1 section-title">{copy.profileImages.replace("{profile}", profile.name)}</h2>
         <p className="mb-4 text-muted-foreground">{copy.profileImagesHint}</p>
         {brand.profileImages.length ? <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {brand.profileImages.map((image) => (
             <li key={image.id} className="min-w-0">
-              <AssetThumbnail workspaceId={workspaceId} assetId={image.id} kind="image" className="aspect-square w-full" />
+              <AssetThumbnail workspaceId={workspaceId} assetId={image.id} kind="image" fit="auto" className="aspect-square w-full" />
               <p className="mt-1 truncate text-sm">{image.name}</p>
             </li>
           ))}
-        </ul> : <p className="border-y py-4 text-muted-foreground">{copy.noProfileImages}</p>}
+        </ul> : <p className="text-muted-foreground">{copy.noProfileImages}</p>}
       </section>
     </div>
   );

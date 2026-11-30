@@ -2,9 +2,9 @@
 
 import { useSubtitleProviderPrompt } from "@/components/workspace/generation/subtitle-provider-prompt";
 import { useLocale } from "@/lib/locale-provider";
-import { WorkspaceHeading, WorkspaceRows, WorkspaceShell } from "@/components/workspace/layout";
+import { BackLink, PageHeader, WorkspaceRows, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, ListVideo, Plus, Trash2 } from "lucide-react";
+import { ListVideo, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import { Field, FieldDescription, FieldGroup, FieldLabel, FieldContent } from "@
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GenerationRunRow, runNeedsReview, runTitle, type Run } from "./generation-run-row";
@@ -22,6 +21,7 @@ import { RunProviders } from "./run-providers";
 import { VideoCatalogHeader } from "../videos/video-catalog-header";
 import { ConfirmTitleDelete } from "../confirm-title-delete";
 import { cn } from "@/lib/utils";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Draft = { id: number; title: string };
 export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogView = false, onBack }: {
@@ -117,13 +117,8 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
     <WorkspaceShell>
       {catalogView ? <VideoCatalogHeader workspaceId={workspaceId} active="generations" count={unfiltered?.length} /> : (
         <>
-          <WorkspaceHeading>
-            <h1 ref={heading} tabIndex={-1}>{selected?.title ?? copy.title}</h1>
-            {selected && <p>{copy.options}</p>}
-          </WorkspaceHeading>
-          <Button type="button" variant="ghost" disabled={pending} onClick={onBack}>
-            <ArrowLeft data-icon="inline-start" />{copy.back}
-          </Button>
+          <BackLink disabled={pending} onClick={onBack}>{copy.back}</BackLink>
+          <PageHeader title={selected?.title ?? copy.title} description={selected && copy.options} headingRef={heading} />
         </>
       )}
       <div className="flex flex-col gap-4">
@@ -187,9 +182,9 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
             <span className="me-1 text-muted-foreground">{copy.profileFilter}</span>
             {[{ id: null, name: copy.allProfiles, color: null }, ...runProfiles].map((entry) => (
               <Button key={entry.id ?? "all"} type="button" size="sm" variant="outline" aria-pressed={filter === entry.id}
-                className={cn("font-semibold", filter === entry.id ? "border-foreground bg-card" : "border-border text-muted-foreground hover:text-foreground")}
+                className={cn("font-semibold", filter === entry.id ? "border-selected bg-selected text-selected-foreground hover:bg-selected hover:text-selected-foreground" : "text-muted-foreground hover:text-foreground")}
                 onClick={() => setProfileFilter(entry.id)}>
-                {entry.color && <span aria-hidden="true" className="size-2.5 rounded-[2px]" style={{ backgroundColor: entry.color }} />}
+                {entry.color && <ProfileSwatch color={entry.color} />}
                 {entry.name}
               </Button>
             ))}
@@ -197,7 +192,8 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
         )}
         {runs && (catalogView || !selected) ? (
           <Tabs defaultValue="all" className="min-w-0 gap-4">
-            <TabsList variant="line" className="max-w-full justify-start scroll-fade-x overflow-x-auto overflow-y-hidden group-data-horizontal/tabs:h-10 pb-2" aria-label={copy.filterRuns}>
+            {/* Nothing to filter in an empty queue, so the filter waits for the first run. */}
+            <TabsList className={cn("max-w-full justify-start overflow-x-auto", !activeRuns?.length && "hidden")} aria-label={copy.filterRuns}>
               {groups.map(({ id, label, runs: group }) => (
                 <TabsTrigger value={id} key={id}>{label} <span className="tabular-nums text-muted-foreground">{group.length}</span></TabsTrigger>
               ))}
@@ -221,7 +217,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
                     ))}
                   </WorkspaceRows>
                 ) : (
-                  <Empty className="border">
+                  <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon"><ListVideo aria-hidden="true" /></EmptyMedia>
                       <EmptyTitle>{id === "all" ? copy.empty : copy.filterEmpty}</EmptyTitle>
@@ -235,7 +231,7 @@ export function GenerationQueue({ workspaceId, drafts, initialDraftId, catalogVi
               </TabsContent>
             ))}
           </Tabs>
-        ) : !runs && !loadError && <Skeleton className="min-h-36" aria-label={copy.loading} />}
+        ) : !runs && !loadError && <LoadingShapes label={copy.loading} shape="rows" />}
       </div>
       {subtitles.dialog}
     </WorkspaceShell>

@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { useLocale } from "@/lib/locale-provider";
 import { WorkspaceShell } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
@@ -157,7 +158,7 @@ export function ProfileFormats({
           <Switch aria-labelledby={`profile-format-on-${format.id}`} checked={format.enabled}
             onCheckedChange={(enabled) => void setEnabled(format, enabled)} />
         </div>
-        {switchError && <p role="alert" className="text-sm text-destructive">{copy[switchError]}</p>}
+        {switchError && <Alert variant="destructive" role="alert"><AlertDescription>{copy[switchError]}</AlertDescription></Alert>}
       </div>
     );
   }
@@ -168,7 +169,7 @@ export function ProfileFormats({
       <form onSubmit={(event) => void save(event, format.id)} aria-labelledby={`profile-format-${format.id}`}
         className="rounded-xl border bg-card p-4 sm:p-5" onChange={() => { if (result?.id === format.id) setResult(null); }}>
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h3 id={`profile-format-${format.id}`} className="min-w-0 flex-1 font-semibold">{copy.size}</h3>
+          <h3 id={`profile-format-${format.id}`} className="min-w-[min(100%,12rem)] flex-1">{copy.size}</h3>
           <LayerGauge layer={inherited ? "workspace" : "profile"} />
         </div>
         <p id="format-inheritance" className="mb-3 text-sm text-muted-foreground">{copy.inherit}</p>
@@ -190,8 +191,8 @@ export function ProfileFormats({
           </FieldGroup>
         </fieldset>
         {result?.id === format.id && (
-          result.saved ? <p role="status" className="mt-2 text-sm text-muted-foreground">{copy.saved}</p>
-            : <p role="alert" className="mt-2 text-sm text-destructive">{copy.saveError}</p>
+          result.saved ? <StatusNote tone="done" className="mt-2">{copy.saved}</StatusNote>
+            : <Alert variant="destructive" role="alert" className="mt-2"><AlertDescription>{copy.saveError}</AlertDescription></Alert>
         )}
       </form>
     );

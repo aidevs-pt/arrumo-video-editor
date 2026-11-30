@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
-import { CalendarDays, FileText, Film, ImageIcon, MonitorPlay, Palette, Plus, Upload, WandSparkles } from "lucide-react";
+import { CalendarDays, FileText, Film, ImageIcon, MonitorPlay, Palette, Plus, Upload, Shapes } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { NavPill, navItemClass } from "@/components/glass/nav-pill";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { useLocale } from "@/lib/locale-provider";
 import { ItemContextMenu } from "../item-context-menu";
 import { profileHref, workspaceHref } from "./workspace-links";
+import { ProfileSwatch } from "@/components/workspace/profile-swatch";
 
 type Profile = { id: number; name: string; color: string | null };
 
@@ -32,7 +34,6 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
     };
   }, [pathname, workspaceId]);
 
-  const itemClass = "h-9 rounded-e-none pe-3 data-active:bg-sidebar-primary data-active:font-bold data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground";
   return (
     <SidebarMenu>
       {profiles.map((profile) => (
@@ -43,16 +44,16 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
             { label: messages.profiles.brand, icon: Palette, href: `${profileHref(workspaceId, profile.id)}&tab=brand` },
             { label: messages.profiles.assets, icon: ImageIcon, href: `${profileHref(workspaceId, profile.id)}&tab=assets` },
             { label: messages.profiles.outputs, icon: MonitorPlay, href: `${profileHref(workspaceId, profile.id)}&tab=outputs` },
-            { label: messages.profileHub.animations, icon: WandSparkles, href: `${profileHref(workspaceId, profile.id)}&tab=animations` },
+            { label: messages.profileHub.animations, icon: Shapes, href: `${profileHref(workspaceId, profile.id)}&tab=animations` },
             { label: messages.profileHub.calendar, icon: CalendarDays, href: `${profileHref(workspaceId, profile.id)}&tab=calendar` },
             { label: messages.profileHub.generate.replace("{profile}", profile.name), icon: Upload, group: true, href: `${workspaceHref("drafts", workspaceId, profile.id)}&compose=1` },
           ]}>
           <div>
-          <SidebarMenuButton asChild isActive={profile.id === selected} tooltip={profile.name} className={itemClass}>
+          <SidebarMenuButton asChild isActive={profile.id === selected} tooltip={profile.name} className={navItemClass}>
             <Link href={profileHref(workspaceId, profile.id)} aria-current={profile.id === selected ? "page" : undefined}
               onClick={() => setOpenMobile(false)}>
-              <span aria-hidden="true" className="ms-0.5 size-3 shrink-0 rounded-[3px] ring-1 ring-white/70"
-                style={{ backgroundColor: profile.color ?? "var(--muted-foreground)" }} />
+              <NavPill active={profile.id === selected} />
+              <ProfileSwatch color={profile.color} className="ms-0.5 ring-1 ring-white/70" />
               <span className="truncate">{profile.name}</span>
             </Link>
           </SidebarMenuButton>
@@ -61,7 +62,7 @@ export function WorkspaceProfileNavigation({ workspaceId, selected }: { workspac
         </SidebarMenuItem>
       ))}
       <SidebarMenuItem>
-        <SidebarMenuButton asChild tooltip={messages.profiles.newProfile} className={itemClass}>
+        <SidebarMenuButton asChild tooltip={messages.profiles.newProfile} className={navItemClass}>
           <Link href={`${workspaceHref("profiles", workspaceId)}&new=1`} onClick={() => setOpenMobile(false)}>
             <Plus /><span className="truncate">{messages.profiles.newProfile}</span>
           </Link>

@@ -87,7 +87,7 @@ export function PlacedPluginActions({ workspaceId, placement, context, className
     </CardHeader>
     <CardContent className="flex flex-wrap gap-2">
       {actions.map((entry) => (
-        <Button key={`${entry.pluginId}/${entry.action.id}`} type="button" variant="outline" className="h-auto justify-start gap-2.5 py-1.5 ps-1.5"
+        <Button key={`${entry.pluginId}/${entry.action.id}`} type="button" variant="outline" className="justify-start gap-2.5 ps-2"
           onClick={() => setOpen(entry)}>
           <PluginIcon pluginId={entry.pluginId} className="size-6" />
           <span className="truncate">{label(entry)}</span>

@@ -1,11 +1,12 @@
 "use client";
 
+import { StatusNote } from "@/components/ui/status-note";
 import { ArrowUpRight, Clapperboard, Layers, Pencil, Plus, Settings2 } from "lucide-react";
 import { ColorPicker, randomSwatch } from "@/components/workspace/color-picker";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { useLocale } from "@/lib/locale-provider";
-import { cn } from "@/lib/utils";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { cn, markdownPreview } from "@/lib/utils";
+import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,12 +16,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceCatalog } from "../home/workspace-router";
 import Link from "next/link";
 import { profileHref } from "../home/workspace-links";
 import { useAgentChanges } from "@/lib/agent-changes";
+import { ChoiceCards } from "@/components/workspace/choice-cards";
 
 type Profile = { id: number; name: string; guidance: string; color: string | null };
 type Draft = { name: string; guidance: string; color: string };
@@ -160,22 +161,18 @@ export function WorkspaceProfiles({
 
   return (
     <WorkspaceShell>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <WorkspaceHeading className="mb-0 flex-1">
-          <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
-          <p>{copy.emptyHint}</p>
-        </WorkspaceHeading>
-        <Button type="button" disabled={disabled} onClick={(event) => {
+      <PageHeader title={copy.title} description={copy.emptyHint} headingRef={heading}>
+        {status !== "error" && <Button type="button" disabled={disabled} onClick={(event) => {
           editButton.current = event.currentTarget;
           setEditing(null);
           setSaveError(false);
           setFormOpen(true);
         }}>
           <Plus data-icon="inline-start" />{copy.form}
-        </Button>
-      </div>
+        </Button>}
+      </PageHeader>
       <section className="min-w-0" aria-label={copy.list}>
-        {status === "loading" && <Skeleton className="h-32 w-full" role="status" aria-label={copy.loading} />}
+        {status === "loading" && <LoadingShapes label={copy.loading} shape="cards" />}
         {status === "error" && (
           <Alert variant="destructive">
             <AlertDescription>{copy.loadError}</AlertDescription>
@@ -186,7 +183,7 @@ export function WorkspaceProfiles({
           </Alert>
         )}
         {status === "ready" && (profiles.length ? (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite">
+          <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite">
             {profiles.map((profile) => {
               const edit = (target?: HTMLElement) => {
                 editButton.current = target ?? null;
@@ -201,20 +198,20 @@ export function WorkspaceProfiles({
                 { label: copy.formats, icon: Settings2, href: `${profileHref(workspace.id, profile.id)}&tab=outputs` },
                 { label: copy.edit, icon: Pencil, onSelect: () => edit(), group: true, disabled: busy },
               ]}>
-                <li className="group/card relative flex min-h-44 flex-col rounded-xl border bg-card p-5 transition-colors hover:border-foreground/40 motion-reduce:transition-none">
-                  <span aria-hidden="true" className="mb-4 h-1.5 w-14 rounded-[2px] bg-muted"
+                <li className="group/card lift relative flex min-h-44 flex-col rounded-xl border bg-card p-5 hover:border-foreground/40">
+                  <span aria-hidden="true" className="mb-4 h-1.5 w-14 rounded-xs bg-muted"
                     style={profile.color ? { backgroundColor: profile.color } : undefined} />
-                  <h2 className="text-[1.375rem] leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_125]">
+                  <h2 className="card-title wrap-anywhere">
                     <Link href={profileHref(workspace.id, profile.id)}
                       className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
                       {profile.name}
                     </Link>
                   </h2>
-                  <p className={cn("mt-1.5 line-clamp-2 text-sm", profile.guidance ? "text-muted-foreground" : "text-muted-foreground/70 italic")}>
-                    {profile.guidance.trim() || copy.noGuidance}
+                  <p className={cn("mt-1.5 line-clamp-2 text-sm", profile.guidance ? "text-muted-foreground" : "text-muted-foreground italic")}>
+                    {markdownPreview(profile.guidance) || copy.noGuidance}
                   </p>
                   <div className="relative z-[1] mt-auto flex items-center gap-2 pt-5">
-                    <Button type="button" size="sm" disabled={busy} onClick={() => onDrafts(profile.id)}
+                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDrafts(profile.id)}
                       aria-label={`${copy.drafts} · ${profile.name}`}>
                       <Clapperboard data-icon="inline-start" />{copy.drafts}
                     </Button>
@@ -224,7 +221,7 @@ export function WorkspaceProfiles({
                       </Link>
                     </Button>
                     <Button type="button" size="icon-sm" variant="ghost" className="ms-auto" disabled={busy}
-                      aria-label={`${copy.edit} ${profile.name}`} onClick={(event) => edit(event.currentTarget)}>
+                      aria-label={`${copy.edit} ${profile.name}`} title={copy.edit} onClick={(event) => edit(event.currentTarget)}>
                       <Pencil />
                     </Button>
                   </div>
@@ -245,7 +242,7 @@ export function WorkspaceProfiles({
             </li>
           </ul>
         ) : (
-          <Empty className="min-h-44 border border-dashed">
+          <Empty className="min-h-44">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Layers /></EmptyMedia>
               <EmptyTitle>{copy.empty}</EmptyTitle>
@@ -274,25 +271,12 @@ export function WorkspaceProfiles({
           </DialogHeader>
           <form onSubmit={saveProfile}>
             <FieldGroup>
-              {!editing && <div role="radiogroup" aria-label={copy.form} className="grid gap-3 sm:grid-cols-2">
-                {(["blank", "agent"] as const).map((option) => {
-                  const selected = mode === option;
-                  return <button key={option} type="button" role="radio" aria-checked={selected} disabled={saving}
-                    onClick={() => setMode(option)}
-                    className={cn("flex flex-col gap-1 rounded-lg border p-4 text-start transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 motion-reduce:transition-none",
-                      selected ? "border-primary ring-1 ring-primary" : "hover:border-foreground/40")}>
-                    <span className="flex items-center justify-between gap-3 font-bold">
-                      {option === "blank" ? copy.startBlank : copy.agentDraft.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}
-                      <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-items-center rounded-full border", selected && "border-primary")}>
-                        {selected && <span className="size-2 rounded-full bg-primary" />}
-                      </span>
-                    </span>
-                    <span className="text-sm text-muted-foreground">
-                      {option === "blank" ? copy.startBlankHint : copy.agentDraftHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}
-                    </span>
-                  </button>;
-                })}
-              </div>}
+              {!editing && <ChoiceCards aria-label={copy.form} value={mode} disabled={saving} onChange={setMode}
+                options={[
+                  { value: "blank", title: copy.startBlank, hint: copy.startBlankHint },
+                  { value: "agent", title: copy.agentDraft.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback),
+                    hint: copy.agentDraftHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback) },
+                ]} />}
               <Field data-disabled={disabled}>
                 <FieldLabel htmlFor="profile-name">{copy.name}</FieldLabel>
                 <Input ref={nameInput} id="profile-name" value={name} onChange={(event) => setField("name", event.target.value)} disabled={disabled} required />
@@ -311,7 +295,7 @@ export function WorkspaceProfiles({
                   label={copy.color} customLabel={messages.profileHub.customColor} noneLabel={messages.profileHub.noColor} />
               </Field>
               {drafting && draftProblem && <Alert variant="destructive" role="alert"><AlertDescription>{copy[draftProblem]}</AlertDescription></Alert>}
-              {drafting && saving && <p role="status" className="text-sm text-muted-foreground">{copy.draftingHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}</p>}
+              {drafting && saving && <StatusNote>{copy.draftingHint.replace("{agent}", agent?.label ?? messages.contextResearch.agentFallback)}</StatusNote>}
               {saveError && <Alert variant="destructive" role="alert"><AlertDescription>{editing ? copy.updateError : copy.createError}</AlertDescription></Alert>}
               <DialogFooter>
                 <Button type="button" variant="outline" disabled={saving} onClick={() => {

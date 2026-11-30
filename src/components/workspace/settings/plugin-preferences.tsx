@@ -279,7 +279,7 @@ function PreferenceField({ field, values, workspace, pluginId, draft, disabled, 
 
   const status = <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
     <span>{source}</span>
-    {canReset && <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={disabled}
+    {canReset && <button type="button" className="min-h-6 underline underline-offset-2 hover:text-foreground" disabled={disabled}
       onClick={() => onChange(null)}>{workspace ? copy.inherit : copy.clear}</button>}
   </p>;
   // Text values stack like the key fields; switches and choices sit beside their label.

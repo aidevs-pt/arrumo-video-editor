@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { WorkspaceHeading, WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { WorkspaceOnboarding } from "./workspace-onboarding";
 import { useWorkspaceCatalog, workspaceHref } from "./workspace-router";
@@ -59,14 +59,13 @@ export function WorkspaceHome() {
 
   return (
     <WorkspaceShell>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-        <WorkspaceHeading className="mb-0 flex-1"><h1>{copy.title}</h1><p>{copy.intro}</p></WorkspaceHeading>
+      <PageHeader title={copy.title} description={copy.intro}>
         <Dialog open={open} onOpenChange={(next) => {
           if (pending) return;
           setOpen(next);
           if (!next) { setName(""); setSaveError(false); }
         }}>
-          <DialogTrigger asChild><Button disabled={status !== "ready"}><Plus data-icon="inline-start" />{copy.form}</Button></DialogTrigger>
+          {status !== "error" && <DialogTrigger asChild><Button disabled={status !== "ready"}><Plus data-icon="inline-start" />{copy.form}</Button></DialogTrigger>}
           <DialogContent>
             <DialogHeader><DialogTitle>{copy.form}</DialogTitle><DialogDescription>{copy.intro}</DialogDescription></DialogHeader>
             <form className="flex flex-col gap-4" onSubmit={submit}>
@@ -79,12 +78,12 @@ export function WorkspaceHome() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
-      {status === "error" && <Alert variant="destructive">
+      </PageHeader>
+      {status === "error" && <Alert variant="destructive" className="mb-6">
         <AlertDescription>{copy.loadError}</AlertDescription>
         <Button variant="outline" onClick={load}>{copy.retry}</Button>
       </Alert>}
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={copy.list}>
+      {(status !== "error" || workspaces.length > 0) && <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={copy.list}>
         {workspaces.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} />)}
         <li>
           <button type="button" disabled={status !== "ready"} onClick={() => setOpen(true)}
@@ -94,7 +93,7 @@ export function WorkspaceHome() {
             <span className="max-w-56 text-sm">{copy.intro}</span>
           </button>
         </li>
-      </ul>
+      </ul>}
     </WorkspaceShell>
   );
 }
@@ -111,14 +110,14 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
     return () => { active = false; };
   }, [workspace.id]);
 
-  return <li className="relative flex min-h-40 flex-col rounded-xl border bg-card p-5 transition-colors hover:border-foreground/40 motion-reduce:transition-none">
+  return <li className="lift relative flex min-h-40 flex-col rounded-xl border bg-card p-5 hover:border-foreground/40">
     <div className="flex items-start justify-between gap-3">
       <WorkspaceMark workspace={workspace} className="size-12" />
       <Button asChild size="icon-sm" variant="ghost" className="relative z-[1]">
         <Link href={workspaceHref("appearance", workspace.id)} aria-label={`${copy.customize} · ${workspace.name}`} title={copy.customize}><Paintbrush /></Link>
       </Button>
     </div>
-    <h2 className="mt-4 text-[1.375rem] leading-tight font-[850] wrap-anywhere [font-variation-settings:'wdth'_125]">
+    <h2 className="mt-4 card-title wrap-anywhere">
       <Link href={`/?workspace=${workspace.id}`}
         className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
         {workspace.name}

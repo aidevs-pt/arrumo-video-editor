@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -78,12 +79,12 @@ export function SubtitleRevisionControls({ workspaceId, runId, formatId, languag
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {latest.revision > (language ? 1 : 0) && <div className="me-auto flex items-center gap-1">
         <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || pending || current.revision === (language ? 1 : 0)}
-          aria-label={copy.previous} onClick={() => void read(current.revision - 1)}><ChevronLeft /></Button>
+          aria-label={copy.previous} title={copy.previous} onClick={() => void read(current.revision - 1)}><ChevronLeft /></Button>
         <span className="px-1 text-sm" aria-live="polite">
           {current.revision === 0 ? copy.original : copy.version.replace("{number}", String(current.revision))}
         </span>
         <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || pending || current.revision >= latest.revision}
-          aria-label={copy.next} onClick={() => void read(current.revision + 1)}><ChevronRight /></Button>
+          aria-label={copy.next} title={copy.next} onClick={() => void read(current.revision + 1)}><ChevronRight /></Button>
       </div>}
       {current.revision === latest.revision && <Button ref={editButton} type="button" variant="outline" size="sm" disabled={disabled || pending}
         onClick={() => { setNewLanguage(undefined); setError(undefined); setSaved(false); setDraft(latest.subtitles); }}>
@@ -95,7 +96,7 @@ export function SubtitleRevisionControls({ workspaceId, runId, formatId, languag
       </Button>
     </div>
     {error === "readError" && <Alert className="mb-3" variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-    {saved && <p className="mb-3 text-sm text-muted-foreground" role="status">{copy.saved}</p>}
+    {saved && <StatusNote tone="done" className="mb-3">{copy.saved}</StatusNote>}
     <Dialog open={editing} onOpenChange={(open) => { if (!open && !pending) setDraft(undefined); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" showCloseButton={!pending}
         onCloseAutoFocus={(event) => {
@@ -112,7 +113,7 @@ export function SubtitleRevisionControls({ workspaceId, runId, formatId, languag
             <Input id="completed-srt-language" required maxLength={63} pattern="[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*"
               placeholder="pt-PT" autoComplete="off" spellCheck={false} aria-invalid={duplicate || undefined}
               disabled={pending} value={newLanguage} onChange={(event) => setNewLanguage(event.target.value)} />
-            {duplicate && <p role="status" className="text-sm text-destructive">{copy.duplicateLanguage}</p>}
+            {duplicate && <StatusNote tone="error">{copy.duplicateLanguage}</StatusNote>}
           </Field>}
           <Field>
             <FieldLabel htmlFor="completed-srt-draft">{copy.source}</FieldLabel>

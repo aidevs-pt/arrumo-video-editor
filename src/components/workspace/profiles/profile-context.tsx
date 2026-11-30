@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invoke } from "@tauri-apps/api/core";
 import { madeProfileFormats } from "@/lib/profile-formats";
 import { ChevronDown, RectangleHorizontal, RectangleVertical } from "lucide-react";
@@ -54,7 +55,7 @@ export function ProfileContext({ workspace, profile, onUpdate }: {
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="flex min-w-0 flex-col gap-10">
-        {failed && <p role="alert" className="text-destructive">{copy.loadError}</p>}
+        {failed && <Alert variant="destructive" role="alert"><AlertDescription>{copy.loadError}</AlertDescription></Alert>}
         <Collapsible className="rounded-xl bg-secondary">
           <CollapsibleTrigger className="group flex w-full items-center gap-3 p-4 text-start">
             <span className="min-w-0 flex-1">
@@ -80,7 +81,7 @@ function SectionHeading({ title, state }: { title: string; state: SaveState | "d
   const { messages: { profileHub: copy } } = useLocale();
   return (
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="text-[1.5rem]">{title}</h2>
+      <h2 className="section-title">{title}</h2>
       <span role="status" className={cn("text-sm text-muted-foreground", state === "dirty" && "font-semibold text-foreground", state === "error" && "text-destructive")}>
         {state === "saved" ? copy.saved : state === "dirty" ? copy.unsaved : state === "error" ? copy.saveError : ""}
       </span>
@@ -163,7 +164,7 @@ function FormatContext({ workspaceId, profileId, formats, onSaved }: {
               className={cn("flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground",
                 entry.id === format.id && "bg-card text-foreground shadow-xs")}>
               <Icon className="size-4" aria-hidden="true" />{entry.name}
-              {changed && <span aria-hidden="true" className="size-1.5 rounded-[2px] bg-attention" />}
+              {changed && <span aria-hidden="true" className="size-1.5 rounded-xs bg-attention" />}
             </button>
           );
         })}
@@ -185,7 +186,7 @@ function CascadeExplainer({ workspace, profile }: { workspace: Workspace; profil
   ] as const;
   return (
     <aside className="lg:sticky lg:top-20">
-      <h2 className="mb-3 text-[1.3125rem] leading-tight">{copy.reads.replace("{profile}", profile.name)}</h2>
+      <h2 className="mb-3 panel-title">{copy.reads.replace("{profile}", profile.name)}</h2>
       <ol className="flex flex-col gap-1.5">
         {layers.map(({ layer, detail }, index) => (
           <li key={layer} style={{ marginInlineStart: `${index * 0.5}rem` }}

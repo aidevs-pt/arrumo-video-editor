@@ -4,17 +4,17 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow, type DragDropEvent } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { GenerateAssetDialog } from "./generate-asset-dialog";
-import { AudioLines, Copy, Film, Folder, ImageIcon, Layers, PanelRight, Search, SquareCheck, SquareMinus, Tag, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { AudioLines, Copy, Film, Folder, ImageIcon, Layers, PanelRight, SquareCheck, SquareMinus, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
+import { useViewLayout, ViewLayoutControls } from "@/components/workspace/view-layout";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
-import { WorkspaceShell } from "@/components/workspace/layout";
+import { PageHeader, WorkspaceShell, LoadingShapes } from "@/components/workspace/layout";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
 import { ItemContextMenu } from "@/components/workspace/item-context-menu";
@@ -22,7 +22,7 @@ import { ConfirmTitleDelete } from "@/components/workspace/confirm-title-delete"
 import { AssetDetailsPanel } from "./asset-details-panel";
 import { type DescribedAssets, type DescriptionPlan, type DescriptionState, DescriptionNotice } from "./asset-description-notice";
 import { type AssetRemoval, describeUses } from "./asset-removal";
-import { AssetThumbnail } from "./asset-thumbnail";
+import { AssetThumbnail, libraryFit } from "./asset-thumbnail";
 
 const kinds = ["image", "audio", "video"] as const;
 export type MediaKind = typeof kinds[number];
@@ -42,6 +42,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const view = useViewLayout("assets", "grid", [8, 10, 14]);
   const [grouped, setGrouped] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [recent, setRecent] = useState<number[]>([]);
@@ -196,27 +197,23 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   }
 
   return (
-    <WorkspaceShell>
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 ref={heading} tabIndex={-1} className="text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] outline-none [font-variation-settings:'wdth'_135]">{messages.assets.title}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{copy.intro.replace("{workspace}", workspace.name)}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <WorkspaceShell className="max-w-[120rem]">
+      <PageHeader title={messages.assets.title} description={copy.intro.replace("{workspace}", workspace.name)} headingRef={heading}>
+        {!loadError && <>
           <GenerateAssetDialog workspaceId={workspaceId} disabled={!assets}
             onCreated={(ids) => { setRecent((current) => [...current, ...ids]); setAttempt((value) => value + 1); }} />
           <Button onClick={() => void importFiles()} disabled={!assets || progress !== undefined}>
             <Upload data-icon="inline-start" />{copy.upload}
           </Button>
-        </div>
-      </header>
+        </>}
+      </PageHeader>
       {loadError ? (
         <Alert variant="destructive">
           <AlertDescription>{messages.assets.loadError}</AlertDescription>
           <Button variant="outline" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{messages.assets.retry}</Button>
         </Alert>
       ) : !assets ? (
-        <Skeleton className="h-72" role="status" aria-label={messages.assets.loading} />
+        <LoadingShapes label={messages.assets.loading} shape="tiles" />
       ) : (
         <div className={cn("grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]",
           selectedAssets.length > 0 && "xl:grid-cols-[13rem_minmax(0,1fr)_22rem]")}>
@@ -228,11 +225,11 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 return (
                   <li key={kind}>
                     <button type="button" aria-pressed={active} onClick={() => { setFilter(kind); setGroupFilter(null); setLabelFilter(null); }}
-                      className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-semibold hover:bg-secondary",
+                      className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-start font-semibold hover:bg-secondary",
                         active && "bg-selected text-selected-foreground hover:bg-selected")}>
-                      <Icon className={cn("size-4", active && "text-attention")} aria-hidden="true" />
+                      <Icon className={cn("size-4", active && "text-selected-accent")} aria-hidden="true" />
                       <span className="flex-1">{copy[kind === "all" ? "all" : kind === "image" ? "images" : kind === "audio" ? "audio" : "videos"]}</span>
-                      <span className={cn("rounded-[5px] px-1.5 text-sm tabular-nums", active ? "bg-white/15" : "bg-secondary")}>{kindCount(kind)}</span>
+                      <span className={cn("rounded-sm px-1.5 text-sm tabular-nums", active ? "bg-selected-foreground/15" : "bg-secondary")}>{kindCount(kind)}</span>
                     </button>
                   </li>
                 );
@@ -244,10 +241,11 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {groups.map((group) => (
                   <li key={group}>
                     <button type="button" aria-pressed={groupFilter === group} onClick={() => setGroupFilter(groupFilter === group ? null : group)}
-                      className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start hover:bg-secondary", groupFilter === group && "bg-secondary font-semibold")}>
+                      className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-start font-semibold hover:bg-secondary",
+                        groupFilter === group && "bg-selected text-selected-foreground hover:bg-selected")}>
                       <Folder className="size-4 shrink-0" aria-hidden="true" />
                       <span className="min-w-0 flex-1 wrap-anywhere">{group}</span>
-                      <span className="text-sm text-muted-foreground tabular-nums">{all.filter((asset) => organizations[asset.id]?.group === group).length}</span>
+                      <span className={cn("rounded-sm px-1.5 text-sm tabular-nums", groupFilter === group ? "bg-black/25" : "bg-secondary")}>{all.filter((asset) => organizations[asset.id]?.group === group).length}</span>
                     </button>
                   </li>
                 ))}
@@ -259,16 +257,16 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {labels.map((label) => (
                   <li key={label}>
                     <button type="button" aria-pressed={labelFilter === label} onClick={() => setLabelFilter(labelFilter === label ? null : label)}
-                      className={cn("flex items-center gap-1.5 rounded-md bg-secondary px-2 py-1 text-sm font-semibold hover:bg-accent",
+                      className={cn("flex min-h-7 items-center rounded-sm bg-secondary px-2 text-sm font-semibold hover:bg-accent",
                         labelFilter === label && "bg-selected text-selected-foreground hover:bg-selected")}>
-                      <Tag className="size-3.5" aria-hidden="true" />{label}
+                      {label}
                     </button>
                   </li>
                 ))}
               </ul>
             </div>}
             {missing > 0 && <button type="button" onClick={() => { setFilter("missing"); setGroupFilter(null); setLabelFilter(null); }}
-              className="flex flex-col items-start gap-1 rounded-xl border border-[oklch(80%_.1_70)] bg-[oklch(97%_.03_80)] p-3 text-start text-sm text-[oklch(45%_.12_60)] hover:bg-[oklch(95%_.05_80)]">
+              className="flex flex-col items-start gap-1 rounded-xl border border-caution-border bg-caution-surface p-3 text-start text-sm text-caution hover:border-caution">
               <span className="flex items-center gap-2 font-semibold"><TriangleAlert className="size-4" aria-hidden="true" />
                 {missing === 1 ? copy.missingOne : copy.missing.replace("{count}", String(missing))}</span>
               <span className="underline underline-offset-4">{copy.showMissing}</span>
@@ -277,15 +275,13 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
           <section aria-label={messages.assets.list} data-dragging={dragging}
             className="flex min-w-0 flex-col gap-4 rounded-xl outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-primary">
             <div className="flex flex-wrap gap-3">
-              <label className="relative min-w-56 flex-1">
-                <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search} aria-label={copy.search} className="h-10 ps-9" />
-              </label>
+              <SearchField value={search} onChange={setSearch} label={copy.search} className="min-w-56 flex-1" inputClassName="h-(--control-h)" />
               {groups.length > 0 && <NativeSelect aria-label={copy.groupBy} value={grouped ? "group" : ""}
                 onChange={(event) => setGrouped(event.target.value === "group")}>
                 <NativeSelectOption value="">{copy.noGrouping}</NativeSelectOption>
                 <NativeSelectOption value="group">{copy.groupBy}</NativeSelectOption>
               </NativeSelect>}
+              {all.length > 0 && <ViewLayoutControls layout={view.layout} size={view.size} onLayout={view.setLayout} onSize={view.setSize} />}
             </div>
             {selected.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary px-4 py-2.5" role="status">
               <span className="me-auto font-semibold tabular-nums">{selected.length === 1 ? copy.selectedOne : copy.selected.replace("{count}", String(selected.length))}</span>
@@ -308,7 +304,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
             </div>}
             {importError && <Alert variant="destructive"><AlertDescription>{messages.assets.importError}</AlertDescription></Alert>}
             {all.length === 0 ? (
-              <Empty className="min-h-64 rounded-xl border border-dashed">
+              <Empty className="min-h-64">
                 <EmptyHeader>
                   <EmptyMedia variant="icon"><Upload /></EmptyMedia>
                   <EmptyTitle>{copy.empty}</EmptyTitle>
@@ -326,7 +322,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                 {sections.length > 1 && <h2 className="font-sans flex items-center gap-2 text-base font-bold">
                   <Folder className="size-4" aria-hidden="true" />{group ?? messages.assets.ungrouped}
                 </h2>}
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] 2xl:gap-4">
+                <ul {...view.listProps} className="group/view stagger grid gap-3 data-[layout=grid]:grid-cols-[repeat(auto-fill,minmax(min(var(--card-min),100%),1fr))] data-[layout=list]:gap-0 data-[layout=list]:divide-y data-[layout=list]:border-y 2xl:data-[layout=grid]:gap-4">
                   {items.map((asset) => {
                     const checked = selected.includes(asset.id);
                     const isNew = recent.includes(asset.id);
@@ -339,23 +335,25 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
                         { label: messages.assets.copyName, icon: Copy, group: true, onSelect: () => void navigator.clipboard.writeText(asset.name).catch(() => undefined) },
                       ]}>
                       <li className="min-w-0">
-                        <div className={cn("relative flex flex-col gap-1.5 rounded-lg border-2 border-transparent p-1 transition-colors duration-150 hover:border-border",
+                        <div className={cn("group/asset relative flex flex-col gap-1.5 rounded-md border-2 border-transparent p-1 [--nest-radius:var(--radius-md)] [--nest-gap:6px] transition-colors duration-150 hover:border-border group-data-[layout=list]/view:flex-row group-data-[layout=list]/view:flex-wrap group-data-[layout=list]/view:items-center group-data-[layout=list]/view:gap-x-3 group-data-[layout=list]/view:py-1.5",
                           isNew && "border-attention hover:border-attention", checked && "border-primary hover:border-primary")}>
-                          <button type="button" className="block text-start" onClick={() => setSelected([asset.id])}
+                          <button type="button" className="block text-start group-data-[layout=list]/view:w-20 group-data-[layout=list]/view:shrink-0" onClick={() => setSelected([asset.id])}
                             aria-label={`${messages.assets.edit}, ${asset.name}`}>
-                            <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind} className="aspect-[4/3] w-full" />
+                            <AssetThumbnail workspaceId={workspaceId} assetId={asset.id} kind={asset.kind}
+                              {...libraryFit(asset)} className="aspect-[4/3] w-full rounded-nested!" />
                           </button>
-                          {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-[5px] bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
-                          <Checkbox className="absolute end-2.5 top-2.5 bg-card" checked={checked}
+                          {isNew && <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-sm bg-attention px-1.5 text-xs font-bold text-ink">{copy.new}</span>}
+                          <Checkbox className={cn("absolute end-2.5 top-2.5 bg-card transition-opacity duration-(--duration-press) group-data-[layout=list]/view:static group-data-[layout=list]/view:order-last",
+                            selected.length === 0 && "pointer-fine:opacity-0 pointer-fine:group-hover/asset:opacity-100 pointer-fine:group-focus-within/asset:opacity-100")} checked={checked}
                             aria-label={`${messages.assets.selectAsset}, ${asset.name}`} onCheckedChange={(value) => toggle(asset.id, value === true)} />
-                          <span className="flex min-w-0 items-center gap-1.5 px-1 text-sm">
+                          <span className="flex min-w-0 items-center gap-1.5 px-1 text-sm group-data-[layout=list]/view:flex-1 group-data-[layout=list]/view:basis-48">
                             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                             <span className="truncate" title={asset.name}>{asset.name}</span>
                             {!asset.notes.trim() && <TriangleAlert className="ms-auto size-3.5 shrink-0 text-[oklch(55%_.14_70)]" aria-label={copy.noContext} />}
                           </span>
                           {(organization?.labels.length ?? 0) > 0 && <span className="flex flex-wrap gap-1 px-1">
                             {organization?.labels.map((label) => <span key={label}
-                              className="max-w-full truncate rounded-[4px] bg-secondary px-1.5 py-0.5 text-xs font-semibold">{label}</span>)}
+                              className="max-w-full truncate rounded-sm bg-secondary px-1.5 py-0.5 text-xs font-semibold">{label}</span>)}
                           </span>}
                         </div>
                       </li>

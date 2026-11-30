@@ -1,4 +1,21 @@
 {
+  "common": {
+    "close": "Close",
+    "copy": "Copy",
+    "copied": "Copied",
+    "clearSearch": "Clear search",
+    "colors": {
+      "pink": "Pink",
+      "blue": "Blue",
+      "green": "Green",
+      "red": "Red",
+      "amber": "Amber",
+      "teal": "Teal",
+      "indigo": "Indigo",
+      "plum": "Plum"
+    },
+    "addCustomColor": "Add a custom color"
+  },
   "videoCatalog": {
     "singleClip": "1 source clip",
     "clipCount": "{count} source clips",
@@ -86,8 +103,6 @@
     "chooseLanguage": "Choose a language",
     "chooseOption": "Choose an option",
     "yes": "Yes",
-    "copy": "Copy",
-    "copied": "Copied",
     "placedTitle": "Plugin actions",
     "placedDescription": "Run an installed plugin's action on this {place}.",
     "place": {
@@ -267,10 +282,11 @@
   },
   "dashboard": {
     "search": "Search workspace",
-    "searchHint": "Find a profile or video",
+    "searchHint": "Find a page, profile or video",
     "noMatches": "No matches",
     "oneReview": "1 video is waiting for you",
     "manyReviews": "{count} videos are waiting for you",
+    "nothingWaiting": "Nothing is waiting on you",
     "inProgress": "In progress",
     "publishing": "Publishing this week",
     "viewQueue": "View queue",
@@ -287,7 +303,9 @@
     "noVideos": "No videos yet",
     "progressLabel": "Production progress",
     "contextTitle": "Tell {agent} about you",
-    "contextHint": "Share your website or channel so every script, cut and title starts from who you are."
+    "contextHint": "Share your website or channel so every script, cut and title starts from who you are.",
+    "searchPages": "Pages",
+    "searchCreate": "Create"
   },
   "layers": {
     "app": "App",
@@ -356,7 +374,11 @@
     "storage": "Storage",
     "deleteUsedFootage": "Delete uploaded clips once their video is finished",
     "deleteUsedFootageHint": "Keeps Arrumo from growing with every video. Clips another draft or an open video still uses stay. A finished video whose clips are gone can't be made again from them.",
-    "storageError": "Couldn't save this setting. Try again."
+    "storageError": "Couldn't save this setting. Try again.",
+    "density": "Density",
+    "densityHint": "Compact fits more rows and smaller controls on screen; text keeps its size.",
+    "densityComfortable": "Comfortable",
+    "densityCompact": "Compact"
   },
   "studio": {
     "videos": "Videos",
@@ -400,7 +422,7 @@
     "workspaceCountsOne": "1 profile, {videos} videos",
     "importWorkspaces": "Import",
     "markAllRead": "Mark all read",
-    "noticeReview": "Ready for your review",
+    "noticeReview": "Needs review",
     "noticeCompleted": "Video ready",
     "opensIn": "Opens {profile}, {place}",
     "placeGeneration": "generation",
@@ -429,6 +451,7 @@
     "runItems": "Animations and transitions",
     "saveRunItem": "Save to library",
     "openSavedItem": "Open motion library",
+    "inLibrary": "In the library",
     "runItemError": "Could not save this item. Check its media and try again.",
     "playPreview": "Play preview",
     "previewDescription": "The video loops during playback. Play linked sound separately.",
@@ -553,7 +576,6 @@
     "componentIntro": "Agents use this component in new animations for the videos it's shared with. To change it, ask the agent; animations made earlier keep the version they were made with.",
     "importPath": "Import path",
     "copyImport": "Copy import path",
-    "copied": "Copied",
     "options": "Options",
     "noOptions": "No options.",
     "viewCode": "View code",
@@ -964,10 +986,10 @@
     "submitting": "Submitting…",
     "submitError": "The draft couldn’t be queued.",
     "queued": "Queued",
-    "running": "Running",
+    "running": "Working",
     "paused": "Paused",
     "failed": "Failed",
-    "completed": "Completed",
+    "completed": "Finished",
     "cancelled": "Cancelled",
     "pause": "Pause",
     "retryRun": "Retry run",
@@ -985,7 +1007,7 @@
     "activityStarted": "Work started",
     "activityQueued": "Back in the queue",
     "activityRunning": "Working",
-    "activityReview": "Waiting for your review",
+    "activityReview": "Needs review",
     "activityPaused": "Paused",
     "activityFailed": "Stopped with a problem",
     "activityCompleted": "Finished",
@@ -1273,7 +1295,6 @@
     "supplemental_tags": "Tags",
     "otherFiles": "Other files in this video",
     "subtitleText": "Subtitle text",
-    "videoTab": "Video",
     "detailsTab": "Details",
     "outputFormat": "Output format",
     "resolution": "Resolution",
@@ -1300,7 +1321,10 @@
     "story": "How it was made",
     "storyHint": "Comment on any step; the agent reads it when this video is generated again.",
     "settingsUsed": "Settings used",
-    "replayFootageRemoved": "Its uploaded clips were deleted after it was finished, so it can't be made again from them. Start a new video with the clips instead."
+    "replayFootageRemoved": "Its uploaded clips were deleted after it was finished, so it can't be made again from them. Start a new video with the clips instead.",
+    "typeDate": "Type a date, then press Enter",
+    "dateFormat": "MM/DD/YYYY",
+    "dateInvalid": "That isn’t a date. Try 12/05/2026."
   },
   "productionPlan": {
     "addItemNote": "Add note",
@@ -1355,7 +1379,7 @@
     "supplemental_outputs": "Supplemental outputs",
     "final_render": "Final render",
     "verify_delivery": "Verify delivery",
-    "awaitingReview": "Awaiting review",
+    "awaitingReview": "Needs review",
     "currentStage": "Current stage",
     "stageComplete": "Complete",
     "reviewNotes": "Review notes",
@@ -1423,7 +1447,13 @@
     "rest_menu": "Decide the rest",
     "selected_menu": "Decide {count} selected",
     "moreActions": "More",
-    "templateValues": "Filled in for this use"
+    "templateValues": "Filled in for this use",
+    "resizeActivity": "Resize the activity panel",
+    "waitingChip": "Waiting for you",
+    "showMore": "Show all",
+    "showLess": "Show less",
+    "captionFailed": "Something went wrong during the {stage}.",
+    "captionCancelled": "Cancelled during the {stage}."
   },
   "markdownEditor": {
     "loading": "Loading rich text editor…",
@@ -1444,7 +1474,8 @@
     }
   },
   "profileHub": {
-    "generate": "Generate a {profile} video",
+    "generate": "Generate a video for {profile}",
+    "generateHere": "Generate a video",
     "color": "Color",
     "colorTitle": "Profile color",
     "colorHint": "Marks this profile's videos in lists and the calendar.",
@@ -1823,10 +1854,8 @@
     "answer": "Answer",
     "command": "Command",
     "nothing": "Nothing recorded.",
-    "copy": "Copy",
-    "copied": "Copied",
     "status": {
-      "running": "Running",
+      "running": "Working",
       "succeeded": "Finished",
       "failed": "Failed",
       "timed_out": "Timed out",
@@ -1948,7 +1977,7 @@
     "left": "{percent} left",
     "usedOf": "{used} of {limit} {unit} used",
     "resets": "resets {date}",
-    "unknown": "Could not read usage ({reason}). Check that the key is allowed to read its account.",
+    "unknown": "Usage isn't available for this key. Check that it can read its account.",
     "units": {
       "characters": "characters",
       "credits": "credits",
@@ -1963,7 +1992,7 @@
     "weekly": "Weekly limit",
     "hourly": "{hours}-hour limit",
     "planLimit": "Plan limit",
-    "unknownAgent": "Could not read the plan’s usage ({reason}).",
+    "unknownAgent": "The agent didn't report its plan usage.",
     "columnService": "Service",
     "columnLeft": "Left",
     "columnDetails": "Details",
@@ -2135,5 +2164,14 @@
     "libraries": "Libraries",
     "failed": "The renderer couldn't be downloaded. Check your connection and try again.",
     "removeFailed": "The download couldn't be removed."
+  },
+  "viewLayout": {
+    "layout": "View",
+    "list": "List",
+    "grid": "Grid",
+    "cardSize": "Card size",
+    "small": "Small",
+    "medium": "Medium",
+    "large": "Large"
   }
 }

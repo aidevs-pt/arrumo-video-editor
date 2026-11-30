@@ -1,7 +1,8 @@
 "use client";
 
+import { BackLink, pageTitleClass } from "@/components/workspace/layout";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -19,6 +20,7 @@ import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { CanvasRenderer } from "./canvas-renderer";
 import { replayPluginTour } from "./plugin-tour";
 import { useLocale } from "@/lib/locale-provider";
+import { cn } from "@/lib/utils";
 import { PLUGINS_CHANGED, PluginIcon, usePluginText } from "@/lib/plugin-text";
 
 type Entry = {
@@ -85,7 +87,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
 
   return (
     <div className="flex flex-col gap-8">
-      <Button asChild variant="ghost" className="self-start"><Link href={backHref}><ArrowLeft data-icon="inline-start" />{copy.back}</Link></Button>
+      <BackLink href={backHref}>{copy.back}</BackLink>
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex min-w-0 max-w-2xl flex-col gap-3">
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -93,7 +95,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
             {!entry.active && <Badge variant="outline">{copy.off}</Badge>}
             {entry.package?.release && <span>{copy.version.replace("{version}", entry.package.release.version)}</span>}
           </p>
-          <h1 className="flex items-center gap-4 text-[clamp(2.25rem,5vw,3.25rem)] leading-[1] font-[850] [font-variation-settings:'wdth'_135]">
+          <h1 className={cn(pageTitleClass(), "flex items-center gap-4")}>
             <PluginIcon pluginId={pluginId} className="size-12" />{name}
           </h1>
           <p className="text-lg text-muted-foreground">{pluginText.description(pluginId, manifest.description)}</p>
@@ -142,7 +144,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
                   <li key={action.id} className="flex flex-col gap-1 p-4">
                     <span className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="font-semibold">{pluginText.action(pluginId, action.id, "label", action.label)}</span>
-                      <code className="text-xs text-muted-foreground">{action.id}</code>
+                      <code className="font-sans text-xs text-muted-foreground">{action.id}</code>
                     </span>
                     <span className="text-sm text-muted-foreground">{pluginText.action(pluginId, action.id, "description", action.description)}</span>
                   </li>
@@ -153,7 +155,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
         </Tabs>
         <aside className="flex flex-col gap-6">
           <section>
-            <h2 className="mb-2 text-[1.35rem]">{copy.adds}</h2>
+            <h2 className="mb-2 panel-title">{copy.adds}</h2>
             <ul className="flex flex-col gap-2 text-sm">
               {capabilities.map(([id, capability]) => (
                 <li key={id}>
@@ -164,9 +166,9 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
             </ul>
           </section>
           {actions.length > 0 && <section>
-            <h2 className="mb-2 text-[1.35rem]">{copy.agentsCall}</h2>
+            <h2 className="mb-2 panel-title">{copy.agentsCall}</h2>
             <p className="text-sm text-muted-foreground">
-              {actions.map((action, index) => <span key={action.id}>{index > 0 && ", "}<code className="font-semibold text-foreground">{action.id}</code></span>)}
+              {actions.map((action, index) => <span key={action.id}>{index > 0 && ", "}<code className="font-sans font-semibold text-foreground">{action.id}</code></span>)}
               {" "}{copy.agentsCallHint}
             </p>
           </section>}

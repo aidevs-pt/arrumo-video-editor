@@ -72,7 +72,7 @@ export function StarPrompt({ workspaceIds }: { workspaceIds: number[] }) {
           <DialogDescription>{completed > 1 ? copy.bodyMany.replace("{count}", String(completed)) : copy.body}</DialogDescription>
         </DialogHeader>
         {/* Stacked, so the three choices fit in every language and keep one size. */}
-        <DialogFooter className="flex-col sm:flex-col sm:justify-start">
+        <DialogFooter className="flex-col sm:flex sm:flex-col sm:justify-start">
           <Button onClick={star}><Star data-icon="inline-start" />{copy.star}</Button>
           <Button variant="outline" onClick={later}>{copy.later}</Button>
           <Button variant="ghost" onClick={finish}>{copy.never}</Button>

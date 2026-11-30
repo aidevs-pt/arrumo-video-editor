@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { CodecHint } from "@/components/workspace/media/codec-hint";
 import { Play } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -67,7 +68,7 @@ export function MotionPreviewDialog({ workspaceId, title, compact = false, ...so
         {videoError ? <Alert variant="destructive"><AlertDescription>{copy.previewError}<CodecHint /></AlertDescription></Alert>
           : preview ? <video aria-label={copy.video} src={preview.video_url} controls loop playsInline preload="metadata"
               className="aspect-video max-h-[55dvh] w-full rounded-md bg-black" onError={() => setVideoError(true)} />
-            : <p role="status" className="text-sm text-muted-foreground">{copy.loadingPreview}</p>}
+            : <StatusNote>{copy.loadingPreview}</StatusNote>}
         {preview?.sound_url && <div className="flex flex-col gap-2">
           <p className="font-medium">{copy.audio}</p>
           {soundError ? <Alert variant="destructive"><AlertDescription>{copy.soundPreviewError}</AlertDescription></Alert>

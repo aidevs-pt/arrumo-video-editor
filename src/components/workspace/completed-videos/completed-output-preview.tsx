@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StatusNote } from "@/components/ui/status-note";
 import { CodecHint } from "@/components/workspace/media/codec-hint";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-provider";
@@ -138,8 +139,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{copy[error]}{error === "playbackError" && <CodecHint />}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="sm" onClick={() => {
+          <Button variant="outline" onClick={() => {
               setPreview(undefined);
               setTrack(undefined);
               setSeekable(false);
@@ -147,7 +147,6 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
               setError(undefined);
               setAttempt((current) => current + 1);
             }}>{queue.retry}</Button>
-          </AlertAction>
         </Alert>
       ) : !preview ? (
         <div role="status" aria-label={copy.loadingPreview}>
@@ -167,7 +166,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
       )}
       {showTranscript && preview && track && <section className="min-w-0" aria-labelledby="delivery-transcript">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="delivery-transcript" className="text-[1.3125rem]">{copy.subtitleText}</h2>
+          <h2 id="delivery-transcript" className="group-title">{copy.subtitleText}</h2>
           {displayed?.subtitles && <Button type="button" variant="outline" size="sm" disabled={saving === "saving"} onClick={() => void downloadTrack()}>
             <Download data-icon="inline-start" />{saving === "saving" ? copy.downloading : copy.download}
           </Button>}
@@ -185,7 +184,7 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
             {languageName(language)}
           </NativeSelectOption>)}
         </NativeSelect>}
-        {saving === "saved" && <p role="status" className="mb-3 text-sm text-muted-foreground">{copy.downloaded}</p>}
+        {saving === "saved" && <StatusNote className="mb-3">{copy.downloaded}</StatusNote>}
         {saving === "failed" && <Alert variant="destructive" className="mb-3"><AlertDescription>{copy.downloadError}</AlertDescription></Alert>}
         {trackError && <Alert variant="destructive" className="mb-3"><AlertDescription>{tracks.readError}</AlertDescription></Alert>}
         <SubtitleRevisionControls key={track.language} workspaceId={workspaceId} runId={runId} formatId={formatId}
@@ -193,15 +192,14 @@ export function CompletedOutputPreview({ workspaceId, runId, formatId, label, su
           latest={track.latest} current={track.historical ?? track.latest}
           onRead={(historical) => setTrack((current) => current?.language === track.language ? { ...current, historical } : current)}
           onSave={saveTrack} />
-        {cues.length > 0 && <Input type="search" className="mb-3" aria-label={copy.findSubtitles}
-          placeholder={copy.findSubtitles} value={query} onChange={(event) => setQuery(event.target.value)} />}
+        {cues.length > 0 && <SearchField value={query} onChange={setQuery} label={copy.findSubtitles} className="mb-3" />}
         {cues.length ? <ol className="max-h-[60vh] divide-y overflow-auto border-y">
           {visibleCues.length === 0 &&
             <li className="p-3 text-sm text-muted-foreground">{copy.noMatchingSubtitles}</li>}
           {visibleCues.map((cue, index) => {
             const active = time >= cue.start && time < cue.end;
             const content = <>
-              <span className="grid shrink-0 content-start text-xs text-muted-foreground">
+              <span className="grid shrink-0 content-start text-xs text-muted-foreground tabular-nums">
                 <span>{cue.timestamp}</span><span>{cue.finish}</span>
               </span>
               <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">{cue.text}</span>
