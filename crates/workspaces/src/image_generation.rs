@@ -597,23 +597,17 @@ impl WorkspaceStore {
                         "{framed}\nThe attached images are references the creator chose for this image: use them as the description asks."
                     ),
                 };
-                // A provider that refuses the references still gets a plain request.
+                // An image that ignored the references would not be what was asked for, so a
+                // refusal is reported (and the next provider tried) rather than retried without them.
                 request_image(
                     &client, &adapter, &call, &model, ratio, &guided, &secret, attached,
                 )
                 .map(|image| (image, attached.len()))
-                .or_else(|_| {
-                    request_image(
-                        &client,
-                        &adapter,
-                        &call,
-                        &model,
-                        ratio,
-                        &framed,
-                        &secret,
-                        &[],
-                    )
-                    .map(|image| (image, 0))
+                .map_err(|error| {
+                    io::Error::other(format!(
+                        "{provider} could not use the {} reference images: {error}",
+                        attached.len()
+                    ))
                 })
             };
             match result {
@@ -908,14 +902,23 @@ impl WorkspaceStore {
         model: Option<&str>,
     ) -> Result<GeneratedAsset, Box<dyn Error>> {
         let root = crate::asset_root(database);
-        let references: Vec<ReferencePicture> = reference_ids
+        let references = reference_ids
             .iter()
-            .filter_map(|id| self.image_preview(&root, workspace_id, *id).ok().flatten())
-            .map(|preview| ReferencePicture {
-                mime: preview.mime,
-                bytes: preview.bytes,
+            .map(|id| {
+                self.image_preview(&root, workspace_id, *id)
+                    .ok()
+                    .flatten()
+                    .map(|preview| ReferencePicture {
+                        mime: preview.mime,
+                        bytes: preview.bytes,
+                    })
+                    .ok_or_else(|| {
+                        io::Error::other(format!(
+                            "Reference asset {id} is not a PNG, JPEG or WebP image of up to 4 MB in this workspace"
+                        ))
+                    })
             })
-            .collect();
+            .collect::<io::Result<Vec<_>>>()?;
         let image = self.generate_image(
             workspace_id,
             order,
