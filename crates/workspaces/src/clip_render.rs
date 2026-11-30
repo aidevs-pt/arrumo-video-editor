@@ -267,31 +267,110 @@ fn narration_tracks(
 /// Delivered loudness: -14 LUFS integrated with -1.5 dBTP peaks, where social platforms
 /// normalize playback.
 const MASTER_LOUDNESS: &str = "I=-14:TP=-1.5:LRA=11";
+const MASTER_TARGET_LUFS: f64 = -14.0;
 /// Audio quieter than this is room tone or near silence; raising it to the target would mostly
 /// amplify noise, so it is left as it is.
 const QUIETEST_MASTERED_LUFS: f64 = -45.0;
 
-/// The second loudnorm pass from the first pass's JSON report, or `None` when the audio is
-/// silent, nearly silent or could not be measured.
-fn loudness_pass(report: &str) -> Option<String> {
-    let start = report.rfind('{')?;
-    let end = start + report[start..].find('}')?;
-    let json: Value = serde_json::from_str(&report[start..=end]).ok()?;
-    let field = |name: &str| {
-        json.get(name)?
-            .as_str()?
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|value| value.is_finite())
-    };
-    let input = field("input_i").filter(|loudness| *loudness > QUIETEST_MASTERED_LUFS)?;
+/// The ceiling `loudnorm` keeps peaks under, in dBTP, matching `MASTER_LOUDNESS`.
+const MASTER_PEAK_DB: f64 = -1.5;
+/// Headroom below the ceiling for the limiter, which works on samples rather than true peaks.
+const LIMITER_MARGIN_DB: f64 = 0.3;
+/// The quietest ceiling `alimiter` accepts (-24 dB).
+const LIMITER_FLOOR: f64 = 0.0625;
+/// The loudness range `MASTER_LOUDNESS` targets, and the widest `loudnorm` accepts.
+const MASTER_RANGE_LU: f64 = 11.0;
+const MAX_RANGE_LU: f64 = 50.0;
+
+/// The numbers a `loudnorm` JSON report gives, or `None` when the audio is silent, nearly
+/// silent or could not be measured.
+struct Loudness {
+    integrated: f64,
+    true_peak: f64,
+    range: f64,
+    threshold: f64,
+    offset: f64,
+}
+
+impl Loudness {
+    fn parse(report: &str) -> Option<Self> {
+        let start = report.rfind('{')?;
+        let end = start + report[start..].find('}')?;
+        let json: Value = serde_json::from_str(&report[start..=end]).ok()?;
+        let field = |name: &str| {
+            json.get(name)?
+                .as_str()?
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite())
+        };
+        Some(Self {
+            integrated: field("input_i").filter(|loudness| *loudness > QUIETEST_MASTERED_LUFS)?,
+            true_peak: field("input_tp")?,
+            range: field("input_lra")?,
+            threshold: field("input_thresh")?,
+            offset: field("target_offset")?,
+        })
+    }
+}
+
+/// A peak limiter to run before the linear gain when that gain would push peaks past the
+/// ceiling. Linear `loudnorm` falls back to a smaller gain in that case and the delivery ends
+/// up quieter than the target, typically with a voice over music. Empty when no limiting is needed.
+fn peak_limiter(report: &str) -> Option<String> {
+    let loudness = Loudness::parse(report)?;
+    let gain = MASTER_TARGET_LUFS - loudness.integrated;
+    if loudness.true_peak + gain <= MASTER_PEAK_DB {
+        return Some(String::new());
+    }
+    let ceiling = 10f64
+        .powf((MASTER_PEAK_DB - gain - LIMITER_MARGIN_DB) / 20.0)
+        .clamp(LIMITER_FLOOR, 1.0);
     Some(format!(
-        "loudnorm={MASTER_LOUDNESS}:measured_I={input}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true,aresample=48000",
-        field("input_tp")?,
-        field("input_lra")?,
-        field("input_thresh")?,
-        field("target_offset")?,
+        "alimiter=limit={ceiling:.4}:attack=5:release=50:level=disabled,"
+    ))
+}
+
+/// How many times the limiter is re-sized before mastering goes ahead with what it has.
+const LIMITER_ROUNDS: usize = 4;
+
+/// The mastering filter for audio first measured as `report`, re-measuring through `measure`
+/// while a limiter is needed. Limiting lowers the integrated loudness, so the gain after it is
+/// larger than the gain the ceiling was sized from; each round sizes the ceiling again until
+/// the peaks stay under the ceiling at full gain and the gain can be linear.
+fn settle_loudness<E>(
+    mut report: String,
+    mut measure: impl FnMut(&str) -> Result<String, E>,
+) -> Result<Option<String>, E> {
+    let mut limiter = String::new();
+    for _ in 0..LIMITER_ROUNDS {
+        match peak_limiter(&report) {
+            None => return Ok(None),
+            Some(next) if next.is_empty() || next == limiter => break,
+            Some(next) => {
+                report = measure(&next)?;
+                limiter = next;
+            }
+        }
+    }
+    Ok(loudness_pass(&report, &limiter))
+}
+
+/// The second loudnorm pass from a JSON report measured after `limiter`, or `None` when the
+/// audio is silent, nearly silent or could not be measured.
+fn loudness_pass(report: &str, limiter: &str) -> Option<String> {
+    let loudness = Loudness::parse(report)?;
+    // loudnorm stays linear only when the measured range fits the target range; a voice over
+    // music with pauses often measures wider than 11 LU, so the range is kept, not compressed.
+    let range = loudness.range.clamp(MASTER_RANGE_LU, MAX_RANGE_LU);
+    Some(format!(
+        "{limiter}loudnorm=I={MASTER_TARGET_LUFS}:TP={MASTER_PEAK_DB}:LRA={range}:measured_I={}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true,aresample=48000",
+        loudness.integrated,
+        loudness.true_peak,
+        loudness.range,
+        loudness.threshold,
+        loudness.offset,
     ))
 }
 
@@ -1449,19 +1528,25 @@ impl ActiveRender<'_> {
     }
 
     /// Writes `input` to `output` with its audio at the delivery loudness, measured first so
-    /// the gain is linear. A silent or nearly silent video is moved unchanged.
+    /// the gain is linear, with peaks limited first when the gain would clip them. A silent or
+    /// nearly silent video is moved unchanged.
     fn master_audio(&self, input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
-        let measured = self.run_output(
-            crate::quiet_command(crate::media_tools::ffmpeg())
-                .args(["-nostdin", "-hide_banner", "-nostats", "-v", "info"])
-                .args(["-protocol_whitelist", "file", "-i"])
-                .arg(input)
-                .args(["-map", "0:a:0", "-af"])
-                .arg(format!("loudnorm={MASTER_LOUDNESS}:print_format=json"))
-                .args(["-f", "null", "-"]),
-            "measuring loudness",
-        )?;
-        let Some(filter) = loudness_pass(&measured) else {
+        let measure = |limiter: &str| {
+            self.run_output(
+                crate::quiet_command(crate::media_tools::ffmpeg())
+                    .args(["-nostdin", "-hide_banner", "-nostats", "-v", "info"])
+                    .args(["-protocol_whitelist", "file", "-i"])
+                    .arg(input)
+                    .args(["-map", "0:a:0", "-af"])
+                    .arg(format!(
+                        "{limiter}loudnorm={MASTER_LOUDNESS}:print_format=json"
+                    ))
+                    .args(["-f", "null", "-"]),
+                "measuring loudness",
+            )
+        };
+        let filter = settle_loudness(measure("")?, measure)?;
+        let Some(filter) = filter else {
             fs::rename(input, output).io_step("Moving a file")?;
             return Ok(());
         };
@@ -2475,16 +2560,88 @@ mod tests {
     fn loudness_uses_the_measurement_and_skips_silence() {
         let loud = "[Parsed_loudnorm_0 @ 0x1]\n{\n\t\"input_i\" : \"-23.10\",\n\t\"input_tp\" : \"-6.02\",\n\t\"input_lra\" : \"3.40\",\n\t\"input_thresh\" : \"-33.30\",\n\t\"target_offset\" : \"0.12\"\n}\nsize=N/A";
         assert_eq!(
-            super::loudness_pass(loud).as_deref(),
+            super::loudness_pass(loud, "").as_deref(),
             Some(
                 "loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.1:measured_TP=-6.02:measured_LRA=3.4:measured_thresh=-33.3:offset=0.12:linear=true,aresample=48000"
             )
         );
         let silent = "{\"input_i\" : \"-inf\", \"input_tp\" : \"-inf\", \"input_lra\" : \"0.00\", \"input_thresh\" : \"-70.00\", \"target_offset\" : \"inf\"}";
-        assert_eq!(super::loudness_pass(silent), None);
-        assert_eq!(super::loudness_pass("no report"), None);
+        assert_eq!(super::loudness_pass(silent, ""), None);
+        assert_eq!(super::loudness_pass("no report", ""), None);
         let room_tone = loud.replace("-23.10", "-52.00");
-        assert_eq!(super::loudness_pass(&room_tone), None);
+        assert_eq!(super::loudness_pass(&room_tone, ""), None);
+    }
+
+    #[test]
+    fn loudness_limits_peaks_only_when_the_gain_would_clip_them() {
+        let report = |integrated: &str, peak: &str| {
+            format!(
+                "{{\"input_i\" : \"{integrated}\", \"input_tp\" : \"{peak}\", \"input_lra\" : \"16.00\", \"input_thresh\" : \"-26.00\", \"target_offset\" : \"0.10\"}}"
+            )
+        };
+        assert_eq!(
+            super::peak_limiter(&report("-18.00", "-8.00")).as_deref(),
+            Some("")
+        );
+        // A voice-over mix at -15.27 LUFS peaking at -1.41 dBTP: +1.27 dB of gain would clip.
+        let limiter = super::peak_limiter(&report("-15.27", "-1.41")).unwrap();
+        assert_eq!(
+            limiter,
+            "alimiter=limit=0.7023:attack=5:release=50:level=disabled,"
+        );
+        assert!(
+            super::loudness_pass(&report("-15.30", "-3.10"), &limiter)
+                .unwrap()
+                .starts_with(
+                    "alimiter=limit=0.7023:attack=5:release=50:level=disabled,loudnorm=I=-14:"
+                )
+        );
+        assert_eq!(
+            super::peak_limiter(&report("-40.00", "-0.10")).as_deref(),
+            Some("alimiter=limit=0.0625:attack=5:release=50:level=disabled,")
+        );
+        assert_eq!(super::peak_limiter(&report("-60.00", "-30.00")), None);
+    }
+
+    #[test]
+    fn loudness_resizes_the_limiter_until_the_gain_is_linear() {
+        let report = |integrated: f64, peak: f64| {
+            format!(
+                "{{\"input_i\" : \"{integrated:.2}\", \"input_tp\" : \"{peak:.2}\", \"input_lra\" : \"16.00\", \"input_thresh\" : \"-26.00\", \"target_offset\" : \"0.10\"}}"
+            )
+        };
+        // A limiter at ceiling c (dB) holds peaks at c and, here, costs a third of the dB it
+        // removes from the -1.41 dBTP peaks in integrated loudness.
+        let mut ceilings = Vec::new();
+        let filter = super::settle_loudness(report(-15.27, -1.41), |limiter: &str| {
+            let ratio: f64 = limiter["alimiter=limit=".len()..limiter.find(':').unwrap()]
+                .parse()
+                .unwrap();
+            let ceiling = 20.0 * ratio.log10();
+            ceilings.push(ceiling);
+            Ok::<_, ()>(report(-15.27 - (-1.41 - ceiling) / 3.0, ceiling))
+        })
+        .unwrap()
+        .unwrap();
+        assert!(ceilings.len() >= 2, "{ceilings:?}");
+        let measured = |name: &str| -> f64 {
+            let start = filter.find(name).unwrap() + name.len();
+            filter[start..].split(':').next().unwrap().parse().unwrap()
+        };
+        // loudnorm keeps the gain linear only while the peaks at full gain stay under -1.5 dBTP.
+        assert!(
+            measured("measured_TP=") + (-14.0 - measured("measured_I=")) <= -1.5,
+            "{filter}"
+        );
+        assert!(filter.starts_with("alimiter=limit="));
+        assert!(measured("measured_LRA=") <= measured(":LRA="), "{filter}");
+
+        let quiet = super::settle_loudness(report(-18.0, -8.0), |_: &str| Err(()));
+        assert!(quiet.unwrap().unwrap().starts_with("loudnorm="));
+        assert_eq!(
+            super::settle_loudness(report(-60.0, -30.0), |_: &str| Err(())),
+            Ok(None)
+        );
     }
 
     #[test]
