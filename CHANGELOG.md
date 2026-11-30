@@ -2,6 +2,19 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.15 (2026-11-30)
+
+### New
+
+- Let animation text type on (#121)
+- Let clip layers glide along a path (#117)
+- Rule-based interface revamp for big screens and runs (#115)
+
+### Fixes
+
+- Send image references or report why they can't be sent (#125)
+- Keep the music bed steady under a voice-over (#119)
+
 ## 0.1.14 (2026-11-27)
 
 ### New
