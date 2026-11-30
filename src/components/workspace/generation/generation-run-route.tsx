@@ -81,7 +81,7 @@ function GenerationRunDetail({ workspaceId, runId }: { workspaceId: number; runI
         className="absolute inset-x-0 top-0 -z-10 h-[min(100%,44rem)] [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
       <WorkspaceShell className="flex max-w-[120rem] flex-col gap-5">
         <header className="flex min-w-0 flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 *:mb-0">
             <BackLink onColor href={workspaceHref("generations", workspaceId)}>{messages.studio.videos}</BackLink>
             {run && (
               <GenerationRunControls run={run} disabled={pending} onControl={control}
