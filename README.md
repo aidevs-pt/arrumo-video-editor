@@ -25,7 +25,7 @@
   <a href="https://www.producthunt.com/products/arrumo-ai-video-editor?utm_source=badge-follow&utm_medium=badge&utm_source=badge-arrumo&#0045;ai&#0045;video&#0045;editor" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/follow.svg?product_id=1389483&theme=dark" alt="Arrumo&#0032;AI&#0032;Video&#0032;Editor - An&#0032;AI&#0032;agent&#0032;edits&#0032;your&#0032;videos&#0046;&#0032;You&#0032;approve&#0032;every&#0032;step | Product Hunt" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 </p>
 
-[![Meet Arrumo, a video made entirely in Arrumo](docs/assets/meet-arrumo.gif)](https://youtu.be/v2KcwE8xuso)
+[![Meet Arrumo, a video made entirely in Arrumo](docs/assets/meet-arrumo.gif)](https://youtu.be/0O-GpZJCyO8)
 
 <p align="center"><sub>Every video on our channel is made entirely in Arrumo: the agent wrote the script, designed the animations, voiced and cut it, and wrote the titles and tags. People only reviewed and approved each step.</sub></p>
 
@@ -101,8 +101,8 @@ The docs source lives in [arrumo-docs](https://github.com/aidevs-pt/arrumo-docs)
 
 | | |
 | --- | --- |
-| [![Arrumo + Higgsfield: a launch film made entirely in Arrumo](https://img.youtube.com/vi/a8z9Aql6qPg/mqdefault.jpg)](https://youtu.be/a8z9Aql6qPg)<br>Arrumo + Higgsfield: a launch film made entirely in Arrumo | [![From brief to finished video](https://img.youtube.com/vi/ldBiG89NOvA/mqdefault.jpg)](https://youtu.be/ldBiG89NOvA)<br>From brief to finished video |
-| [![Your brand in Arrumo](https://img.youtube.com/vi/wBL2fZAUA2k/mqdefault.jpg)](https://youtu.be/wBL2fZAUA2k)<br>Your brand in Arrumo | [![DEVS AI in a minute](https://img.youtube.com/vi/Z3V6pxL29kw/mqdefault.jpg)](https://youtu.be/Z3V6pxL29kw)<br>DEVS AI in a minute |
+| [![Arrumo + Higgsfield: a launch film made entirely in Arrumo](https://img.youtube.com/vi/BsdBhUCV3po/mqdefault.jpg)](https://youtu.be/BsdBhUCV3po)<br>Arrumo + Higgsfield: a launch film made entirely in Arrumo | [![From brief to finished video](https://img.youtube.com/vi/l4gjf3jTlhU/mqdefault.jpg)](https://youtu.be/l4gjf3jTlhU)<br>From brief to finished video |
+| [![Your brand in Arrumo](https://img.youtube.com/vi/8mWCSljp_cg/mqdefault.jpg)](https://youtu.be/8mWCSljp_cg)<br>Your brand in Arrumo | [![DEVS AI in a minute](https://img.youtube.com/vi/FKIJZiS_-C8/mqdefault.jpg)](https://youtu.be/FKIJZiS_-C8)<br>DEVS AI in a minute |
 
 ## Develop
 
