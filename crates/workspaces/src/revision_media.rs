@@ -239,7 +239,7 @@ impl WorkspaceStore {
             .map(|image| describe(image.id, &image.name, &image.notes, None))
             .collect();
         let clips: Vec<Value> = self
-            .workspace_clips(database, workspace_id)?
+            .workspace_clips(database, workspace_id, &[])?
             .iter()
             .map(|clip| describe(clip.id, &clip.name, &clip.notes, clip.seconds))
             .collect();
