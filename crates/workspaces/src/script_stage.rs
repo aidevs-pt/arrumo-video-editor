@@ -246,7 +246,7 @@ impl WorkspaceStore {
             })
             .collect();
         let clips: Vec<Value> = if footage.is_empty() {
-            self.workspace_clips(database, workspace_id)?
+            self.workspace_clips(database, workspace_id, &[])?
                 .into_iter()
                 .map(|clip| {
                     json!({

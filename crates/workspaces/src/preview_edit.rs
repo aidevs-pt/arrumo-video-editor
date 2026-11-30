@@ -315,6 +315,26 @@ fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
     }
 }
 
+/// Workspace videos the approved asset plan names, in plan order.
+fn planned_clips(approved: Option<&Value>) -> Vec<i64> {
+    let mut clips = Vec::new();
+    let plan = approved.and_then(|result| result["asset_plan"].as_array());
+    for entry in plan
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["kind"] == "video")
+    {
+        let id = entry["reference"]
+            .as_str()
+            .and_then(|reference| reference.strip_prefix("asset-"))
+            .and_then(|id| id.parse().ok());
+        if let Some(id) = id.filter(|id| !clips.contains(id)) {
+            clips.push(id);
+        }
+    }
+    clips
+}
+
 /// Approved asset-plan entries that are workspace audio, as background music candidates.
 fn approved_tracks(plan: Option<&Value>) -> Vec<(i64, Value)> {
     let mut tracks: Vec<(i64, Value)> = Vec::new();
@@ -753,8 +773,10 @@ impl WorkspaceStore {
             .workspace_images(workspace_id)
             .step("Listing the workspace images")?;
         let image_ids: Vec<i64> = images.iter().map(|image| image.id).collect();
+        let approved = self.approved_stage_result(run_id, "assets")?;
+        let planned = planned_clips(approved.as_ref());
         let clips = self
-            .workspace_clips(database, workspace_id)
+            .workspace_clips(database, workspace_id, &planned)
             .step("Listing the workspace clips")?;
         let clip_ids: Vec<i64> = clips.iter().map(|clip| clip.id).collect();
         let sounds = self
@@ -767,7 +789,6 @@ impl WorkspaceStore {
             .as_ref()
             .and_then(|result| result.get("markdown"))
             .and_then(Value::as_str);
-        let approved = self.approved_stage_result(run_id, "assets")?;
         let tracks = self
             .music_choices(database, workspace_id, approved.as_ref())
             .step("Listing the music tracks")?;
@@ -1186,7 +1207,8 @@ impl WorkspaceStore {
         };
         let images_for_new = self.workspace_images(workspace_id)?;
         let image_ids: Vec<i64> = images_for_new.iter().map(|image| image.id).collect();
-        let library_clips = self.workspace_clips(database, workspace_id)?;
+        let library_clips =
+            self.workspace_clips(database, workspace_id, &planned_clips(assets.as_ref()))?;
         let clip_ids: Vec<i64> = library_clips.iter().map(|clip| clip.id).collect();
         let new_spec =
             crate::motion_spec::spec_schema_with_media(&image_ids, &clip_ids, &sound_ids);
@@ -1681,5 +1703,44 @@ mod tests {
             with_motion_schema(answer_schema(&[1]), 0),
             answer_schema(&[1])
         );
+    }
+
+    #[test]
+    fn planned_clips_are_offered_however_many_clips_came_after_them() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let root = asset_root(&database);
+        let ids: Vec<i64> = (0..45)
+            .map(|index| {
+                let path = temp.path().join(format!("clip-{index}.mp4"));
+                std::fs::write(&path, format!("clip fixture {index}")).unwrap();
+                store.import_asset(&root, workspace, &path).unwrap().id
+            })
+            .collect();
+        let approved = json!({"asset_plan": [
+            {"kind": "video", "reference": format!("asset-{}", ids[0])},
+            {"kind": "audio", "reference": format!("asset-{}", ids[1])},
+            {"kind": "video", "reference": format!("asset-{}", ids[0])},
+            {"kind": "video", "reference": "motion-3"},
+        ]});
+        let planned = planned_clips(Some(&approved));
+        assert_eq!(planned, vec![ids[0]]);
+
+        let offered = |pinned: &[i64]| -> Vec<i64> {
+            store
+                .workspace_clips(&database, workspace, pinned)
+                .unwrap()
+                .iter()
+                .map(|clip| clip.id)
+                .collect()
+        };
+        let newest = offered(&[]);
+        assert_eq!(newest.len(), 40);
+        assert!(!newest.contains(&ids[0]));
+        let with_plan = offered(&planned);
+        assert_eq!(with_plan.first(), Some(&ids[0]));
+        assert_eq!(&with_plan[1..], &newest[..]);
     }
 }

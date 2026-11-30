@@ -143,20 +143,25 @@ impl WorkspaceStore {
             .collect())
     }
 
+    /// The newest workspace clips, after every clip in `pinned`, such as the clips an approved
+    /// asset plan names, so a planned clip is offered however many clips came after it.
     pub(crate) fn workspace_clips(
         &self,
         database: &Path,
         workspace_id: i64,
+        pinned: &[i64],
     ) -> rusqlite::Result<Vec<WorkspaceClip>> {
         let root = asset_root(database);
+        let pinned = serde_json::to_string(pinned).unwrap_or_else(|_| "[]".into());
         self.0
             .prepare(
                 "SELECT id, name, notes FROM workspace_assets
                  WHERE workspace_id = ?1 AND kind = 'video' AND superseded = 0 AND generated = 0
                    AND footage = 0
-                 ORDER BY id DESC LIMIT ?2",
+                 ORDER BY id IN (SELECT value FROM json_each(?3)) DESC, id DESC
+                 LIMIT ?2 + json_array_length(?3)",
             )?
-            .query_map(params![workspace_id, MAX_CLIPS], |row| {
+            .query_map(params![workspace_id, MAX_CLIPS, pinned], |row| {
                 Ok((row.get::<_, i64>(0)?, row.get(1)?, row.get(2)?))
             })?
             .map(|row| {
