@@ -1678,8 +1678,13 @@ impl LayerTarget<'_> {
                             ),
                         )
                     };
+                    let (first, frames) = frame_span(layer.start, layer.end);
+                    // Half a frame either side keeps the window on the right frames despite rounding.
                     let place = format!(
-                        "x='{centre_x}-overlay_w/2+{dx}':y='{centre_y}-overlay_h/2+{dy}':enable='{enable}':eof_action=pass",
+                        "x='{centre_x}-overlay_w/2+{dx}':y='{centre_y}-overlay_h/2+{dy}':\
+                         enable='between(t,{:.4},{:.4})':eof_action=pass",
+                        (first as f64 - 0.5) / f64::from(FPS),
+                        ((first + frames) as f64 - 0.5) / f64::from(FPS),
                     );
                     let mut still = |file: &str| -> usize {
                         args.extend(["-loop", "1", "-framerate", "30", "-t"].map(String::from));
@@ -1792,9 +1797,9 @@ impl LayerTarget<'_> {
                     write!(
                         graph,
                         "[{clip}:v]fps={FPS},setpts=PTS-STARTPTS,\
-                         tpad=stop_mode=clone:stop_duration={span:.3},trim=duration={span:.3},\
-                         setpts=PTS+{:.3}/TB,format=rgba[{prefix}lit{index}x];",
-                        layer.start,
+                         tpad=stop_mode=clone:stop_duration={seconds:.4},trim=end_frame={frames},\
+                         setpts=PTS+{first}/({FPS}*TB),format=rgba[{prefix}lit{index}x];",
+                        seconds = frames as f64 / f64::from(FPS),
                     )
                     .ok();
                     // Spotlights go on the clip before the camera, so they follow any zoom.
@@ -2959,9 +2964,27 @@ pub(crate) fn storyboard_subtitles(scenes: &[MotionSpec], spoken: &[Option<&str>
     srt
 }
 
+/// A clip layer's first frame and frame count on the output's frame grid. A clip whose frames
+/// fell between the grid's would leave a frame where neither it nor the clip before it is drawn,
+/// flashing the background at a cut.
+fn frame_span(start: f64, end: f64) -> (i64, i64) {
+    let fps = f64::from(FPS);
+    let first = (start * fps).round() as i64;
+    let last = ((end * fps).round() as i64).max(first + 1);
+    (first, last - first)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clip_layers_meet_on_the_frame_grid() {
+        let (first, frames) = frame_span(14.75, 16.625);
+        assert_eq!(frame_span(16.625, 19.625).0, first + frames);
+        assert_eq!(frame_span(1.25, 4.25), (38, 90));
+        assert_eq!(frame_span(2.0, 2.0), (60, 1));
+    }
 
     fn answer() -> Value {
         json!({
