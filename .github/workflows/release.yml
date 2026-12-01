@@ -203,6 +203,17 @@ jobs:
           sudo apt-get install -y libdbus-1-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils rpm
       - working-directory: video-editor
         run: pnpm install --frozen-lockfile
+      # Line tables for crash reports: macOS writes them to a dSYM only when debug info is packed;
+      # on Linux they would stay inside the shipped binaries and double the packages, so Linux keeps
+      # function names only. It comes before the first release build, so the agent command line
+      # gets the same settings as the app and both share compiled dependencies.
+      - name: Choose where debug info goes
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS) echo "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed" >> "$GITHUB_ENV" ;;
+            Linux) echo "CARGO_PROFILE_RELEASE_DEBUG=0" >> "$GITHUB_ENV" ;;
+          esac
       # Agents connect through arrumo-workspaces (CLI, MCP and A2A), which ships beside the app with
       # the same default plugins. Linux packages put it in /usr/bin.
       - name: Build the agent command line
@@ -299,16 +310,6 @@ jobs:
               echo "$name<<$delimiter"; echo "$value"; echo "$delimiter"
             } >> "$GITHUB_ENV"
           done
-      # Line tables for crash reports: macOS writes them to a dSYM only when debug info is packed;
-      # on Linux they would stay inside the shipped binary and double the packages, so Linux keeps
-      # function names only.
-      - name: Choose where debug info goes
-        shell: bash
-        run: |
-          case "$RUNNER_OS" in
-            macOS) echo "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed" >> "$GITHUB_ENV" ;;
-            Linux) echo "CARGO_PROFILE_RELEASE_DEBUG=0" >> "$GITHUB_ENV" ;;
-          esac
       # Finder shows the 2x background on Retina screens only from a multi-resolution TIFF.
       - name: Prepare the disk image background
         if: runner.os == 'macOS'
