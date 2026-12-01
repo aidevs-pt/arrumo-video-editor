@@ -9,7 +9,18 @@ Arrumo (Arrumo AI Video Editor) is a local, AI-driven video editor. A *run* take
 
 ## Connect
 
-Add a stdio MCP server that runs `arrumo-workspaces <absolute-database-path> mcp` (see [Connect to Arrumo](https://github.com/aidevs-pt/arrumo-docs/blob/main/content/docs/en/developer/connect.md)). The desktop app keeps its database at `workspaces.sqlite` in its data folder, `pt.aidevs.arrumo` under the platform's app-data directory. Most tools take `workspaceId`; start with `list_workspaces`.
+Arrumo installs `arrumo-workspaces`, its CLI, MCP and A2A program, beside the app. Nothing needs compiling. Add a stdio MCP server that runs it with `mcp`:
+
+```json
+{ "mcpServers": { "arrumo": { "command": "<program>", "args": ["mcp"] } } }
+```
+
+- Settings › Agent › Connect your agent shows the exact program path and this configuration, with a copy button.
+- Linux (deb or rpm): `/usr/bin/arrumo-workspaces`, already on the PATH. The AppImage can't share it; use the deb or rpm.
+- macOS: `/Applications/Arrumo AI Video Editor.app/Contents/MacOS/arrumo-workspaces`.
+- Windows: `arrumo-workspaces.exe` in Arrumo's install folder.
+
+Without a database path it uses the app's own database. Open Arrumo once first so that database exists. Videos are made by the app's workers, so the program opens Arrumo when you queue, resume or review a run and the app is closed. If the program is missing, update Arrumo: releases after 0.1.17 include it. See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI and A2A. Most tools take `workspaceId`; start with `list_workspaces`.
 
 ## Principles
 
