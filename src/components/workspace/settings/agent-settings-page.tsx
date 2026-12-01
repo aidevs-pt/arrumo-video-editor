@@ -35,6 +35,7 @@ import { AgentCapabilities, ScopedPluginPreferences } from "./plugin-preferences
 import { UpdateSettings } from "@/components/app-updates";
 import { UsagePanel } from "@/components/workspace/usage/provider-usage";
 import { BackupSettings } from "./backup-settings";
+import { ConnectAgent } from "./connect-agent";
 import { announceAgentChange, useAgentChanges } from "@/lib/agent-changes";
 
 type AgentPlugin = { id: string; label: string };
@@ -134,6 +135,7 @@ export function AgentSettingsPage() {
               {scoped && requested !== null && !workspace ? (
                 <Alert variant="destructive"><AlertDescription>{workspaceCopy.missing}</AlertDescription></Alert>
               ) : tab === "agent" && <ProviderForm key={workspace?.id ?? "app"} workspaceId={workspace?.id ?? null} />}
+              {tab === "agent" && !setupWorkspace && <ConnectAgent />}
               {setupWorkspace && <Button asChild variant="outline" className="self-start">
                 <Link href={workspaceHref("context", setupWorkspace.id)}>{copy.continueSetup}</Link>
               </Button>}
