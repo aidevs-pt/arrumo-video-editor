@@ -1,10 +1,10 @@
 use std::{
     env,
     error::Error,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs::File,
     io::{self, IsTerminal, Read},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use arrumo_workspaces::{
@@ -39,8 +39,222 @@ fn read_plugin_invocation_input() -> Result<serde_json::Value, Box<dyn Error>> {
     })
 }
 
+/// Every command, so a first argument naming one means the desktop app's own database.
+const COMMANDS: &[&str] = &[
+    "a2a",
+    "add-completed-video-feedback",
+    "add-feedback",
+    "agent-log",
+    "agent-login-status",
+    "agent-logs",
+    "agent-plugins",
+    "agent-settings",
+    "apply-backup-import",
+    "asset-organization",
+    "assets",
+    "attach-brand-asset",
+    "attach-completed-media",
+    "brand-assets",
+    "brand-colors",
+    "brand-fonts",
+    "cancel-backup-import",
+    "canvas-renderer",
+    "checkpoint-generation",
+    "claim-generation",
+    "clear-plugin-credential",
+    "clear-plugin-setting",
+    "clear-provider-preferences",
+    "completed-subtitle-languages",
+    "completed-subtitle-track",
+    "completed-subtitles",
+    "completed-video",
+    "context",
+    "control-generation",
+    "create",
+    "create-draft",
+    "create-format",
+    "create-motion-item",
+    "create-profile",
+    "delete-completed-video",
+    "delete-draft",
+    "delete-generation",
+    "delete-motion-item",
+    "detach-brand-asset",
+    "detach-completed-media",
+    "download-plugin-release",
+    "draft-context",
+    "drafts",
+    "duplicate-motion-item",
+    "editing-guide",
+    "enqueue-draft",
+    "export-backup",
+    "export-captioned-output",
+    "export-delivery",
+    "export-plugin-package",
+    "fail-generation",
+    "feedback",
+    "fetch-plugin-registry",
+    "format-delivery",
+    "formats",
+    "generate-canvas-component",
+    "generate-delivery-subtitles",
+    "generate-image",
+    "generate-motion-item",
+    "generation-activity",
+    "generation-notifications",
+    "generation-plan",
+    "generation-runs",
+    "grant-plugin-context",
+    "import-asset",
+    "import-brand-font",
+    "import-completed-video-variant",
+    "import-context",
+    "import-delivery-subtitles",
+    "import-thumbnail-reference",
+    "install-canvas-renderer",
+    "install-plugin-manifest",
+    "install-plugin-release",
+    "install-plugin-repository",
+    "install-plugin-zip",
+    "invoke-plugin",
+    "invoke-plugin-action",
+    "list",
+    "list-editing-guides",
+    "list-plugin-action-jobs",
+    "mcp",
+    "media-order-limits",
+    "motion-item-shares",
+    "motion-library",
+    "motion-template",
+    "motion-versions",
+    "plugin-action-job",
+    "plugin-actions",
+    "plugin-catalog",
+    "plugin-context-grant",
+    "plugin-credential-status",
+    "plugin-settings",
+    "prepare-generation-plan",
+    "preview-caption-style",
+    "preview-settings",
+    "process-asset-plan",
+    "process-media-stage",
+    "process-motion-stage",
+    "process-plugin-action-job",
+    "process-preview-edit",
+    "process-script-stage",
+    "process-supplemental-writing",
+    "production-progress",
+    "profile-assets",
+    "profile-delivery",
+    "profile-formats",
+    "profiles",
+    "provider-preferences",
+    "queue-plugin-action-job",
+    "read-completion-notification",
+    "read-plugin-registry",
+    "recover-delivery-cleanup",
+    "remove-asset",
+    "remove-brand-font",
+    "remove-canvas-renderer",
+    "remove-feedback",
+    "remove-format",
+    "remove-plugin-manifest",
+    "rename-completed-video",
+    "render-frame-strip",
+    "render-preview",
+    "render-primary",
+    "render-run-motion",
+    "replace-asset",
+    "replay-generation",
+    "restore-motion-version",
+    "review-preview-formats",
+    "review-stage",
+    "review-supplemental-items",
+    "revise-completed-subtitle-track",
+    "revise-completed-subtitles",
+    "revoke-plugin-context",
+    "run-installed-motion-renderer",
+    "save-motion-result",
+    "scheduled-outputs",
+    "set-agent-provider",
+    "set-asset-notes",
+    "set-asset-organization",
+    "set-batch-asset-notes",
+    "set-brand-colors",
+    "set-context",
+    "set-delete-used-footage",
+    "set-format-delivery",
+    "set-media-order-limits",
+    "set-motion-item-shares",
+    "set-output-schedule",
+    "set-plugin-active",
+    "set-plugin-credential",
+    "set-plugin-setting",
+    "set-preview-max-edge",
+    "set-profile-delivery",
+    "set-profile-description",
+    "set-profile-format",
+    "set-profile-format-context",
+    "set-profile-format-enabled",
+    "set-provider-preferences",
+    "share-asset",
+    "snapshot-database",
+    "speech-provider-status",
+    "stage-backup-import",
+    "storage-settings",
+    "submit-motion-artifacts",
+    "submit-stage",
+    "sweep-agent-sessions",
+    "synthesize-speech",
+    "transcribe-wav",
+    "unshare-asset",
+    "update-draft",
+    "update-feedback",
+    "update-format",
+    "update-motion-item",
+    "update-plugin-release",
+    "update-plugin-release-from-snapshot",
+    "update-profile",
+    "verified-video-source",
+    "verify-backup",
+    "verify-delivery",
+    "watch-delivery-queue",
+    "watch-motion-queue",
+    "watch-plugin-action-queue",
+];
+
+/// The database the installed desktop app keeps, in its local data folder.
+fn app_database() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|folder| folder.join("pt.aidevs.arrumo").join("workspaces.sqlite"))
+}
+
+/// Puts the app's database first when the arguments start with a command. That database must
+/// already exist: the app creates and migrates it, and a missing one means the app has not run.
+fn with_database(
+    mut arguments: Vec<OsString>,
+    app_database: Option<PathBuf>,
+) -> Result<Vec<OsString>, String> {
+    let starts_with_command = arguments
+        .first()
+        .and_then(|first| first.to_str())
+        .is_some_and(|first| COMMANDS.contains(&first));
+    if !starts_with_command {
+        return Ok(arguments);
+    }
+    let database =
+        app_database.ok_or("This system has no local data folder; pass a database path")?;
+    if !database.is_file() {
+        return Err(format!(
+            "No Arrumo database at {}. Open the Arrumo app once to create it, or pass a database path",
+            database.display()
+        ));
+    }
+    arguments.insert(0, database.into_os_string());
+    Ok(arguments)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut arguments: Vec<_> = env::args_os().skip(1).collect();
+    let mut arguments = with_database(env::args_os().skip(1).collect(), app_database())?;
     // Media paths derive from the database path and must be canonical, so a relative one (as
     // from a shell) is resolved first. The file itself may not exist yet; its folder must.
     if let Some(database) = arguments.first_mut() {
@@ -1797,7 +2011,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         _ => {
             return Err(concat!(
-                "Usage: arrumo-workspaces <database> ",
+                "Usage: arrumo-workspaces [database] (the Arrumo app's own when omitted) ",
                 "list | create <name> | profiles <workspace-id> | ",
                 "create-profile <workspace-id> <name> [guidance] [color] | ",
                 "update-profile <workspace-id> <profile-id> <name> <guidance> [color] | ",
@@ -1875,4 +2089,59 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn arguments(values: &[&str]) -> Vec<OsString> {
+        values.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn a_database_path_first_is_kept() {
+        let given = arguments(&["/tmp/studio.sqlite", "list"]);
+        assert_eq!(with_database(given.clone(), None).unwrap(), given);
+    }
+
+    #[test]
+    fn a_command_first_uses_the_apps_database() {
+        let folder = tempfile::tempdir().unwrap();
+        let database = folder.path().join("workspaces.sqlite");
+        File::create(&database).unwrap();
+        let resolved = with_database(arguments(&["mcp"]), Some(database.clone())).unwrap();
+        assert_eq!(
+            resolved,
+            vec![database.into_os_string(), OsString::from("mcp")]
+        );
+    }
+
+    #[test]
+    fn a_missing_app_database_is_an_error_and_is_not_created() {
+        let folder = tempfile::tempdir().unwrap();
+        let database = folder
+            .path()
+            .join("pt.aidevs.arrumo")
+            .join("workspaces.sqlite");
+        let error = with_database(arguments(&["list"]), Some(database.clone())).unwrap_err();
+        assert!(error.contains("Open the Arrumo app once"));
+        assert!(!database.exists());
+    }
+
+    #[test]
+    fn every_command_in_the_dispatch_is_known() {
+        let source = include_str!("main.rs");
+        let pattern = regex::Regex::new(r#"command == "([a-z0-9-]+)""#).unwrap();
+        let mut dispatched: Vec<_> = pattern
+            .captures_iter(source)
+            .map(|c| c[1].to_owned())
+            .collect();
+        dispatched.sort();
+        dispatched.dedup();
+        assert_eq!(
+            dispatched,
+            COMMANDS.iter().map(|c| c.to_string()).collect::<Vec<_>>()
+        );
+    }
 }
