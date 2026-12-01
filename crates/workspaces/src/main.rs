@@ -223,10 +223,18 @@ const COMMANDS: &[&str] = &[
     "watch-plugin-action-queue",
 ];
 
-/// The database the installed desktop app keeps, in its local data folder.
-fn app_database() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|folder| folder.join("pt.aidevs.arrumo").join("workspaces.sqlite"))
-}
+/// Commands that move a run forward, which needs the desktop app's workers. MCP and A2A start the
+/// app per operation instead.
+const RUN_COMMANDS: &[&str] = &[
+    "enqueue-draft",
+    "replay-generation",
+    "control-generation",
+    "review-stage",
+    "review-preview-formats",
+    "review-supplemental-items",
+    "queue-plugin-action-job",
+    "production-progress",
+];
 
 /// Puts the app's database first when the arguments start with a command. That database must
 /// already exist: the app creates and migrates it, and a missing one means the app has not run.
@@ -254,7 +262,10 @@ fn with_database(
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut arguments = with_database(env::args_os().skip(1).collect(), app_database())?;
+    let mut arguments = with_database(
+        env::args_os().skip(1).collect(),
+        arrumo_workspaces::app_database(),
+    )?;
     // Media paths derive from the database path and must be canonical, so a relative one (as
     // from a shell) is resolved first. The file itself may not exist yet; its folder must.
     if let Some(database) = arguments.first_mut() {
@@ -264,6 +275,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         {
             *database = folder.join(name).into_os_string();
         }
+    }
+    // Runs only advance while the app runs: start it for commands that move one.
+    if let [database, command, ..] = arguments.as_slice()
+        && RUN_COMMANDS.contains(&command.to_str().unwrap_or_default())
+    {
+        arrumo_workspaces::ensure_app_running(Path::new(database))?;
     }
     match arguments.as_slice() {
         [database, command, port] if command == "a2a" => {
