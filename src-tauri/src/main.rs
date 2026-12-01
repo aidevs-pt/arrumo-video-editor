@@ -1910,6 +1910,15 @@ fn main() {
             let data_dir: PathBuf = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let database = data_dir.join("workspaces.sqlite");
+            // Tells the CLI, MCP and A2A that the workers run, and how to start the app when not.
+            match arrumo_workspaces::app_launch_path()
+                .and_then(|launch| arrumo_workspaces::hold_app_presence(&data_dir, &launch))
+            {
+                Ok(presence) => {
+                    app.manage(presence);
+                }
+                Err(error) => eprintln!("Arrumo could not record that it is running: {error}"),
+            }
             // A restored backup replaces the data before anything opens it.
             let restore = arrumo_workspaces::apply_pending_import(&database).err();
             if let Some(error) = &restore {

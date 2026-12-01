@@ -223,6 +223,18 @@ const COMMANDS: &[&str] = &[
     "watch-plugin-action-queue",
 ];
 
+/// Commands that serve agents or move a run forward, which needs the desktop app's workers.
+const RUN_COMMANDS: &[&str] = &[
+    "a2a",
+    "mcp",
+    "enqueue-draft",
+    "replay-generation",
+    "control-generation",
+    "review-stage",
+    "review-preview-formats",
+    "review-supplemental-items",
+];
+
 /// The database the installed desktop app keeps, in its local data folder.
 fn app_database() -> Option<PathBuf> {
     dirs::data_local_dir().map(|folder| folder.join("pt.aidevs.arrumo").join("workspaces.sqlite"))
@@ -264,6 +276,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         {
             *database = folder.join(name).into_os_string();
         }
+    }
+    // Runs only advance while the app runs: start it for commands that serve agents or move a run.
+    if let [database, command, ..] = arguments.as_slice()
+        && RUN_COMMANDS.contains(&command.to_str().unwrap_or_default())
+    {
+        arrumo_workspaces::ensure_app_running(Path::new(database))?;
     }
     match arguments.as_slice() {
         [database, command, port] if command == "a2a" => {
