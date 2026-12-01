@@ -183,7 +183,7 @@ jobs:
               done
             fi
           done
-          jq -n '{bundle: {externalBin: ["binaries/arrumo-ffmpeg", "binaries/arrumo-ffprobe"],
+          jq -n '{bundle: {externalBin: ["binaries/arrumo-ffmpeg", "binaries/arrumo-ffprobe", "binaries/arrumo-workspaces"],
             resources: {"media-tools/": "media-tools/"}}}' > ../media-tools.json
       - uses: pnpm/action-setup@v6
         with:
@@ -200,9 +200,32 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libdbus-1-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
+          sudo apt-get install -y libdbus-1-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils rpm
       - working-directory: video-editor
         run: pnpm install --frozen-lockfile
+      # Agents connect through arrumo-workspaces (CLI, MCP and A2A), which ships beside the app with
+      # the same default plugins. Linux packages put it in /usr/bin.
+      - name: Build the agent command line
+        shell: bash
+        working-directory: video-editor
+        env:
+          ARRUMO_PLUGIN_RELEASE_ROOT: ${{ github.workspace }}/plugin-releases
+        run: |
+          build() { cargo build --release --locked -p arrumo-workspaces --target "$1"; }
+          case "$RUNNER_OS" in
+            Linux) build x86_64-unknown-linux-gnu
+              cp target/x86_64-unknown-linux-gnu/release/arrumo-workspaces src-tauri/binaries/arrumo-workspaces-x86_64-unknown-linux-gnu ;;
+            Windows) build x86_64-pc-windows-msvc
+              cp target/x86_64-pc-windows-msvc/release/arrumo-workspaces.exe src-tauri/binaries/arrumo-workspaces-x86_64-pc-windows-msvc.exe ;;
+            macOS)
+              for arch in aarch64 x86_64; do
+                build "$arch-apple-darwin"
+                cp "target/$arch-apple-darwin/release/arrumo-workspaces" "src-tauri/binaries/arrumo-workspaces-$arch-apple-darwin"
+              done
+              lipo -create -output src-tauri/binaries/arrumo-workspaces-universal-apple-darwin \
+                src-tauri/binaries/arrumo-workspaces-aarch64-apple-darwin src-tauri/binaries/arrumo-workspaces-x86_64-apple-darwin ;;
+          esac
+          scripts/check-agent-cli.sh src-tauri/binaries/arrumo-workspaces-*$([ "$RUNNER_OS" = macOS ] && echo universal)*
       # Windows installers are signed with Azure Artifact Signing when its account is configured;
       # without it the build is unsigned and SmartScreen warns on first install.
       - name: Prepare Windows signing
@@ -331,6 +354,23 @@ jobs:
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }} --config media-tools.json --config updater-key.json --config '{"bundle":{"active":true,"createUpdaterArtifacts":true}}'
+      # The draft must not go out without the agent command line in every package.
+      - name: Check the packages carry the agent command line
+        shell: bash
+        working-directory: video-editor/target
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              deb=$(find . -path '*/bundle/deb/*.deb'); rpm=$(find . -path '*/bundle/rpm/*.rpm')
+              dpkg-deb -c "$deb" | grep -q '\./usr/bin/arrumo-workspaces$'
+              rpm -qlp "$rpm" | grep -qx /usr/bin/arrumo-workspaces
+              mkdir deb-check && dpkg-deb -x "$deb" deb-check
+              ../scripts/check-agent-cli.sh deb-check/usr/bin/arrumo-workspaces ;;
+            macOS)
+              ../scripts/check-agent-cli.sh "$(find . -path '*/bundle/macos/*.app/Contents/MacOS/arrumo-workspaces' | head -n 1)" ;;
+            Windows)
+              ../scripts/check-agent-cli.sh release/arrumo-workspaces.exe ;;
+          esac
       # Without the app's debug files, crash reports show addresses instead of code locations.
       - name: Upload debug files to the crash reporter
         shell: bash
