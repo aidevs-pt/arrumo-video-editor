@@ -362,8 +362,10 @@ jobs:
           case "$RUNNER_OS" in
             Linux)
               deb=$(find . -path '*/bundle/deb/*.deb'); rpm=$(find . -path '*/bundle/rpm/*.rpm')
-              dpkg-deb -c "$deb" | grep -q '\./usr/bin/arrumo-workspaces$'
-              rpm -qlp "$rpm" | grep -qx /usr/bin/arrumo-workspaces
+              # Listings name the file with or without "./". grep reads the whole listing, since
+              # stopping early would fail the lister under pipefail.
+              dpkg-deb -c "$deb" | grep -E ' (\./)?usr/bin/arrumo-workspaces$' >/dev/null
+              rpm -qlp "$rpm" | grep -x /usr/bin/arrumo-workspaces >/dev/null
               mkdir deb-check && dpkg-deb -x "$deb" deb-check
               ../scripts/check-agent-cli.sh deb-check/usr/bin/arrumo-workspaces ;;
             macOS)
