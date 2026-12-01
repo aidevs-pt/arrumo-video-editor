@@ -11,6 +11,7 @@ use arrumo_workspaces::{
 };
 use tauri::{AppHandle, Manager, State};
 
+mod agent_connection;
 mod agent_settings;
 mod announcements;
 mod backup;
@@ -2204,6 +2205,7 @@ fn main() {
             close_guard::answer_close_request,
             updates::update_status,
             updates::launch_ready,
+            agent_connection::agent_connection,
             media_tools::media_tools_status,
             announcements::pending_announcement,
             announcements::dismiss_announcement,
