@@ -1,0 +1,13 @@
+{
+  "name": "arrumo",
+  "version": "0.1.17",
+  "description": "Make and edit videos with Arrumo AI Video Editor through its local MCP server. Connect the server from Arrumo's Settings › Agent.",
+  "author": {
+    "name": "DEVS.AI UNIPESSOAL LDA",
+    "url": "https://aidevs.pt"
+  },
+  "homepage": "https://www.aidevs.pt/tools/arrumo",
+  "repository": "https://github.com/aidevs-pt/arrumo-video-editor",
+  "license": "AGPL-3.0-only",
+  "skills": "./skills/"
+}

@@ -1,0 +1,384 @@
+//! Gives an agent the Arrumo skill and MCP server, as its plugin's `connect` block describes.
+//! Arrumo only replaces or removes a skill folder or server entry it wrote, unless the person
+//! confirmed replacing one that points elsewhere.
+
+use std::{
+    fs, io,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Stdio,
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::{
+    AgentPlugin, Launch, agent_cli::find_agent_cli, agent_plugin, agent_plugins,
+    plugin_catalog::AgentConnect,
+};
+
+/// The skill agents follow to drive Arrumo, the copy that matches this build.
+pub const ARRUMO_SKILL: &str = include_str!("../../../skills/arrumo/SKILL.md");
+const SERVER: &str = "arrumo";
+/// Written beside the skill so Arrumo can tell its own copy from one someone else put there.
+const MARKER: &str = ".installed-by-arrumo";
+const CLI_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillState {
+    Missing,
+    Current,
+    /// Arrumo's copy from another version.
+    Outdated,
+    /// A skill named arrumo that Arrumo didn't write.
+    Other,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerState {
+    Missing,
+    Current,
+    /// An arrumo server that runs another program, such as a build from source.
+    Other,
+    /// The agent CLI didn't answer.
+    Unknown,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentConnection {
+    pub plugin_id: String,
+    pub label: String,
+    /// The agent CLI was found, so Arrumo can register the server.
+    pub available: bool,
+    pub skill: SkillState,
+    pub skill_path: Option<String>,
+    pub server: ServerState,
+    /// What the agent prints for its current arrumo server, to show before replacing it.
+    pub server_details: Option<String>,
+}
+
+fn connect_of(plugin: &AgentPlugin) -> Option<&AgentConnect> {
+    plugin.connect.as_ref()
+}
+
+/// Every agent whose plugin says how to connect it, with what is already in place.
+pub fn agent_connections(program: &Path) -> Vec<AgentConnection> {
+    agent_plugins()
+        .iter()
+        .filter_map(|plugin| Some(status(plugin, connect_of(plugin)?, program)))
+        .collect()
+}
+
+fn skill_folder(connect: &AgentConnect) -> Option<PathBuf> {
+    let configured = connect
+        .skills
+        .home_env
+        .as_deref()
+        .and_then(std::env::var_os)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute());
+    let home = configured.or_else(|| {
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(PathBuf::from)
+            .filter(|home| home.is_absolute())
+            .map(|home| home.join(&connect.skills.home))
+    })?;
+    Some(home.join(&connect.skills.directory).join("arrumo"))
+}
+
+fn digest(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn skill_state(folder: &Path) -> SkillState {
+    if !folder.join("SKILL.md").exists() && !folder.join(MARKER).exists() {
+        return SkillState::Missing;
+    }
+    let Ok(marker) = fs::read_to_string(folder.join(MARKER)) else {
+        return SkillState::Other;
+    };
+    let current = fs::read_to_string(folder.join("SKILL.md"))
+        .is_ok_and(|text| text == ARRUMO_SKILL && marker.trim() == digest(ARRUMO_SKILL));
+    if current {
+        SkillState::Current
+    } else {
+        SkillState::Outdated
+    }
+}
+
+fn arguments(template: &[String], program: &Path) -> Vec<std::ffi::OsString> {
+    template
+        .iter()
+        .map(|arg| match arg.as_str() {
+            "{name}" => SERVER.into(),
+            "{program}" => program.as_os_str().to_owned(),
+            other => other.into(),
+        })
+        .collect()
+}
+
+/// Runs the agent CLI without the mark of an Arrumo agent run, so its MCP check can start the
+/// server. Returns whether it succeeded and what it printed.
+fn run(executable: &Path, args: Vec<std::ffi::OsString>) -> io::Result<(bool, String)> {
+    let directory = tempfile::tempdir()?;
+    let mut command = crate::agent_cli::agent_command(executable);
+    command
+        .env_remove(crate::agent_cli::AGENT_RUN_MARK)
+        .args(args)
+        .current_dir(directory.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let mut process = command.launch()?;
+    let mut stdout = process.stdout.take().expect("piped stdout");
+    let reader = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.by_ref().take(64 * 1024).read_to_string(&mut text);
+        text
+    });
+    let deadline = Instant::now() + CLI_TIMEOUT;
+    let status = loop {
+        if let Some(status) = process.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = process.kill();
+            let _ = process.wait();
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "The agent didn't answer in time",
+            ));
+        }
+        thread::sleep(Duration::from_millis(50));
+    };
+    Ok((status.success(), reader.join().unwrap_or_default()))
+}
+
+fn server_state(
+    executable: &Path,
+    connect: &AgentConnect,
+    program: &Path,
+) -> (ServerState, Option<String>) {
+    match run(executable, arguments(&connect.mcp.get, program)) {
+        Ok((false, _)) => (ServerState::Missing, None),
+        Ok((true, printed)) if printed.contains(&*program.to_string_lossy()) => {
+            (ServerState::Current, None)
+        }
+        Ok((true, printed)) => (ServerState::Other, Some(printed.trim().to_owned())),
+        Err(_) => (ServerState::Unknown, None),
+    }
+}
+
+fn status(plugin: &AgentPlugin, connect: &AgentConnect, program: &Path) -> AgentConnection {
+    let folder = skill_folder(connect);
+    let executable = find_agent_cli(plugin);
+    let (server, server_details) = match &executable {
+        Some(executable) => server_state(executable, connect, program),
+        None => (ServerState::Unknown, None),
+    };
+    AgentConnection {
+        plugin_id: plugin.id.clone(),
+        label: plugin.label.clone(),
+        available: executable.is_some(),
+        skill: folder.as_deref().map_or(SkillState::Missing, skill_state),
+        skill_path: folder.map(|folder| folder.join("SKILL.md").display().to_string()),
+        server,
+        server_details,
+    }
+}
+
+fn unknown(plugin_id: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        format!("No agent plugin {plugin_id} can be connected"),
+    )
+}
+
+/// Installs this build's skill and registers `program` as the agent's arrumo MCP server. An
+/// arrumo skill or server Arrumo didn't write is only replaced when `replace_other` is set.
+pub fn connect_agent(
+    plugin_id: &str,
+    program: &Path,
+    replace_other: bool,
+) -> io::Result<AgentConnection> {
+    let plugin = agent_plugin(plugin_id).ok_or_else(|| unknown(plugin_id))?;
+    let connect = connect_of(plugin).ok_or_else(|| unknown(plugin_id))?;
+    if !program.is_absolute() || !program.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "This build has no arrumo-workspaces program",
+        ));
+    }
+    let executable = find_agent_cli(plugin).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{} isn't installed", plugin.label),
+        )
+    })?;
+    let before = status(plugin, connect, program);
+    let blocked = |what: &str| {
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!(
+                "{} already has an arrumo {what} that Arrumo didn't add",
+                plugin.label
+            ),
+        )
+    };
+    if before.skill == SkillState::Other && !replace_other {
+        return Err(blocked("skill"));
+    }
+    if matches!(before.server, ServerState::Other) && !replace_other {
+        return Err(blocked("MCP server"));
+    }
+    if before.skill != SkillState::Current {
+        let folder = skill_folder(connect).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "No home folder to install the skill in",
+            )
+        })?;
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("SKILL.md"), ARRUMO_SKILL)?;
+        fs::write(folder.join(MARKER), digest(ARRUMO_SKILL))?;
+    }
+    if before.server != ServerState::Current {
+        // Some agents refuse to add a name that exists, so an old entry goes first.
+        if before.server != ServerState::Missing {
+            let _ = run(&executable, arguments(&connect.mcp.remove, program));
+        }
+        let (added, _) = run(&executable, arguments(&connect.mcp.add, program))?;
+        if !added {
+            return Err(io::Error::other(format!(
+                "{} didn't add the MCP server",
+                plugin.label
+            )));
+        }
+    }
+    Ok(status(plugin, connect, program))
+}
+
+/// Removes the skill and MCP server Arrumo added, and leaves anything else in place.
+pub fn disconnect_agent(plugin_id: &str, program: &Path) -> io::Result<AgentConnection> {
+    let plugin = agent_plugin(plugin_id).ok_or_else(|| unknown(plugin_id))?;
+    let connect = connect_of(plugin).ok_or_else(|| unknown(plugin_id))?;
+    let before = status(plugin, connect, program);
+    if matches!(before.skill, SkillState::Current | SkillState::Outdated)
+        && let Some(folder) = skill_folder(connect)
+    {
+        fs::remove_file(folder.join("SKILL.md"))?;
+        fs::remove_file(folder.join(MARKER))?;
+        let _ = fs::remove_dir(&folder);
+    }
+    if before.server == ServerState::Current
+        && let Some(executable) = find_agent_cli(plugin)
+    {
+        run(&executable, arguments(&connect.mcp.remove, program))?;
+    }
+    Ok(status(plugin, connect, program))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_skill_states_tell_arrumos_copy_from_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let skill = folder.path().join("arrumo");
+        assert_eq!(skill_state(&skill), SkillState::Missing);
+        fs::create_dir(&skill).unwrap();
+        fs::write(skill.join("SKILL.md"), "someone else's").unwrap();
+        assert_eq!(skill_state(&skill), SkillState::Other);
+        fs::write(skill.join(MARKER), digest("an older skill")).unwrap();
+        assert_eq!(skill_state(&skill), SkillState::Outdated);
+        fs::write(skill.join("SKILL.md"), ARRUMO_SKILL).unwrap();
+        fs::write(skill.join(MARKER), digest(ARRUMO_SKILL)).unwrap();
+        assert_eq!(skill_state(&skill), SkillState::Current);
+    }
+
+    #[test]
+    fn placeholders_are_only_replaced_as_whole_arguments() {
+        let template =
+            ["mcp", "add", "{name}", "--", "{program}", "mcp", "x{name}"].map(String::from);
+        let program = Path::new("/opt/Arrumo AI/arrumo-workspaces");
+        let args = arguments(&template, program);
+        assert_eq!(
+            args,
+            [
+                "mcp",
+                "add",
+                "arrumo",
+                "--",
+                "/opt/Arrumo AI/arrumo-workspaces",
+                "mcp",
+                "x{name}"
+            ]
+            .map(std::ffi::OsString::from)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_server_state_reads_what_the_agent_prints() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("arrumo-workspaces");
+        fs::write(&program, "").unwrap();
+        // Stands in for an agent CLI: `get` succeeds when a server file exists and prints it.
+        let agent = folder.path().join("agent");
+        let registered = folder.path().join("registered");
+        fs::write(
+            &agent,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = get ] || exit 2\n[ -f {0} ] || exit 1\ncat {0}\n",
+                registered.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+        let connect: AgentConnect = serde_json::from_value(serde_json::json!({
+            "skills": {"home": ".agent", "directory": "skills"},
+            "mcp": {"add": ["add", "{name}", "{program}"], "remove": ["remove", "{name}"], "get": ["get", "{name}"]}
+        }))
+        .unwrap();
+        assert_eq!(
+            server_state(&agent, &connect, &program).0,
+            ServerState::Missing
+        );
+        fs::write(&registered, format!("command: {}", program.display())).unwrap();
+        assert_eq!(
+            server_state(&agent, &connect, &program).0,
+            ServerState::Current
+        );
+        fs::write(&registered, "command: /src/target/debug/arrumo-workspaces").unwrap();
+        let (state, details) = server_state(&agent, &connect, &program);
+        assert_eq!(state, ServerState::Other);
+        assert!(details.unwrap().contains("target/debug"));
+    }
+
+    #[test]
+    fn the_bundled_skill_is_the_repository_skill() {
+        assert!(ARRUMO_SKILL.starts_with("---\n"));
+        assert!(ARRUMO_SKILL.contains("name: arrumo"));
+        // The Claude Code plugin carries a copy: Git on Windows checks links out as text.
+        assert_eq!(
+            include_str!("../../../agent-plugin/skills/arrumo/SKILL.md"),
+            ARRUMO_SKILL,
+            "Copy skills/arrumo/SKILL.md to agent-plugin/skills/arrumo/SKILL.md"
+        );
+    }
+}

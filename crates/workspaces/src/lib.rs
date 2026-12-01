@@ -5,6 +5,7 @@ use serde::Serialize;
 
 mod a2a;
 mod agent_cli;
+mod agent_connect;
 mod app_presence;
 mod lease_keeper;
 mod quiet_process;
@@ -24,6 +25,11 @@ mod canvas_components;
 mod canvas_render;
 mod footage_cleanup;
 mod motion_versions;
+pub use agent_cli::AGENT_RUN_MARK;
+pub use agent_connect::{
+    ARRUMO_SKILL, AgentConnection, ServerState, SkillState, agent_connections, connect_agent,
+    disconnect_agent,
+};
 pub use app_presence::{
     AppPresence, app_database, app_launch_path, ensure_app_running, hold_app_presence,
 };
