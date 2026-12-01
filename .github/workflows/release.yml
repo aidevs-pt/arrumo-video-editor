@@ -43,10 +43,13 @@ jobs:
         env:
           PLATFORMS: ${{ inputs.platforms }}
         run: |
+          # macOS builds the universal app on Intel: GitHub's arm64 pool drops queued jobs when it runs
+          # short, and the build cross-compiles both architectures either way. The Intel image is
+          # available until August 2027.
           matrix=$(jq -cn --arg only "$PLATFORMS" '[
             {platform: "linux", os: "ubuntu-22.04", args: ""},
             {platform: "windows", os: "windows-latest", args: "--config windows-signing.json"},
-            {platform: "macos", os: "macos-latest", args: "--target universal-apple-darwin --config macos-signing.json --config macos-dmg.json"}
+            {platform: "macos", os: "macos-15-intel", args: "--target universal-apple-darwin --config macos-signing.json --config macos-dmg.json"}
           ] | map(select($only == "all" or .platform == $only)) | {include: .}')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       # Resuming reuses the draft's tag, notes and pre-release flag, so a failed platform can be
