@@ -2,6 +2,15 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.18 (2026-12-01)
+
+### New
+
+- Set up Claude Code or Codex in one click (#164)
+- Show how to connect an agent (#160)
+- Start the app when an agent needs its workers (#158)
+- Use the app's database when no path is given (#157)
+
 ## 0.1.17 (2026-11-30)
 
 ### Fixes
