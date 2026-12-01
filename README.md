@@ -67,18 +67,20 @@ Most AI video tools give you a clip and hope you like it. Arrumo works like an e
 
 ## Drive it from your agent
 
-Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. Build the `arrumo-workspaces` binary (`cargo build --locked -p arrumo-workspaces`) and add it to Claude Code, Codex or any MCP client:
+Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. The installed app includes the `arrumo-workspaces` program. Add it to Claude Code, Codex or any MCP client; **Settings › Agent** shows the exact path and configuration for your computer:
 
 ```json
 {
   "mcpServers": {
     "arrumo": {
       "command": "arrumo-workspaces",
-      "args": ["/absolute/path/to/workspaces.sqlite", "mcp"]
+      "args": ["mcp"]
     }
   }
 }
 ```
+
+On Linux the deb and rpm packages put it on the PATH. On macOS and Windows, use the full path Settings shows. It works on the app's own database, and opens Arrumo when your agent queues or reviews a video.
 
 Agents can then create workspaces, start videos and review drafts. Load [`skills/arrumo/SKILL.md`](skills/arrumo/SKILL.md) as a Claude Code or Codex skill for the editing workflow and review checklist. See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI, MCP and A2A, and the [reference](https://www.aidevs.pt/tools/arrumo/docs/developer/reference) for every command, tool and operation.
 
