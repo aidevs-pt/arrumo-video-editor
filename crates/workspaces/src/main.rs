@@ -49,6 +49,7 @@ const COMMANDS: &[&str] = &[
     "agent-logs",
     "agent-plugins",
     "agent-settings",
+    "agent-setups",
     "apply-backup-import",
     "asset-organization",
     "assets",
@@ -153,6 +154,7 @@ const COMMANDS: &[&str] = &[
     "read-completion-notification",
     "read-plugin-registry",
     "recover-delivery-cleanup",
+    "remove-agent-setup",
     "remove-asset",
     "remove-brand-font",
     "remove-canvas-renderer",
@@ -197,6 +199,7 @@ const COMMANDS: &[&str] = &[
     "set-profile-format-context",
     "set-profile-format-enabled",
     "set-provider-preferences",
+    "set-up-agent",
     "share-asset",
     "snapshot-database",
     "speech-provider-status",
@@ -236,6 +239,11 @@ const RUN_COMMANDS: &[&str] = &[
     "production-progress",
 ];
 
+/// This program, as agents should run it.
+fn this_program() -> io::Result<PathBuf> {
+    env::current_exe()?.canonicalize()
+}
+
 /// Puts the app's database first when the arguments start with a command. That database must
 /// already exist: the app creates and migrates it, and a missing one means the app has not run.
 fn with_database(
@@ -262,6 +270,11 @@ fn with_database(
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    if env::var_os(arrumo_workspaces::AGENT_RUN_MARK).is_some() {
+        return Err(
+            "Arrumo's own agent runs can't drive Arrumo. Use the review screens in the app".into(),
+        );
+    }
     let mut arguments = with_database(
         env::args_os().skip(1).collect(),
         arrumo_workspaces::app_database(),
@@ -660,6 +673,27 @@ fn main() -> Result<(), Box<dyn Error>> {
             let removed = WorkspaceStore::open(Path::new(database))?
                 .remove_installed_plugin_manifest(utf8(id)?)?;
             println!("{removed}");
+        }
+        [database, command] if command == "agent-setups" => {
+            WorkspaceStore::open(Path::new(database))?;
+            let setups = arrumo_workspaces::agent_connections(&this_program()?);
+            println!("{}", serde_json::to_string(&setups)?);
+        }
+        [database, command, plugin, rest @ ..]
+            if command == "set-up-agent" && (rest.is_empty() || rest == ["--replace"]) =>
+        {
+            WorkspaceStore::open(Path::new(database))?;
+            let setup = arrumo_workspaces::connect_agent(
+                utf8(plugin)?,
+                &this_program()?,
+                !rest.is_empty(),
+            )?;
+            println!("{}", serde_json::to_string(&setup)?);
+        }
+        [database, command, plugin] if command == "remove-agent-setup" => {
+            WorkspaceStore::open(Path::new(database))?;
+            let setup = arrumo_workspaces::disconnect_agent(utf8(plugin)?, &this_program()?)?;
+            println!("{}", serde_json::to_string(&setup)?);
         }
         [database, command] if command == "agent-plugins" => {
             let plugins = WorkspaceStore::open(Path::new(database))?.active_agent_plugins()?;
@@ -2087,7 +2121,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "transcribe-wav <workspace-id> [plugin-id] <audio.wav> | speech-provider-status <workspace-id> <plugin-id> | synthesize-speech <workspace-id> <plugin-id> <voice-id> <new-audio-file> (text on stdin) | ",
                 "a2a <port> (bearer token on stdin) | mcp | plugin-actions | watch-plugin-action-queue | queue-plugin-action-job (JSON on stdin) | list-plugin-action-jobs <app|workspace-id> | plugin-action-job <app|workspace-id> <job-id> | process-plugin-action-job <app|workspace-id> <job-id> | invoke-plugin-action <plugin-id> <action-id> <app|workspace-id> (JSON on stdin) | ",
                 "invoke-plugin <plugin-id> [workspace-id] (JSON on stdin) | plugin-context-grant <plugin-id> <workspace-id> | grant-plugin-context <plugin-id> <workspace-id> | revoke-plugin-context <plugin-id> <workspace-id> | ",
-                "agent-plugins | agent-login-status <plugin-id> | ",
+                "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | remove-agent-setup <plugin-id> | ",
                 "agent-settings <app|workspace-id> | set-agent-provider <app|workspace-id> <plugin-id|unset> | ",
                 "preview-settings | set-preview-max-edge <pixels|auto> | ",
                 "media-order-limits | set-media-order-limits <pieces|default> <clips|default> | ",

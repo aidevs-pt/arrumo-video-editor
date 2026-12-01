@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{PluginCode, PluginPackageInfo, PluginSetting, RegistryReleaseSource, WorkspaceStore};
 
-pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 17] =
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 18] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+];
 
 pub const MAX_PLUGIN_MANIFEST_BYTES: usize = 64 * 1024;
 
@@ -127,6 +128,73 @@ pub struct ProviderDescriptor {
     pub label: String,
     pub setup_url: String,
     pub(crate) cli: AgentCli,
+    /// Schema 18: how to give the agent the Arrumo skill and MCP server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) connect: Option<AgentConnect>,
+}
+
+/// Where the agent keeps user-level skills (`directory` in the folder `homeEnv` names, else in
+/// `home` inside the user's home folder) and the agent CLI arguments that add, read and remove a
+/// user-level MCP server. `{name}` and `{program}` are only replaced as whole arguments.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AgentConnect {
+    pub skills: SkillsFolder,
+    pub mcp: McpCommands,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SkillsFolder {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_env: Option<String>,
+    pub home: String,
+    pub directory: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct McpCommands {
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+    pub get: Vec<String>,
+}
+
+fn home_relative(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 64
+        && path.split('/').all(|part| {
+            !part.is_empty()
+                && part != ".."
+                && part != "."
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        })
+}
+
+impl AgentConnect {
+    fn valid(&self) -> bool {
+        let arguments = |args: &[String], needs: &[&str]| {
+            (1..=16).contains(&args.len())
+                && args
+                    .iter()
+                    .all(|arg| !arg.is_empty() && arg.len() <= 128 && !arg.contains('\0'))
+                && needs
+                    .iter()
+                    .all(|placeholder| args.iter().any(|arg| arg == placeholder))
+        };
+        self.skills.home_env.as_deref().is_none_or(|name| {
+            (1..=64).contains(&name.len())
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+        }) && home_relative(&self.skills.home)
+            && home_relative(&self.skills.directory)
+            && arguments(&self.mcp.add, &["{name}", "{program}"])
+            && arguments(&self.mcp.remove, &["{name}"])
+            && arguments(&self.mcp.get, &["{name}"])
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -916,7 +984,11 @@ impl PluginManifest {
                     manifest.schema_version < 7
                         || !run.valid()
                         || !manifest.capabilities.contains_key("image-generation")
-                }))
+                })
+                || provider
+                    .connect
+                    .as_ref()
+                    .is_some_and(|connect| manifest.schema_version < 18 || !connect.valid()))
         {
             return Err(invalid_manifest("Invalid plugin agent provider descriptor").into());
         }
@@ -1304,6 +1376,49 @@ mod help_url_tests {
             (10, "javascript:alert(1)"),
         ] {
             assert!(manifest(schema, url).is_err(), "{schema} {url}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use super::*;
+
+    fn manifest(
+        schema: u32,
+        change: impl FnOnce(&mut serde_json::Value),
+    ) -> Result<PluginManifest, Box<dyn Error>> {
+        let mut value = serde_json::json!({
+            "schemaVersion": schema, "id": "example-agent", "name": "Example agent",
+            "description": "An agent provider.",
+            "capabilities": {"agents": {"name": "Agent", "description": "Runs editing stages."}},
+            "agentProvider": {"label": "Example", "setupUrl": "https://example.com/setup",
+                "cli": {"executable": "example", "authStatusArgs": ["auth", "status"]},
+                "connect": {
+                    "skills": {"homeEnv": "EXAMPLE_HOME", "home": ".example", "directory": "skills"},
+                    "mcp": {"add": ["mcp", "add", "{name}", "--", "{program}", "mcp"],
+                            "remove": ["mcp", "remove", "{name}"],
+                            "get": ["mcp", "get", "{name}"]}}}
+        });
+        change(&mut value["agentProvider"]["connect"]);
+        PluginManifest::parse(value.to_string().as_bytes())
+    }
+
+    #[test]
+    fn connect_needs_schema_eighteen_and_safe_arguments() {
+        let parsed = manifest(18, |_| {}).expect("valid connect block");
+        assert!(parsed.agent_provider.unwrap().connect.is_some());
+        assert!(manifest(17, |_| {}).is_err());
+        let broken: [fn(&mut serde_json::Value); 6] = [
+            |c| c["skills"]["directory"] = "../skills".into(),
+            |c| c["skills"]["home"] = "/etc".into(),
+            |c| c["skills"]["homeEnv"] = "lower".into(),
+            |c| c["mcp"]["add"] = serde_json::json!(["mcp", "add", "{name}"]),
+            |c| c["mcp"]["get"] = serde_json::json!(["mcp", "get"]),
+            |c| c["mcp"]["remove"] = serde_json::json!([]),
+        ];
+        for change in broken {
+            assert!(manifest(18, change).is_err());
         }
     }
 }

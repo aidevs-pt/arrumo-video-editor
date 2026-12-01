@@ -67,7 +67,7 @@ Most AI video tools give you a clip and hope you like it. Arrumo works like an e
 
 ## Drive it from your agent
 
-Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. The installed app includes the `arrumo-workspaces` program. Add it to Claude Code, Codex or any MCP client; **Settings › Agent** shows the exact path and configuration for your computer:
+Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. The installed app includes the `arrumo-workspaces` program. **Settings › Agent** sets up Claude Code or Codex for you in one click: it installs the skill and adds the MCP server. For any other MCP client, it shows the exact path and configuration for your computer, and a prompt you can paste into your agent:
 
 ```json
 {
@@ -82,7 +82,14 @@ Everything in the app is part of one application API, available to the desktop U
 
 On Linux the deb and rpm packages put it on the PATH. On macOS and Windows, use the full path Settings shows. It works on the app's own database, and opens Arrumo when your agent queues or reviews a video.
 
-Agents can then create workspaces, start videos and review drafts. Load [`skills/arrumo/SKILL.md`](skills/arrumo/SKILL.md) as a Claude Code or Codex skill for the editing workflow and review checklist. See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI, MCP and A2A, and the [reference](https://www.aidevs.pt/tools/arrumo/docs/developer/reference) for every command, tool and operation.
+Agents can then create workspaces, start videos and review drafts. [`skills/arrumo/SKILL.md`](skills/arrumo/SKILL.md) is the editing workflow and review checklist. Claude Code can also install it as a plugin:
+
+```text
+/plugin marketplace add aidevs-pt/arrumo-video-editor
+/plugin install arrumo@arrumo
+```
+
+See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI, MCP and A2A, and the [reference](https://www.aidevs.pt/tools/arrumo/docs/developer/reference) for every command, tool and operation.
 
 ## Extend it
 

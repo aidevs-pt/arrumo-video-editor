@@ -161,10 +161,16 @@ pub fn agent_search_path() -> Option<OsString> {
         .or_else(|| env::var_os("PATH"))
 }
 
+/// Set in the environment of every agent process Arrumo starts.
+pub const AGENT_RUN_MARK: &str = "ARRUMO_AGENT_RUN";
+
 /// Starts an agent's program with the PATH it was found on, which also finds the runtime it needs,
 /// such as `node`.
 pub(crate) fn agent_command(executable: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(executable);
+    // Marks Arrumo's own agent runs, which may load the person's MCP servers and skills, so that
+    // arrumo-workspaces refuses to let them drive Arrumo, such as reviewing their own run.
+    command.env(AGENT_RUN_MARK, "1");
     if let Some(path) = SEARCH_PATH
         .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

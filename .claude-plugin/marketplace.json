@@ -1,0 +1,15 @@
+{
+  "name": "arrumo",
+  "description": "Arrumo AI Video Editor for coding agents: the skill that drives Arrumo through its MCP server.",
+  "owner": {
+    "name": "DEVS.AI UNIPESSOAL LDA",
+    "url": "https://aidevs.pt"
+  },
+  "plugins": [
+    {
+      "name": "arrumo",
+      "source": "./agent-plugin",
+      "description": "Make and edit videos with Arrumo AI Video Editor: brief, queue, review each stage and export."
+    }
+  ]
+}

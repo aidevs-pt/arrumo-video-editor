@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use serde::Serialize;
 
-use crate::plugin_catalog::{AgentCli, bundled_manifests};
+use crate::plugin_catalog::{AgentCli, AgentConnect, bundled_manifests};
 
 #[derive(Debug, Serialize)]
 pub struct AgentPlugin {
@@ -12,6 +12,8 @@ pub struct AgentPlugin {
     pub setup_url: String,
     #[serde(skip)]
     pub(crate) cli: AgentCli,
+    #[serde(skip)]
+    pub(crate) connect: Option<AgentConnect>,
 }
 
 pub fn agent_plugins() -> &'static [AgentPlugin] {
@@ -26,6 +28,7 @@ pub fn agent_plugins() -> &'static [AgentPlugin] {
                     label: descriptor.label.clone(),
                     setup_url: descriptor.setup_url.clone(),
                     cli: descriptor.cli.clone(),
+                    connect: descriptor.connect.clone(),
                 })
             })
             .collect()

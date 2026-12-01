@@ -1,0 +1,4 @@
+# The app bundles the skill and installs it byte for byte, and the plugin's copy must match it on
+# every platform, so Windows checkouts keep LF.
+skills/** text eol=lf
+agent-plugin/skills/** text eol=lf
