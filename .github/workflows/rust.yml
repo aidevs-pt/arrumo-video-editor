@@ -85,6 +85,8 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - if: needs.gate.outputs.run == 'true'
         run: cargo test --locked
+      - if: needs.gate.outputs.run == 'true'
+        run: cargo build --locked -p arrumo-workspaces && scripts/check-agent-cli.sh target/debug/arrumo-workspaces
 
   # Lets the push to main skip this exact tree once its pull request verified it.
   record:
