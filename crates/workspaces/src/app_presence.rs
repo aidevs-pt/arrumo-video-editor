@@ -16,15 +16,31 @@ const LOCK: &str = "app.lock";
 const LAUNCH: &str = "app-launch";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Operations that move a run forward, which only happens while the app runs.
-pub(crate) const MOVES_A_RUN: &[&str] = &[
+/// Operations that feed the app's job workers or follow a run they move, which only progresses
+/// while the app runs.
+pub(crate) const NEEDS_THE_APP: &[&str] = &[
     "enqueue_video_draft",
     "replay_generation",
     "control_generation",
     "review_production_result",
     "review_preview_formats",
     "review_supplemental_items",
+    "queue_plugin_action_job",
+    "get_generation_run",
+    "get_production_progress",
 ];
+
+/// The database the installed desktop app opens, in its local data folder.
+pub fn app_database() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|folder| folder.join("pt.aidevs.arrumo").join("workspaces.sqlite"))
+}
+
+fn same_file(left: &Path, right: &Path) -> bool {
+    match (left.canonicalize(), right.canonicalize()) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
 
 /// Held by the desktop app while it runs. Dropping it releases the lock.
 pub struct AppPresence(#[allow(dead_code)] File);
@@ -76,13 +92,17 @@ fn is_running(data_dir: &Path) -> io::Result<bool> {
     }
 }
 
-/// Starts the desktop app if `database` is the app's own and the app is not running, then waits
-/// until its workers hold the lock. Other databases (tests, copies, a fresh `create`) have no
-/// recorded launch path and are left alone.
+/// Starts the desktop app if `database` is the one it opens by itself and it is not running, then
+/// waits until its workers hold the lock. Other databases (tests, copies, a fresh `create`) are
+/// left alone: starting the app would open its own database, not theirs.
 pub fn ensure_app_running(database: &Path) -> io::Result<()> {
-    let Some(data_dir) = database.parent() else {
-        return Ok(());
-    };
+    match app_database() {
+        Some(app) if same_file(database, &app) => ensure_running_in(app.parent().unwrap_or(&app)),
+        _ => Ok(()),
+    }
+}
+
+fn ensure_running_in(data_dir: &Path) -> io::Result<()> {
     let Ok(launch) = fs::read(data_dir.join(LAUNCH)) else {
         return Ok(());
     };
@@ -94,7 +114,10 @@ pub fn ensure_app_running(database: &Path) -> io::Result<()> {
     start(&launch).map_err(|error| {
         io::Error::new(
             error.kind(),
-            format!("Arrumo is not running and could not be started from {}: {error}. Open it, then try again", launch.display()),
+            format!(
+                "Arrumo is not running and could not be started from {}: {error}. Open it, then try again",
+                launch.display()
+            ),
         )
     })?;
     let started = Instant::now();
@@ -160,20 +183,30 @@ mod tests {
     }
 
     #[test]
-    fn a_database_without_a_recorded_app_is_left_alone() {
+    fn a_folder_without_a_recorded_app_is_left_alone() {
         let folder = tempfile::tempdir().unwrap();
-        ensure_app_running(&folder.path().join("workspaces.sqlite")).unwrap();
+        ensure_running_in(folder.path()).unwrap();
         assert!(!folder.path().join(LOCK).exists());
+    }
+
+    #[test]
+    fn a_copied_data_folder_never_starts_the_app() {
+        let folder = tempfile::tempdir().unwrap();
+        drop(hold_app_presence(folder.path(), Path::new("/no/such/arrumo")).unwrap());
+        let database = folder.path().join("workspaces.sqlite");
+        File::create(&database).unwrap();
+        ensure_app_running(&database).unwrap();
     }
 
     #[test]
     fn a_running_app_is_not_started_again() {
         let folder = tempfile::tempdir().unwrap();
         let _presence = hold_app_presence(folder.path(), Path::new("/no/such/arrumo")).unwrap();
-        ensure_app_running(&folder.path().join("workspaces.sqlite")).unwrap();
+        ensure_running_in(folder.path()).unwrap();
     }
 
-    #[cfg(unix)]
+    // flock(1) stands in for the app; macOS doesn't ship it.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_closed_app_is_started_and_waited_for() {
         use std::os::unix::fs::PermissionsExt;
@@ -193,7 +226,7 @@ mod tests {
         fs::set_permissions(&app, fs::Permissions::from_mode(0o755)).unwrap();
         drop(hold_app_presence(&data, &app).unwrap());
         assert!(!is_running(&data).unwrap());
-        ensure_app_running(&data.join("workspaces.sqlite")).unwrap();
+        ensure_running_in(&data).unwrap();
         assert!(is_running(&data).unwrap());
     }
 
@@ -201,7 +234,7 @@ mod tests {
     fn an_app_that_cannot_start_says_so() {
         let folder = tempfile::tempdir().unwrap();
         drop(hold_app_presence(folder.path(), Path::new("/no/such/arrumo")).unwrap());
-        let error = ensure_app_running(&folder.path().join("workspaces.sqlite")).unwrap_err();
+        let error = ensure_running_in(folder.path()).unwrap_err();
         assert!(
             error.to_string().contains("could not be started"),
             "{error}"

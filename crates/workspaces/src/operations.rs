@@ -77,7 +77,7 @@ pub(crate) fn invoke(
     name: &str,
     arguments: Map<String, Value>,
 ) -> Option<Result<Value, Cow<'static, str>>> {
-    if crate::app_presence::MOVES_A_RUN.contains(&name)
+    if crate::app_presence::NEEDS_THE_APP.contains(&name)
         && let Err(error) = crate::ensure_app_running(database)
     {
         return Some(Err(Cow::Owned(error.to_string())));

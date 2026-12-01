@@ -24,7 +24,9 @@ mod canvas_components;
 mod canvas_render;
 mod footage_cleanup;
 mod motion_versions;
-pub use app_presence::{AppPresence, app_launch_path, ensure_app_running, hold_app_presence};
+pub use app_presence::{
+    AppPresence, app_database, app_launch_path, ensure_app_running, hold_app_presence,
+};
 pub use canvas_components::{CanvasComponent, ComponentOption};
 pub use canvas_render::{CanvasLibraryInfo, CanvasStatus};
 pub use footage_cleanup::StorageSettings;
