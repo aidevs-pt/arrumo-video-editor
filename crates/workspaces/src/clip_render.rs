@@ -70,6 +70,68 @@ pub(crate) struct PreviewCut {
     end_ms: u32,
     #[serde(default)]
     grade: Option<Grade>,
+    /// How the cut sits in a frame of another shape. Edits made before framing existed have
+    /// none and keep fitting inside the frame, so they render as they were reviewed.
+    #[serde(default)]
+    framing: Option<Framing>,
+}
+
+/// How footage sits in a frame of another shape, such as 16:9 footage in a 9:16 format. Filling
+/// crops around a focus point, given in thousandths of the picture's width and height, and can
+/// glide to a second point over the cut to follow a subject that moves.
+#[derive(Debug, Clone, Copy, Deserialize, serde::Serialize, PartialEq, Eq)]
+pub(crate) struct Framing {
+    pub fill: bool,
+    pub x: u16,
+    pub y: u16,
+    #[serde(default)]
+    pub to_x: Option<u16>,
+    #[serde(default)]
+    pub to_y: Option<u16>,
+}
+
+impl Framing {
+    /// Fills the frame around the centre: what a new cut gets when nobody chose.
+    pub(crate) const CENTRED: Self = Self {
+        fill: true,
+        x: 500,
+        y: 500,
+        to_x: None,
+        to_y: None,
+    };
+
+    /// The scaling and cropping that put a clip of `seconds` into a `width` by `height` frame.
+    fn filter(self, width: u32, height: u32, seconds: f64) -> String {
+        if !self.fill {
+            return fit_filter(width, height);
+        }
+        // Eases from the focus to the pan target over the cut, so the crop never jumps.
+        let axis = |from: u16, to: Option<u16>, size: &str, out: &str| {
+            let from = f64::from(from.min(1000)) / 1000.0;
+            let centre = match to.map(|to| f64::from(to.min(1000)) / 1000.0) {
+                Some(to) if (to - from).abs() > 0.001 && seconds > 0.1 => {
+                    let progress = format!("min(1\\,max(0\\,t/{seconds:.3}))");
+                    format!(
+                        "({from:.4}+({:.4})*{progress}*{progress}*(3-2*{progress}))",
+                        to - from
+                    )
+                }
+                _ => format!("{from:.4}"),
+            };
+            format!("max(0\\,min({size}-{out}\\,{centre}*{size}-{out}/2))")
+        };
+        format!(
+            "scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}:{}:{},setsar=1,fps=30",
+            axis(self.x, self.to_x, "iw", "ow"),
+            axis(self.y, self.to_y, "ih", "oh"),
+        )
+    }
+}
+
+fn fit_filter(width: u32, height: u32) -> String {
+    format!(
+        "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
+    )
 }
 
 /// A light colour correction for one cut, applied while its clip is extracted so it costs no
@@ -831,6 +893,7 @@ impl WorkspaceStore {
                         &motion,
                         music.as_deref(),
                         &cues,
+                        None,
                     )
                     .step("Rendering the cut")?;
                 checks.insert(format.id.to_string(), check.to_json());
@@ -889,15 +952,15 @@ impl WorkspaceStore {
         rendered
     }
     /// Renders the run's accepted preview edit at any size into `<directory>/0.mp4`, for
-    /// derivatives such as portrait cuts. The caller holds the run's current lease.
+    /// derivatives such as portrait cuts. Cuts without their own framing use `default_framing`.
+    /// The caller holds the run's current lease.
     pub(crate) fn render_accepted_edit(
         &self,
         database: &Path,
-        workspace_id: i64,
-        run_id: i64,
-        attempt: i64,
+        (workspace_id, run_id, attempt): (i64, i64, i64),
         (width, height): (u32, u32),
         directory: &Path,
+        default_framing: Option<Framing>,
     ) -> Result<PathBuf, Box<dyn Error>> {
         let (snapshot, plan): (String, GenerationPlan) = self.0.query_row(
             "SELECT snapshot_json, plan_json FROM generation_runs
@@ -951,6 +1014,7 @@ impl WorkspaceStore {
                 &motion,
                 music.as_deref(),
                 &cues,
+                default_framing,
             )?;
         }
         Ok(directory.join("0.mp4"))
@@ -1633,6 +1697,7 @@ impl ActiveRender<'_> {
         motion: &EditMotion,
         music: Option<&Path>,
         cues: &[AudioCue],
+        default_framing: Option<Framing>,
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let Dimensions { id, width, height } = format;
         let pixel_format = if width % 2 == 0 && height % 2 == 0 {
@@ -1640,9 +1705,6 @@ impl ActiveRender<'_> {
         } else {
             "yuv444p"
         };
-        let filter = format!(
-            "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
-        );
         let mut manifest = String::new();
         let images =
             |asset: i64| dunce::canonicalize(asset_path(root, self.workspace_id, asset)).ok();
@@ -1703,6 +1765,15 @@ impl ActiveRender<'_> {
                 .and_then(Grade::clamped)
                 .map(Grade::filter)
                 .unwrap_or_default();
+            let filter = match clip.cut.and_then(|cut| cut.framing).or(default_framing) {
+                Some(framing) => framing.filter(
+                    *width,
+                    *height,
+                    clip.cut
+                        .map_or(0.0, |cut| f64::from(cut.end_ms - cut.start_ms) / 1000.0),
+                ),
+                None => fit_filter(*width, *height),
+            };
             let mut graph = format!("[0:v]{grade}{filter}[base];");
             let mut video = "base".to_owned();
             let mut inputs = Vec::new();
@@ -2548,6 +2619,35 @@ mod tests {
     }
 
     #[test]
+    fn framing_fills_around_the_focus_and_old_cuts_still_fit() {
+        use super::{Framing, PreviewCut};
+        let fill = Framing::CENTRED.filter(1080, 1920, 4.0);
+        assert!(
+            fill.starts_with(
+                "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:"
+            )
+        );
+        assert!(!fill.contains("t/"), "a still focus doesn't move: {fill}");
+        let pan = Framing {
+            to_x: Some(800),
+            ..Framing::CENTRED
+        }
+        .filter(1080, 1920, 4.0);
+        assert!(pan.contains("t/4.000"), "{pan}");
+        let fit = Framing {
+            fill: false,
+            ..Framing::CENTRED
+        }
+        .filter(1080, 1920, 4.0);
+        assert!(fit.contains("force_original_aspect_ratio=decrease,pad="));
+        let old: PreviewCut = serde_json::from_value(
+            serde_json::json!({"asset_id": 1, "start_ms": 0, "end_ms": 900}),
+        )
+        .unwrap();
+        assert_eq!(old.framing, None);
+    }
+
+    #[test]
     fn cues_land_on_the_same_moment_in_a_format_cut_its_own_way() {
         use super::{AudioCue, PreviewCut, RenderClip, cue_position};
         let clip = |asset_id: i64, start_ms: u32, end_ms: u32| RenderClip {
@@ -2558,6 +2658,7 @@ mod tests {
                 start_ms,
                 end_ms,
                 grade: None,
+                framing: None,
             }),
             has_audio: true,
         };

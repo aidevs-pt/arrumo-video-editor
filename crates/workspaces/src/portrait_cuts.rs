@@ -379,11 +379,11 @@ impl WorkspaceStore {
         let scratch = tempfile::tempdir()?;
         let master = self.render_accepted_edit(
             database,
-            workspace_id,
-            run_id,
-            attempt,
+            (workspace_id, run_id, attempt),
             PORTRAIT,
             scratch.path(),
+            // Vertical cuts always fill the frame, also from edits made before cuts chose.
+            Some(crate::clip_render::Framing::CENTRED),
         )?;
         let mut media = Vec::new();
         let mut records = Vec::new();

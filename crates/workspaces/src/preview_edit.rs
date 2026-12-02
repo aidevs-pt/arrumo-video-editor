@@ -98,6 +98,7 @@ fn preview_edit(
         {
             kept_cut["grade"] = json!(grade);
         }
+        kept_cut["framing"] = json!(framing(cut.get("framing")));
         kept.push(kept_cut);
         origins.push(origin);
         let purpose: String = cut
@@ -125,6 +126,26 @@ fn preview_edit(
         "cut_origins": origins,
         "agent": agent,
     }))
+}
+
+/// The framing an agent chose for a cut, within range; a centred fill when it chose none.
+fn framing(chosen: Option<&Value>) -> crate::clip_render::Framing {
+    let Some(chosen) = chosen.filter(|chosen| chosen.is_object()) else {
+        return crate::clip_render::Framing::CENTRED;
+    };
+    let share = |key: &str| {
+        chosen[key]
+            .as_f64()
+            .filter(|value| value.is_finite())
+            .map(|value| (value.clamp(0.0, 1.0) * 1000.0).round() as u16)
+    };
+    crate::clip_render::Framing {
+        fill: chosen["fill"].as_bool().unwrap_or(true),
+        x: share("focusX").unwrap_or(500),
+        y: share("focusY").unwrap_or(500),
+        to_x: share("panToX"),
+        to_y: share("panToY"),
+    }
 }
 
 /// Frames in each overview of a clip.
@@ -169,8 +190,21 @@ fn with_grade_schema(mut schema: Value) -> Value {
             "warmth": {"type": "integer", "minimum": -10, "maximum": 10}
         }
     });
+    item["properties"]["framing"] = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fill", "focusX", "focusY", "panToX", "panToY"],
+        "properties": {
+            "fill": {"type": "boolean"},
+            "focusX": {"type": "number", "minimum": 0, "maximum": 1},
+            "focusY": {"type": "number", "minimum": 0, "maximum": 1},
+            "panToX": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+            "panToY": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+        }
+    });
     if let Some(required) = item["required"].as_array_mut() {
         required.push(json!("grade"));
+        required.push(json!("framing"));
     }
     schema
 }
@@ -180,7 +214,14 @@ const GRADE_GUIDE: &str = "Each attached image shows one clip, in the footage's 
      the waveform are pauses, the best places to start and end cuts and to lay voice-over. Give every cut a \
      grade. Keep it neutral (brightness 0, contrast 100, saturation 100, warmth 0) unless the picture clearly needs \
      correcting: too dark or bright, flat, washed out or with a colour cast. Correct gently, keep skin tones natural, \
-     and give cuts from the same clip and light the same grade so the video looks consistent.";
+     and give cuts from the same clip and light the same grade so the video looks consistent.\n\
+     Give every cut a framing too, for formats shaped differently from the footage, such as a 9:16 video from 16:9 \
+     footage. A cut fills the frame and is cropped around its focus: set focusX and focusY (fractions of the picture's \
+     width and height from its top left, 0.5 is the centre) on what matters in that cut, such as the speaker's face, \
+     the hands at work or the object being shown. When it moves during the cut, set panToX and panToY to where it ends \
+     and the crop follows smoothly; otherwise leave them null. Set fill false only when the whole picture must stay \
+     visible, such as a screen recording, a slide or text across the full width; it then sits in the frame with \
+     bars.";
 
 /// The most new animations one edit of recorded footage designs for itself.
 const MAX_NEW_CUT_ANIMATIONS: usize = 4;
@@ -1491,6 +1532,8 @@ mod tests {
 
     #[test]
     fn edits_clamp_to_clip_durations_and_drop_empty_cuts() {
+        // Without a framing, new cuts fill other-shaped frames around the centre.
+        let centred = json!({"fill": true, "x": 500, "y": 500, "to_x": null, "to_y": null});
         let answer = json!({"summary": "", "cuts": [
             {"clipId": 1, "startSeconds": 1.25, "endSeconds": 4.5, "purpose": "Hook"},
             {"clipId": 2, "startSeconds": 2.0, "endSeconds": 99.0, "purpose": "Rules"},
@@ -1506,8 +1549,8 @@ mod tests {
         assert_eq!(
             edit["cuts"],
             json!([
-                {"asset_id": 1, "start_ms": 1250, "end_ms": 4500},
-                {"asset_id": 2, "start_ms": 2000, "end_ms": 8000}
+                {"asset_id": 1, "start_ms": 1250, "end_ms": 4500, "framing": centred},
+                {"asset_id": 2, "start_ms": 2000, "end_ms": 8000, "framing": centred}
             ])
         );
         assert_eq!(
