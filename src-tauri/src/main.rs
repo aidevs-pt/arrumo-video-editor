@@ -48,6 +48,29 @@ fn get_preview_settings(
 }
 
 #[tauri::command]
+fn get_render_memory(
+    store: State<'_, Store>,
+) -> Result<arrumo_workspaces::RenderMemorySettings, &'static str> {
+    store
+        .lock()
+        .map_err(|_| "store_unavailable")?
+        .render_memory_settings()
+        .map_err(|_| "render_memory_failed")
+}
+
+#[tauri::command]
+fn set_render_memory(
+    level: Option<arrumo_workspaces::RenderMemory>,
+    store: State<'_, Store>,
+) -> Result<arrumo_workspaces::RenderMemorySettings, &'static str> {
+    store
+        .lock()
+        .map_err(|_| "store_unavailable")?
+        .set_render_memory(level)
+        .map_err(|_| "render_memory_failed")
+}
+
+#[tauri::command]
 fn set_preview_max_edge(
     max_edge: Option<u32>,
     store: State<'_, Store>,
@@ -2042,6 +2065,8 @@ fn main() {
             list_workspaces,
             get_preview_settings,
             set_preview_max_edge,
+            get_render_memory,
+            set_render_memory,
             get_media_order_limits,
             set_media_order_limits,
             get_storage_settings,

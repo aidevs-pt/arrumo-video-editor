@@ -299,12 +299,13 @@ fn join_segments(
             args.extend(["-af".into(), audio]);
         }
         let part = output.ends_with(".mov");
+        let threads = crate::render_memory::budget().encode_threads.to_string();
         args.extend(
             [
                 "-c:v",
                 "libx264",
                 "-threads",
-                "2",
+                &threads,
                 "-pix_fmt",
                 "yuv420p",
                 "-c:a",

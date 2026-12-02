@@ -49,6 +49,7 @@ pub enum RunControl {
 
 impl WorkspaceStore {
     pub fn claim_generation(&self, workspace_id: i64) -> rusqlite::Result<Option<GenerationClaim>> {
+        self.use_render_memory();
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         let claimed = tx
             .query_row(
@@ -175,14 +176,18 @@ impl WorkspaceStore {
             format!("{summary}\n{}", reason.join("\n"))
         };
         let root = crate::telemetry::root_cause(error);
-        self.fail_generation_reporting(
+        let run = self.fail_generation_reporting(
             workspace_id,
             run_id,
             attempt,
             &detail,
             Some(&cause),
             Some(&root),
-        )
+        )?;
+        if crate::render_memory::is_out_of_memory(error) {
+            self.record_out_of_memory(run_id)?;
+        }
+        Ok(run)
     }
 
     /// Fails the run with `detail` for the creator, and reports `cause`, the error underneath

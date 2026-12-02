@@ -36,7 +36,7 @@ keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"]
 keyring = { version = "3.6.3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_SystemInformation"] }
 keyring = { version = "3.6.3", features = ["windows-native"] }
 
 [build-dependencies]

@@ -28,7 +28,7 @@ use crate::{
 const MAX_ZOOM_KEYS: usize = 80;
 const MAX_ZOOM: f64 = 3.0;
 /// The most spotlights one clip layer has: each is an input of the run that draws the layer, and
-/// one layer is drawn in one run (see `RUN_UNITS`).
+/// one layer is drawn in one run (see `plan_runs`).
 const MAX_SPOTLIGHTS: usize = 10;
 /// How long a spotlight takes to dim the rest of the clip, and how dark it gets.
 const SPOTLIGHT_EASE: f64 = 0.3;
@@ -1787,10 +1787,10 @@ impl LayerTarget<'_> {
                         Ok(length) => layer.clip_start.min((length - 2.0 / FPS as f64).max(0.0)),
                         Err(_) => layer.clip_start,
                     };
-                    // One decoding thread: many clip layers then stay within memory.
+                    // Few decoding threads keep many clip layers within memory.
                     args.extend([
                         "-threads".to_owned(),
-                        "1".to_owned(),
+                        crate::render_memory::budget().decode_threads.to_string(),
                         "-ss".to_owned(),
                         format!("{seek:.3}"),
                         "-t".to_owned(),
@@ -2590,13 +2590,9 @@ pub(crate) struct Pass<'a> {
     pub last: bool,
 }
 
-/// What one FFmpeg run may open, in units of about 18 MB: each input holds decoder and queue
+/// The units a layer's inputs take, each about 18 MB: each input holds decoder and queue
 /// buffers, so a run opening every layer of a large animation, or every animation on a long cut,
-/// could exhaust memory and the files one process may open. Drawing past it happens in further
-/// runs over the previous run's video.
-pub(crate) const RUN_UNITS: usize = 24;
-
-/// The units a layer's inputs take: a clip's decoder and card about four, any other picture or
+/// could exhaust memory and the files one process may open. The units a layer's inputs take: a clip's decoder and card about four, any other picture or
 /// text one, and its sound effect one more.
 pub(crate) fn layer_units(layer: &Layer) -> usize {
     let picture = match layer.kind {
@@ -2606,10 +2602,13 @@ pub(crate) fn layer_units(layer: &Layer) -> usize {
     picture + usize::from(layer.sound_asset_id.is_some())
 }
 
-/// Splits drawing the layers of `specs`, in order, into FFmpeg runs within `RUN_UNITS`. The first
-/// run has `first` units taken by its own inputs, each later run `later` by the previous video.
+/// Splits drawing the layers of `specs`, in order, into FFmpeg runs of at most `budget` units
+/// (see `render_memory`); drawing past it happens in further runs over the previous run's video.
+/// The first run has `first` units taken by its own inputs, each later run `later` by the
+/// previous video.
 /// Each run lists (spec index, layer range); there is always at least one run.
 pub(crate) fn plan_runs(
+    budget: usize,
     specs: &[&MotionSpec],
     first: usize,
     later: usize,
@@ -2619,7 +2618,7 @@ pub(crate) fn plan_runs(
     for (number, spec) in specs.iter().enumerate() {
         for (index, layer) in spec.layers.iter().enumerate() {
             let units = layer_units(layer);
-            if used + units > RUN_UNITS && runs.last().is_some_and(|run| !run.is_empty()) {
+            if used + units > budget && runs.last().is_some_and(|run| !run.is_empty()) {
                 runs.push(Vec::new());
                 used = later;
             }
@@ -2658,7 +2657,8 @@ fn pass_arguments(
     let mut first_input = 1;
     let mut bed = "0:a:0";
     if let Some(previous) = pass.previous {
-        args.extend(["-threads", "1", "-i", previous].map(String::from));
+        let threads = crate::render_memory::budget().decode_threads.to_string();
+        args.extend(["-threads", &threads, "-i", previous].map(String::from));
     } else {
         first_input = 2;
         bed = "1:a:0";
@@ -2792,7 +2792,8 @@ fn pass_arguments(
     args.extend(["-filter_complex".into(), graph]);
     args.extend(["-map", "[out]", "-map", "[audio]", "-t"].map(String::from));
     args.push(format!("{duration:.3}"));
-    args.extend(["-r", "30", "-c:v", "libx264", "-threads", "2"].map(String::from));
+    args.extend(["-r", "30", "-c:v", "libx264", "-threads"].map(String::from));
+    args.push(crate::render_memory::budget().encode_threads.to_string());
     if pass.last && output.ends_with(".mov") {
         // A part of a longer video keeps uncompressed sound: compressed parts each carry encoder
         // padding, which would add up when the parts are joined and pull the sound out of sync.
@@ -2933,12 +2934,12 @@ fn run_ffmpeg_once(
                 return Ok(Some(()));
             }
             let errors = fs::read_to_string(&log).unwrap_or_default();
-            return Err(crate::quiet_process::ffmpeg_failure(
+            return Err(crate::render_memory::ffmpeg_error(
+                status,
                 &format!("FFmpeg could not render ({})", describe_exit(status)),
                 &errors,
                 args,
-            )
-            .into());
+            ));
         }
         if last.elapsed() >= Duration::from_secs(2) {
             last = Instant::now();
@@ -2987,7 +2988,7 @@ pub(crate) fn render_spec_with_audio(
 ) -> Result<(), Box<dyn Error>> {
     ensure_fonts(directory, fonts)?;
     // The first run also opens the background, the sound bed and the atmosphere.
-    let runs = plan_runs(&[spec], 3, 3);
+    let runs = plan_runs(crate::render_memory::budget().run_units, &[spec], 3, 3);
     let count = runs.len();
     let mut previous: Option<String> = None;
     for (number, run) in runs.into_iter().enumerate() {

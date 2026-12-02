@@ -162,11 +162,6 @@ pub(crate) fn chain_graph(
     graph
 }
 
-/// The most scenes one FFmpeg run decodes at once. Each open input holds decoder buffers (about
-/// 50 MB at 1080p with one decoding thread), so longer storyboards join in batches of this many,
-/// and the batches are joined again, keeping memory flat however many scenes there are.
-pub(crate) const JOIN_BATCH: usize = 12;
-
 /// One video to join: its file in the render folder, its length, and its padding (before, after).
 #[derive(Clone)]
 struct Piece {
@@ -220,7 +215,11 @@ fn join_pieces(
     depth: usize,
     check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
-    if pieces.len() <= JOIN_BATCH {
+    // Each open scene holds decoder buffers (about 50 MB at 1080p with one decoding thread), so
+    // longer storyboards join in batches as large as the render memory allows, and the batches are
+    // joined again, keeping memory flat however many scenes there are.
+    let batch = crate::render_memory::budget().join_batch;
+    if pieces.len() <= batch {
         let mut args: Vec<String> = ["-nostdin", "-v", "error"].map(String::from).to_vec();
         for piece in &pieces {
             args.extend(["-threads", "1", "-i", &piece.name].map(String::from));
@@ -238,16 +237,17 @@ fn join_pieces(
         args.extend(["-y".into(), output.into()]);
         return crate::motion_spec::run_ffmpeg(directory, &args, check);
     }
+    let threads = crate::render_memory::budget().encode_threads.to_string();
     let intermediate: Vec<String> = [
-        "-r", "30", "-c:v", "libx264", "-crf", "12", "-preset", "fast", "-threads", "2",
+        "-r", "30", "-c:v", "libx264", "-crf", "12", "-preset", "fast", "-threads", &threads,
         "-pix_fmt", "yuv420p",
     ]
     .map(String::from)
     .to_vec();
     let mut batches = Vec::new();
     let (mut outer_joins, mut outer_transitions) = (Vec::new(), Vec::new());
-    for (index, start) in (0..pieces.len()).step_by(JOIN_BATCH).enumerate() {
-        let end = (start + JOIN_BATCH).min(pieces.len());
+    for (index, start) in (0..pieces.len()).step_by(batch).enumerate() {
+        let end = (start + batch).min(pieces.len());
         let name = format!("batch-{depth}-{index}.mp4");
         join_pieces(
             directory,
@@ -466,7 +466,7 @@ mod tests {
         }
         let directory = tempfile::tempdir().unwrap();
         let colours = ["red", "blue", "green", "white", "yellow", "black"];
-        let scenes = 2 * JOIN_BATCH + 5;
+        let scenes = 2 * crate::render_memory::budget().join_batch + 5;
         let lengths: Vec<f64> = (0..scenes)
             .map(|index| 0.8 + (index % 4) as f64 * 0.3)
             .collect();
