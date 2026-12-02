@@ -22,8 +22,6 @@ use crate::{
     motion_spec::{MotionSpec, render_spec, render_thumbnail, spec_schema},
 };
 
-/// The most animations the agent designs for one video.
-pub(crate) const MAX_RUN_ANIMATIONS: usize = 4;
 const LIBRARY_PREVIEW: (u32, u32) = (1280, 720);
 const MAX_IMAGES: i64 = 200;
 
@@ -538,7 +536,6 @@ pub(crate) fn assets_answer_schema(references: &[String], images: &[i64]) -> Val
                         "use": {"type": "string", "maxLength": 300},
                         "values": {
                             "type": "array",
-                            "maxItems": crate::motion_templates::MAX_INPUTS,
                             "items": {
                                 "type": "object",
                                 "additionalProperties": false,
@@ -554,7 +551,6 @@ pub(crate) fn assets_answer_schema(references: &[String], images: &[i64]) -> Val
             },
             "animations": {
                 "type": "array",
-                "maxItems": MAX_RUN_ANIMATIONS,
                 "items": spec_schema(images)
             }
         }
@@ -569,7 +565,6 @@ pub(crate) fn answer_animations(answer: &Value, images: &[i64]) -> Vec<MotionSpe
         .map(|items| {
             items
                 .iter()
-                .take(MAX_RUN_ANIMATIONS)
                 .filter_map(|item| MotionSpec::from_answer(item, |id| images.contains(&id)).ok())
                 .collect()
         })

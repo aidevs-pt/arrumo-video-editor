@@ -11,7 +11,6 @@ use crate::WorkspaceStore;
 
 /// The largest module source, in bytes.
 pub const MAX_COMPONENT_SOURCE: usize = 48 * 1024;
-const MAX_OPTIONS: usize = 16;
 /// Components offered to one agent step, newest first.
 const MAX_OFFERED: usize = 24;
 
@@ -44,7 +43,6 @@ impl CanvasComponent {
         valid_slug(&self.slug)
             && !self.source.trim().is_empty()
             && self.source.len() <= MAX_COMPONENT_SOURCE
-            && self.options.len() <= MAX_OPTIONS
             && self.options.iter().all(|option| {
                 !option.name.is_empty()
                     && option.name.len() <= 40
@@ -243,7 +241,6 @@ pub(crate) fn component_schema() -> Value {
             "source": {"type": "string", "maxLength": MAX_COMPONENT_SOURCE},
             "options": {
                 "type": "array",
-                "maxItems": MAX_OPTIONS,
                 "items": {
                     "type": "object",
                     "additionalProperties": false,

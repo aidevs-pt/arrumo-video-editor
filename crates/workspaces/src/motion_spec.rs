@@ -23,20 +23,17 @@ use crate::{
     motion_effects::{Atmosphere, CountUp, Tilt},
 };
 
-pub(crate) const MAX_LAYERS: usize = 16;
-/// The most camera moves one clip layer has.
-const MAX_ZOOM_KEYS: usize = 8;
+/// The most camera moves one clip layer has: each nests one level deeper in an FFmpeg expression,
+/// which refuses nesting near 100 levels.
+const MAX_ZOOM_KEYS: usize = 80;
 const MAX_ZOOM: f64 = 3.0;
-/// The most spotlights one clip layer has.
-const MAX_SPOTLIGHTS: usize = 6;
+/// The most spotlights one clip layer has: each is an input of the run that draws the layer, and
+/// one layer is drawn in one run (see `RUN_UNITS`).
+const MAX_SPOTLIGHTS: usize = 10;
 /// How long a spotlight takes to dim the rest of the clip, and how dark it gets.
 const SPOTLIGHT_EASE: f64 = 0.3;
 const SPOTLIGHT_DIM: f64 = 0.62;
-/// How long a layer's sound-effect file may play before it fades out.
-const SOUND_ASSET_SECONDS: f64 = 4.0;
 pub(crate) const MIN_SECONDS: f64 = 1.0;
-pub(crate) const MAX_SECONDS: f64 = 20.0;
-const MAX_STORED_SECONDS: f64 = 60.0;
 pub(crate) const MAX_TEXT: usize = 240;
 /// Room a fitted box leaves above and below its text, as a fraction of the frame height.
 const FIT_PADDING: f64 = 0.03;
@@ -315,7 +312,7 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
             "glow": {"type": "boolean"},
             "count": {"type": "boolean"},
             "tilt": {"enum": ["none", "left", "right", "back"]},
-            "fitText": {"type": ["integer", "null"], "minimum": 0, "maximum": MAX_LAYERS}
+            "fitText": {"type": ["integer", "null"], "minimum": 0}
         }
     });
     if !clips.is_empty() {
@@ -407,7 +404,7 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
             "title": {"type": "string", "maxLength": 80},
             "kind": {"enum": ["animation", "transition"]},
             "usage": {"type": "string", "maxLength": 600},
-            "durationSeconds": {"type": "number", "minimum": MIN_SECONDS, "maximum": MAX_SECONDS},
+            "durationSeconds": {"type": "number", "minimum": MIN_SECONDS},
             "background": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
             "backgroundTo": optional_color,
             "atmosphere": {"enum": ["none", "rays", "aura"]},
@@ -416,7 +413,6 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
             "layers": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": MAX_LAYERS,
                 "items": layer
             }
         }
@@ -541,7 +537,6 @@ fn hex_color(value: &str) -> Option<String> {
 impl MotionSpec {
     /// Lengthens the spec to at least `seconds`, keeping layers that lasted to the end on screen.
     pub(crate) fn extend_to(&mut self, seconds: f64) {
-        let seconds = seconds.min(MAX_STORED_SECONDS);
         if seconds <= self.duration_seconds {
             return;
         }
@@ -642,15 +637,13 @@ impl MotionSpec {
         if !spec.duration_seconds.is_finite() {
             return Err(invalid);
         }
-        // Agents design up to MAX_SECONDS; narration can lengthen a stored scene further.
-        spec.duration_seconds = spec.duration_seconds.clamp(MIN_SECONDS, MAX_STORED_SECONDS);
+        spec.duration_seconds = spec.duration_seconds.max(MIN_SECONDS);
         hex_color(&spec.background).ok_or(invalid)?;
         spec.background_to = spec
             .background_to
             .filter(|color| hex_color(color).is_some());
         spec.light_color = spec.light_color.filter(|color| hex_color(color).is_some());
         let duration = spec.duration_seconds;
-        spec.layers.truncate(MAX_LAYERS);
         let check = |layer: &mut Layer| -> bool {
             layer.sound_asset_id = layer.sound_asset_id.filter(|id| sound_allowed(*id));
             layer.sound = Sound::None;
@@ -2607,7 +2600,7 @@ pub(crate) const RUN_UNITS: usize = 24;
 /// text one, and its sound effect one more.
 pub(crate) fn layer_units(layer: &Layer) -> usize {
     let picture = match layer.kind {
-        LayerType::Video => 4,
+        LayerType::Video => 4 + layer.spotlight.len(),
         _ => 1,
     };
     picture + usize::from(layer.sound_asset_id.is_some())
@@ -2773,11 +2766,12 @@ fn pass_arguments(
             let input = args.iter().filter(|arg| *arg == "-i").count();
             args.extend(["-i".to_owned(), path.to_string_lossy().into_owned()]);
             let delay = (layer.start * 1000.0).round() as u64;
+            // The sound plays to its end, fading out only if the animation ends first.
+            let fade = (duration - layer.start - 0.3).max(0.0);
             write!(
                 mix,
                 ";[{input}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,\
-                 afade=t=out:st={SOUND_ASSET_SECONDS}:d=0.3,atrim=end={:.3},adelay={delay}:all=1[fx{index}]",
-                SOUND_ASSET_SECONDS + 0.3
+                 afade=t=out:st={fade:.3}:d=0.3,adelay={delay}:all=1[fx{index}]"
             )
             .ok();
             inputs.push(format!("[fx{index}]"));
@@ -2799,7 +2793,11 @@ fn pass_arguments(
     args.extend(["-map", "[out]", "-map", "[audio]", "-t"].map(String::from));
     args.push(format!("{duration:.3}"));
     args.extend(["-r", "30", "-c:v", "libx264", "-threads", "2"].map(String::from));
-    if pass.last {
+    if pass.last && output.ends_with(".mov") {
+        // A part of a longer video keeps uncompressed sound: compressed parts each carry encoder
+        // padding, which would add up when the parts are joined and pull the sound out of sync.
+        args.extend(["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"].map(String::from));
+    } else if pass.last {
         args.extend(
             [
                 "-c:a",
@@ -2997,7 +2995,7 @@ pub(crate) fn render_spec_with_audio(
         let name = if last {
             output.to_owned()
         } else {
-            format!("{output}-run-{number}.mkv")
+            format!("{output}-run-{number}.mov")
         };
         let pass = Pass {
             layers: run.first().map_or(0..0, |(_, range)| range.clone()),
@@ -3557,7 +3555,10 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
         value["durationSeconds"] = json!(90);
         value["layers"][1]["x"] = json!(4);
         let spec = MotionSpec::from_answer(&value, |id| id == 1).unwrap();
-        assert_eq!(spec.duration_seconds, MAX_STORED_SECONDS);
+        assert_eq!(
+            spec.duration_seconds, 90.0,
+            "an animation lasts as long as it is designed"
+        );
         assert_eq!(spec.layers.len(), 2, "the unknown image is dropped");
         assert_eq!(spec.layers[1].x, 1.0);
         value["background"] = json!("red; drop");
@@ -4255,7 +4256,10 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
                 .unwrap_or(-91.0)
         };
         assert!(level(1.0) > -30.0, "the effect plays");
-        assert!(level(5.0) < -60.0, "the effect stops after its limit");
+        assert!(
+            level(5.0) > -30.0,
+            "the effect plays to its end, past a few seconds"
+        );
     }
 
     #[test]

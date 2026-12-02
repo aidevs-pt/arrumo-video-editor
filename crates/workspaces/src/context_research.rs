@@ -13,7 +13,6 @@ use crate::{
 };
 
 const AGENT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-const MAX_PROFILES: usize = 6;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct SuggestedProfile {
@@ -66,7 +65,6 @@ pub struct UnreadSource {
     pub reason: crate::source_pages::SourceProblem,
 }
 
-const MAX_COLORS: usize = 8;
 const MAX_IMAGES: usize = 24;
 
 fn answer_schema(images: &[String]) -> Value {
@@ -85,7 +83,6 @@ fn answer_schema(images: &[String]) -> Value {
             "markdown": {"type": "string", "maxLength": 12000},
             "profiles": {
                 "type": "array",
-                "maxItems": MAX_PROFILES,
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -98,7 +95,7 @@ fn answer_schema(images: &[String]) -> Value {
                     }
                 }
             },
-            "colors": {"type": "array", "maxItems": MAX_COLORS, "items": hex},
+            "colors": {"type": "array", "items": hex},
             "images": {
                 "type": "array",
                 "maxItems": MAX_IMAGES,
@@ -233,7 +230,6 @@ fn context_draft(answer: &Value, unread: Vec<UnreadSource>) -> Result<ContextDra
         .and_then(Value::as_array)
         .ok_or(invalid)?
         .iter()
-        .take(MAX_PROFILES)
         .filter_map(|profile| {
             let name = profile.get("name")?.as_str()?.trim();
             let description = profile
@@ -277,7 +273,7 @@ fn context_draft(answer: &Value, unread: Vec<UnreadSource>) -> Result<ContextDra
                 .filter_map(Value::as_str)
                 .filter_map(hex_color)
             {
-                if !colors.contains(&color) && colors.len() < MAX_COLORS {
+                if !colors.contains(&color) {
                     colors.push(color);
                 }
             }

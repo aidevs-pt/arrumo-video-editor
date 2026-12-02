@@ -298,7 +298,7 @@ fn join_segments(
         if let Some(audio) = audio {
             args.extend(["-af".into(), audio]);
         }
-        let part = output.ends_with(".mkv");
+        let part = output.ends_with(".mov");
         args.extend(
             [
                 "-c:v",
@@ -337,7 +337,7 @@ fn join_segments(
     }
     let mut list = String::new();
     for (index, (start, end)) in segments.iter().enumerate() {
-        let part = format!("{name}-part-{index}.mkv");
+        let part = format!("{name}-part-{index}.mov");
         let length = end - start;
         let fade = 0.03_f64.min(length / 4.0);
         let audio = format!(
@@ -385,7 +385,7 @@ fn join_segments(
         check,
     );
     for index in 0..segments.len() {
-        let _ = fs::remove_file(directory.join(format!("{name}-part-{index}.mkv")));
+        let _ = fs::remove_file(directory.join(format!("{name}-part-{index}.mov")));
     }
     let _ = fs::remove_file(directory.join(&manifest));
     joined
@@ -532,7 +532,12 @@ impl WorkspaceStore {
             sort_plan(&answer, &wanted, duration).map_err(|reason| StageFailure(reason.into()))?;
         renew()?;
 
-        let scratch = tempfile::tempdir()?;
+        // Beside the run's files on disk: the system's temporary folder may be held in memory.
+        let delivery = crate::delivery_directory(database, workspace_id, run_id);
+        fs::create_dir_all(&delivery)?;
+        let scratch = tempfile::Builder::new()
+            .prefix("portrait-")
+            .tempdir_in(&delivery)?;
         let master = self.render_accepted_edit(
             database,
             (workspace_id, run_id, attempt),

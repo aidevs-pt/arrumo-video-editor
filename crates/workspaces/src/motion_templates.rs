@@ -10,8 +10,6 @@ use serde_json::{Map, Value, json};
 
 use crate::motion_spec::{LayerType, MAX_TEXT, MotionSpec, clean_text};
 
-pub(crate) const MAX_INPUTS: usize = 6;
-const MAX_ADVICE: usize = 4;
 const ADVICE_LENGTH: usize = 140;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -62,8 +60,7 @@ pub(crate) fn clean_inputs(spec: &mut MotionSpec) {
     };
     let mut kept: Vec<TemplateInput> = Vec::new();
     for mut input in std::mem::take(&mut spec.inputs) {
-        if kept.len() == MAX_INPUTS
-            || !valid_key(&input.key)
+        if !valid_key(&input.key)
             || kept.iter().any(|other| other.key == input.key)
             || !used(&input.key)
         {
@@ -80,7 +77,6 @@ pub(crate) fn clean_inputs(spec: &mut MotionSpec) {
         }
         input.tips = clean_text(&input.tips, 300);
         for advice in [&mut input.dos, &mut input.donts] {
-            advice.truncate(MAX_ADVICE);
             *advice = advice
                 .iter()
                 .map(|line| clean_text(line, ADVICE_LENGTH))
@@ -311,10 +307,9 @@ fn strip_placeholders(text: &str) -> String {
 /// The JSON schema of a template's inputs, added to the animation schema where the library
 /// designs one.
 pub(crate) fn inputs_schema() -> Value {
-    let advice = json!({"type": "array", "maxItems": MAX_ADVICE, "items": {"type": "string", "maxLength": ADVICE_LENGTH}});
+    let advice = json!({"type": "array", "items": {"type": "string", "maxLength": ADVICE_LENGTH}});
     json!({
         "type": "array",
-        "maxItems": MAX_INPUTS,
         "items": {
             "type": "object",
             "additionalProperties": false,
@@ -348,7 +343,7 @@ let each video fill in what changes. Declare an input for every piece of text a 
 (a name, a step title, a figure) and write it in a text layer as {{key}}; text that never changes, \
 such as a fixed label, stays literal. Give each input a short label, kind text or number, a realistic \
 default that shows the design at its best, maxLength (the longest value the design still holds), \
-tips on what makes a good value, and up to four dos and donts. Keep keys lowercase, such as title \
+tips on what makes a good value, and its dos and donts. Keep keys lowercase, such as title \
 or step_number. Design for the longest value too: when a box is the card behind a text layer, set \
 the box's fitText to that text layer's index (its position in layers, from 0), and centre both on \
 the same y; the card then grows taller for longer text. Leave fitText null on every other layer. \

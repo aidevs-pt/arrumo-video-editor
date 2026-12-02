@@ -3,7 +3,6 @@
 //! A video without footage is storyboarded instead as animated scenes that Arrumo renders.
 
 use crate::Step;
-use crate::clip_render::MAX_PLACEMENTS;
 use std::{error::Error, io, path::Path};
 
 use rusqlite::OptionalExtension;
@@ -14,9 +13,6 @@ use crate::{
     source_transcripts::media_duration,
 };
 
-const MAX_CUTS: usize = 200;
-/// The most scenes a storyboard has; at most 20 seconds each.
-pub(crate) const MAX_SCENES: usize = 40;
 const MAX_TRANSCRIPT_CHARS: usize = 120_000;
 
 fn answer_schema(sources: &[i64]) -> Value {
@@ -29,7 +25,6 @@ fn answer_schema(sources: &[i64]) -> Value {
             "cuts": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": MAX_CUTS,
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -63,7 +58,7 @@ fn preview_edit(
     let mut kept = Vec::new();
     let mut notes = Vec::new();
     let mut origins = Vec::new();
-    for (origin, cut) in cuts.iter().take(MAX_CUTS).enumerate() {
+    for (origin, cut) in cuts.iter().enumerate() {
         let clip = cut.get("clipId").and_then(Value::as_i64).ok_or(invalid)?;
         let (_, duration, name) = clips.iter().find(|(id, _, _)| *id == clip).ok_or(invalid)?;
         let start = cut
@@ -223,13 +218,9 @@ const GRADE_GUIDE: &str = "Each attached image shows one clip, in the footage's 
      visible, such as a screen recording, a slide or text across the full width; it then sits in the frame with \
      bars.";
 
-/// The most new animations one edit of recorded footage designs for itself.
-const MAX_NEW_CUT_ANIMATIONS: usize = 4;
-
 /// Lets the agent design new animations the approved ones do not cover, numbered after them.
 fn with_new_animations_schema(mut schema: Value, spec: Value) -> Value {
-    schema["properties"]["newAnimations"] =
-        json!({"type": "array", "maxItems": MAX_NEW_CUT_ANIMATIONS, "items": spec});
+    schema["properties"]["newAnimations"] = json!({"type": "array", "items": spec});
     if let Some(required) = schema["required"].as_array_mut() {
         required.push(json!("newAnimations"));
     }
@@ -263,13 +254,16 @@ fn renumber_new_animations(answer: &mut Value, approved: usize, kept: &[Option<u
 
 /// Lets the agent place the run's approved animations: full-frame inserts before a cut (or after
 /// the last one) and overlays drawn over a cut.
-fn with_motion_schema(mut schema: Value, animations: usize) -> Value {
-    if animations == 0 {
-        return schema;
-    }
-    let index = json!({"type": "integer", "minimum": 0, "maximum": animations - 1});
+/// `animations` is how many there are, or `None` when the agent may also design new ones, whose
+/// numbers are only known once it answers.
+fn with_motion_schema(mut schema: Value, animations: Option<usize>) -> Value {
+    let index = match animations {
+        Some(0) => return schema,
+        Some(count) => json!({"type": "integer", "minimum": 0, "maximum": count - 1}),
+        None => json!({"type": "integer", "minimum": 0}),
+    };
     let place = |fields: Value, required: Value| {
-        json!({"type": "array", "maxItems": MAX_PLACEMENTS, "items": {
+        json!({"type": "array", "items": {
             "type": "object", "additionalProperties": false,
             "required": required, "properties": fields,
         }})
@@ -302,11 +296,11 @@ fn with_music_schema(mut schema: Value, tracks: &[i64], scenes: bool) -> Value {
         }
     }
     schema["properties"]["music"] = if scenes {
-        json!({"type": "array", "maxItems": MAX_MUSIC_TRACKS, "items": {
+        json!({"type": "array", "items": {
             "type": "object", "additionalProperties": false,
             "required": ["assetId", "fromScene"], "properties": {
                 "assetId": {"enum": tracks},
-                "fromScene": {"type": "integer", "minimum": 0, "maximum": MAX_SCENES},
+                "fromScene": {"type": "integer", "minimum": 0},
             },
         }})
     } else {
@@ -321,9 +315,6 @@ fn with_music_schema(mut schema: Value, tracks: &[i64], scenes: bool) -> Value {
     schema
 }
 
-/// The most music tracks one video changes between.
-const MAX_MUSIC_TRACKS: usize = 4;
-
 /// Records the background tracks the agent chose, if they are ones it was offered: the first
 /// plays from the start and each later one takes over from its scene.
 fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
@@ -331,7 +322,6 @@ fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
         .as_array()
         .into_iter()
         .flatten()
-        .take(MAX_MUSIC_TRACKS)
         .filter_map(|track| {
             let id = track["assetId"].as_i64().filter(|id| tracks.contains(id))?;
             Some((track["fromScene"].as_u64().unwrap_or(0), id))
@@ -397,12 +387,9 @@ fn approved_tracks(plan: Option<&Value>) -> Vec<(i64, Value)> {
     tracks
 }
 
-/// The most voice-over lines one edit of recorded footage has.
-const MAX_VOICE_LINES: usize = 20;
-
 /// Lets the agent lay sound effects and voice-over lines over the cuts of recorded footage.
 fn with_cue_schema(mut schema: Value, sounds: &[i64], voice: bool) -> Value {
-    let mut add = |key: &str, items: usize, fields: Value| {
+    let mut add = |key: &str, fields: Value| {
         let mut required = vec![json!("cut"), json!("atSeconds")];
         required.extend(
             fields
@@ -416,7 +403,7 @@ fn with_cue_schema(mut schema: Value, sounds: &[i64], voice: bool) -> Value {
         for (name, field) in fields.as_object().into_iter().flatten() {
             properties[name] = field.clone();
         }
-        schema["properties"][key] = json!({"type": "array", "maxItems": items, "items": {
+        schema["properties"][key] = json!({"type": "array", "items": {
             "type": "object", "additionalProperties": false,
             "required": required, "properties": properties,
         }});
@@ -425,16 +412,11 @@ fn with_cue_schema(mut schema: Value, sounds: &[i64], voice: bool) -> Value {
         }
     };
     if !sounds.is_empty() {
-        add(
-            "soundEffects",
-            crate::clip_render::MAX_CUES - MAX_VOICE_LINES,
-            json!({"assetId": {"enum": sounds}}),
-        );
+        add("soundEffects", json!({"assetId": {"enum": sounds}}));
     }
     if voice {
         add(
             "voiceOver",
-            MAX_VOICE_LINES,
             json!({"text": {"type": "string", "maxLength": MAX_NARRATION}}),
         );
     }
@@ -459,7 +441,6 @@ fn place_cues(edit: &mut Value, answer: &Value, sounds: &[i64]) {
     let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
     let effects: Vec<Value> = list("soundEffects")
         .iter()
-        .take(crate::clip_render::MAX_CUES - MAX_VOICE_LINES)
         .filter_map(|entry| {
             let asset = entry["assetId"].as_i64().filter(|id| sounds.contains(id))?;
             let (cut, at_ms) = place(entry)?;
@@ -468,7 +449,6 @@ fn place_cues(edit: &mut Value, answer: &Value, sounds: &[i64]) {
         .collect();
     let lines: Vec<Value> = list("voiceOver")
         .iter()
-        .take(MAX_VOICE_LINES)
         .filter_map(|entry| {
             let text: String = entry["text"]
                 .as_str()?
@@ -515,7 +495,6 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
     let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
     let inserts: Vec<Value> = list("inserts")
         .iter()
-        .take(MAX_PLACEMENTS)
         .filter_map(|entry| {
             let animation = valid(entry)?;
             let before = entry["beforeCut"].as_u64()? as usize;
@@ -529,7 +508,6 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
         .collect();
     let overlays: Vec<Value> = list("overlays")
         .iter()
-        .take(MAX_PLACEMENTS)
         .filter_map(|entry| {
             let animation = valid(entry)?;
             let cut = kept(entry["cut"].as_u64()? as usize)?;
@@ -559,7 +537,9 @@ fn with_narration(mut scene: Value) -> Value {
     scene
 }
 
-const MAX_NARRATION: usize = 600;
+/// The longest narration or voice-over line read in one speech request: the shortest limit among
+/// speech providers (4,096 characters at OpenAI), so no provider refuses a line.
+const MAX_NARRATION: usize = 4000;
 
 fn storyboard(
     answer: &Value,
@@ -573,7 +553,6 @@ fn storyboard(
         .and_then(Value::as_array)
         .ok_or("The agent's storyboard did not follow the expected structure")?
         .iter()
-        .take(MAX_SCENES)
         .filter_map(|scene| {
             let spec = crate::motion_spec::MotionSpec::from_answer_with_media(
                 scene,
@@ -670,7 +649,7 @@ impl WorkspaceStore {
             let long = audio
                 .seconds
                 .is_some_and(|seconds| seconds > crate::motion_design::MAX_SOUND_SECONDS);
-            if long && tracks.len() < 12 && !tracks.iter().any(|(id, _)| *id == audio.id) {
+            if long && !tracks.iter().any(|(id, _)| *id == audio.id) {
                 tracks.push((
                     audio.id,
                     json!({"assetId": audio.id, "name": audio.name, "notes": audio.notes,
@@ -962,7 +941,6 @@ impl WorkspaceStore {
                 "scenes": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": MAX_SCENES,
                     "items": with_narration(crate::motion_spec::spec_schema_with_media(&image_ids, &clip_ids, &sound_ids))
                 }
             }
@@ -1279,7 +1257,7 @@ impl WorkspaceStore {
         let new_spec =
             crate::motion_spec::spec_schema_with_media(&image_ids, &clip_ids, &sound_ids);
         prompt.push_str(&format!(
-            "\n\nYou may also design up to {MAX_NEW_CUT_ANIMATIONS} new animations this cut needs that the \
+            "\n\nYou may also design the new animations this cut needs that the \
              approved ones do not cover, such as a lower third naming a speaker, a callout for a key number or \
              a title the creator's notes ask for. Put them in newAnimations and place them like approved ones: \
              the first new one is animation {first}, the next {second}, and so on. Design for the footage's frame \
@@ -1310,10 +1288,8 @@ impl WorkspaceStore {
         let mut schema = with_cue_schema(
             with_music_schema(
                 with_new_animations_schema(
-                    with_motion_schema(
-                        answer_schema(&sources),
-                        approved_count + MAX_NEW_CUT_ANIMATIONS,
-                    ),
+                    // New animations number after the approved ones, as many as the cut needs.
+                    with_motion_schema(answer_schema(&sources), None),
                     new_spec.clone(),
                 ),
                 &track_ids,
@@ -1374,7 +1350,6 @@ impl WorkspaceStore {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        designed.truncate(MAX_NEW_CUT_ANIMATIONS);
         if !designed.is_empty() {
             let fonts = self.run_brand_kit(&root, workspace_id, run_id)?;
             self.review_motion_answers(
@@ -1738,9 +1713,10 @@ mod tests {
             json!([{"animation": 3, "cut": 0, "atSeconds": 1}])
         );
         let schema = with_new_animations_schema(answer_schema(&[1]), json!({"type": "object"}));
-        assert_eq!(
-            schema["properties"]["newAnimations"]["maxItems"],
-            json!(MAX_NEW_CUT_ANIMATIONS)
+        assert!(
+            schema["properties"]["newAnimations"]
+                .get("maxItems")
+                .is_none()
         );
         assert!(
             schema["required"]
@@ -1777,13 +1753,13 @@ mod tests {
             edit["motion_overlays"],
             json!([{"cut": 1, "animation": 1, "at_ms": 500}])
         );
-        let schema = with_motion_schema(answer_schema(&[1]), 2);
+        let schema = with_motion_schema(answer_schema(&[1]), Some(2));
         assert_eq!(
             schema["required"],
             json!(["summary", "cuts", "inserts", "overlays"])
         );
         assert_eq!(
-            with_motion_schema(answer_schema(&[1]), 0),
+            with_motion_schema(answer_schema(&[1]), Some(0)),
             answer_schema(&[1])
         );
     }
