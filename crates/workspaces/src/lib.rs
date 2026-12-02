@@ -23,6 +23,7 @@ mod agent_work;
 mod asset_cleanup;
 mod canvas_components;
 mod canvas_render;
+mod footage_audio;
 mod footage_cleanup;
 mod motion_versions;
 pub use agent_cli::AGENT_RUN_MARK;

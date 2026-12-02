@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::WorkspaceStore;
 
 mod app_data;
+mod argument_check;
 mod assets;
 mod generation;
 mod jobs;
@@ -82,10 +83,29 @@ pub(crate) fn invoke(
     {
         return Some(Err(Cow::Owned(error.to_string())));
     }
-    if let Some(result) = assets::call_generation(store, database, name, &arguments) {
-        return Some(result);
+    let result = match assets::call_generation(store, database, name, &arguments) {
+        Some(result) => result,
+        None => invoke_static(store, database, name, arguments.clone())?.map_err(Cow::Borrowed),
+    };
+    Some(result.map_err(|error| explain_arguments(name, &arguments, error)))
+}
+
+/// Adds which argument was wrong to a tool's fixed "Invalid … arguments" answer.
+fn explain_arguments(
+    name: &str,
+    arguments: &Map<String, Value>,
+    error: Cow<'static, str>,
+) -> Cow<'static, str> {
+    if !(error.starts_with("Invalid ") && error.ends_with(" arguments")) {
+        return error;
     }
-    invoke_static(store, database, name, arguments).map(|result| result.map_err(Cow::Borrowed))
+    definitions()
+        .iter()
+        .find(|tool| tool["name"] == name)
+        .and_then(|tool| argument_check::problem(&tool["inputSchema"], arguments))
+        .map_or(error.clone(), |problem| {
+            format!("{error}: {problem}").into()
+        })
 }
 
 fn invoke_static(

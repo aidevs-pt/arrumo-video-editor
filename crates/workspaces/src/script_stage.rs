@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use crate::{AgentPlugin, ProductionStage, WorkspaceStore};
 
 pub(crate) const AGENT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-const MAX_SECTIONS: usize = 40;
 /// Keeps the whole prompt well inside what agents accept in one turn.
 pub(crate) const MAX_TRANSCRIPT_CHARS: usize = 120_000;
 
@@ -34,7 +33,6 @@ fn answer_schema() -> Value {
             "sections": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": MAX_SECTIONS,
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -70,7 +68,7 @@ fn script_result(answer: &Value, agent: &str) -> Result<Value, &'static str> {
         .get("sections")
         .and_then(Value::as_array)
         .ok_or(invalid)?;
-    if sections.is_empty() || sections.len() > MAX_SECTIONS {
+    if sections.is_empty() {
         return Err(invalid);
     }
     let mut markdown = String::new();

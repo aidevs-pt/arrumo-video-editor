@@ -96,7 +96,7 @@ export function AgentSettingsPage() {
           return (
             <Link key={key} href={settingsHref(key)} aria-current={active ? "page" : undefined}
               ref={active ? (link) => link?.scrollIntoView({ inline: "nearest", block: "nearest" }) : undefined}
-              className={cn("relative isolate flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
+              className={cn("relative isolate flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground")}>
               {active && <motion.span layoutId="settings-section-pill" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-selected"
                 transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}

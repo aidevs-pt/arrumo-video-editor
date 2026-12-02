@@ -16,7 +16,6 @@ use crate::{
 };
 
 const MAX_LIBRARY: i64 = 300;
-const MAX_PLACEMENTS: usize = 100;
 /// Library animations whose design the agent sees as a style example, newest first.
 const MAX_DESIGNS: usize = 6;
 /// A saved design longer than this is left out rather than crowding the prompt.
@@ -111,7 +110,7 @@ fn asset_plan(
         .and_then(Value::as_array)
         .ok_or(invalid)?;
     let mut plan = Vec::new();
-    for placement in placements.iter().take(MAX_PLACEMENTS) {
+    for placement in placements {
         let reference = placement
             .get("reference")
             .and_then(Value::as_str)
@@ -233,7 +232,7 @@ fn plan_prompt(
          values for that use, following each input's tips, dos and donts and staying within its maxLength. \
          One without inputs plays exactly as saved, so never place one whose text does not fit this video. \
          Give an empty values list for everything else.\n\
-         Then design up to {max} new animations or transitions this video needs that the library does not already have, \
+         Then design the new animations or transitions this video needs that the library does not already have, \
          such as a title card, lower thirds, key-point callouts, a chart or list reveal, or an end card. {footage}\
          Library animations with a design show the creator's house style: when a new animation does a similar job, \
          such as a lower third with this video's words, follow that design's layout, colors, fonts and timing.\n\
@@ -247,7 +246,6 @@ fn plan_prompt(
             &["visuals", "animation", "direction", "platforms"],
             &video_kinds
         ),
-        max = crate::motion_design::MAX_RUN_ANIMATIONS,
         footage = if recorded {
             "They play over or between the recorded footage, so design for the footage's frame. Return none when the footage alone is better. "
         } else {
