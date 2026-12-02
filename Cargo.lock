@@ -262,6 +262,9 @@ dependencies = [
  "tiny_http",
  "tokio",
  "uuid",
+ "webkit2gtk",
+ "webview2-com",
+ "windows-core",
  "zeroize",
 ]
 

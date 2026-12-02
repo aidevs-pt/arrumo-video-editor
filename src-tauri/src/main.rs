@@ -29,6 +29,7 @@ mod profiles;
 #[cfg(unix)]
 mod shell_path;
 mod updates;
+mod web_recovery;
 #[cfg(windows)]
 mod windows_path;
 
@@ -1882,7 +1883,15 @@ fn main() {
         // Usage only: errors and crashes go to the crash reporter.
         builder = builder.plugin(tauri_plugin_aptabase::Builder::new(key).build());
     }
+    // WebKit on macOS reports a stopped page only through the builder.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.on_web_content_process_terminate(|webview| {
+            web_recovery::recover(webview, web_recovery::Failure::Page, "terminated", None);
+        });
+    }
     builder
+        .plugin(web_recovery::plugin())
         .plugin(launch_options())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
