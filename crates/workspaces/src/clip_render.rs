@@ -499,33 +499,74 @@ fn cue_position(cue: &AudioCue, clips: &[RenderClip]) -> Option<(usize, f64)> {
 /// The most voice-over lines and sound effects one edit lays.
 pub(crate) const MAX_CUES: usize = 40;
 
-/// The `filter_complex` that lays cues, given as (start in seconds, whether it is a voice) for
-/// inputs `1..`, over input 0's audio into `[audio]`. Voices are levelled like speech, and the
-/// footage's own sound gives way under them; effects sit below speech, cut after a few seconds.
-fn cue_mix(cues: &[(f64, bool)]) -> String {
+/// How a laid sound is levelled: a voice-over line or a sound effect, or a premix of either kind
+/// already levelled (see `CUE_BATCH`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum CueSound {
+    Voice,
+    Effect,
+    Voices,
+    Effects,
+}
+
+impl CueSound {
+    fn voice(self) -> bool {
+        matches!(self, Self::Voice | Self::Voices)
+    }
+
+    /// Voices are levelled like speech; effects sit below speech and play to their end.
+    fn level(self) -> &'static str {
+        match self {
+            Self::Voice => "loudnorm=I=-16:TP=-2:LRA=11,aresample=48000",
+            Self::Effect => "volume=-8dB",
+            Self::Voices | Self::Effects => "anull",
+        }
+    }
+}
+
+/// The most sounds one FFmpeg run opens to lay them: each input holds its own decoder and queue.
+/// More are premixed in batches into one voice track and one effects track the video's length,
+/// which mixes to the same sound because mixing only adds.
+const CUE_BATCH: usize = 20;
+
+/// Each cue levelled and delayed to its start, from input `index + 1`, labelled `[c{index}]`.
+fn cue_chains(cues: &[(f64, CueSound)], graph: &mut String) {
+    let stereo = "aformat=sample_rates=48000:channel_layouts=stereo";
+    for (index, &(at, sound)) in cues.iter().enumerate() {
+        let delay = (at.max(0.0) * 1000.0).round() as u64;
+        graph.push_str(&format!(
+            "[{input}:a:0]{stereo},{level},{stereo},adelay=delays={delay}:all=1[c{index}];",
+            input = index + 1,
+            level = sound.level(),
+        ));
+    }
+}
+
+/// The graph that sums cues (inputs `1..`) over input 0, a silent bed the video's length, into
+/// `[audio]` the bed's length.
+fn premix_graph(cues: &[(f64, CueSound)]) -> String {
+    let mut graph = String::new();
+    cue_chains(cues, &mut graph);
+    let labels: String = (0..cues.len()).map(|index| format!("[c{index}]")).collect();
+    graph.push_str(&format!(
+        "[0:a:0]{labels}amix=inputs={}:normalize=0:duration=first[audio]",
+        cues.len() + 1
+    ));
+    graph
+}
+
+/// The `filter_complex` that lays cues for inputs `1..` over input 0's audio into `[audio]`.
+/// The footage's own sound gives way under voices.
+fn cue_mix(cues: &[(f64, CueSound)]) -> String {
     let stereo = "aformat=sample_rates=48000:channel_layouts=stereo";
     let mut graph = format!("[0:a:0]{stereo}[base];");
+    cue_chains(cues, &mut graph);
     let (mut voices, mut effects) = (Vec::new(), Vec::new());
-    for (index, &(at, voice)) in cues.iter().enumerate() {
-        let delay = (at.max(0.0) * 1000.0).round() as u64;
-        let level = if voice {
-            "loudnorm=I=-16:TP=-2:LRA=11,aresample=48000".to_owned()
+    for (index, (_, sound)) in cues.iter().enumerate() {
+        if sound.voice() {
+            voices.push(format!("c{index}"));
         } else {
-            format!(
-                "atrim=0:{seconds},afade=t=out:st={fade}:d=0.5,volume=-8dB",
-                seconds = crate::motion_design::MAX_SOUND_SECONDS,
-                fade = crate::motion_design::MAX_SOUND_SECONDS - 0.5,
-            )
-        };
-        let label = format!("c{index}");
-        graph.push_str(&format!(
-            "[{input}:a:0]{stereo},{level},{stereo},adelay=delays={delay}:all=1[{label}];",
-            input = index + 1
-        ));
-        if voice {
-            voices.push(label);
-        } else {
-            effects.push(label);
+            effects.push(format!("c{index}"));
         }
     }
     let mut parts = Vec::new();
@@ -1809,26 +1850,59 @@ impl ActiveRender<'_> {
                 ),
                 None => fit_filter(*width, *height),
             };
+            let overlays: Vec<(&MotionSpec, f64)> = motion.overlays_on(index).collect();
+            let specs: Vec<&MotionSpec> = overlays.iter().map(|(spec, _)| *spec).collect();
+            // The first run also opens the footage at full speed and its sound; later runs open
+            // the previous run's video on one decoding thread.
+            let runs = crate::motion_spec::plan_runs(&specs, 10, 3);
+            let count = runs.len();
+            let run_name = |run: usize| {
+                if run + 1 == count {
+                    filename.clone()
+                } else {
+                    format!("clip-{id}-{index}-run-{run}.mkv")
+                }
+            };
+            let draw = |run: &[(usize, std::ops::Range<usize>)],
+                            first_input: usize,
+                            graph: &mut String,
+                            inputs: &mut Vec<String>|
+             -> io::Result<String> {
+                let mut video = "base".to_owned();
+                for (number, layers) in run {
+                    let (spec, at) = overlays[*number];
+                    let first = first_input + inputs.iter().filter(|arg| *arg == "-i").count();
+                    video = overlay_graph(
+                        spec,
+                        (*width, *height),
+                        scratch,
+                        &format!("o{index}x{number}"),
+                        at,
+                        &video,
+                        (first, layers.clone()),
+                        graph,
+                        inputs,
+                        &images,
+                        &fonts,
+                    )?;
+                }
+                Ok(video)
+            };
+            // Runs before the last keep near-lossless picture and uncompressed sound.
+            let encoding = |last: bool| -> Vec<&str> {
+                let mut args = vec!["-c:v", "libx264", "-threads", "2", "-pix_fmt", pixel_format];
+                if last {
+                    args.extend(["-c:a", "aac"]);
+                } else {
+                    args.extend(["-crf", "12", "-c:a", "pcm_s16le"]);
+                }
+                args.extend(["-ar", "48000", "-ac", "2", "-y"]);
+                args
+            };
             let mut graph = format!("[0:v]{grade}{filter}[base];");
-            let mut video = "base".to_owned();
             let mut inputs = Vec::new();
-            for (number, (spec, at)) in motion.overlays_on(index).enumerate() {
-                let first_input = if audio_source == "0:a:0" { 1 } else { 2 }
-                    + inputs.iter().filter(|arg| *arg == "-i").count();
-                video = overlay_graph(
-                    spec,
-                    (*width, *height),
-                    scratch,
-                    &format!("o{index}x{number}"),
-                    at,
-                    &video,
-                    first_input,
-                    &mut graph,
-                    &mut inputs,
-                    &images,
-                    &fonts,
-                )?;
-            }
+            let first_input = if audio_source == "0:a:0" { 1 } else { 2 };
+            let video = draw(&runs[0], first_input, &mut graph, &mut inputs)?;
             graph.push_str(&format!("[{video}]null[video]"));
             command.args(&inputs).current_dir(scratch);
             if let Some(cut) = &clip.cut {
@@ -1838,33 +1912,52 @@ impl ActiveRender<'_> {
                 || "apad".to_owned(),
                 |cut| cut_audio_filter(cut.end_ms - cut.start_ms),
             );
+            let graph = crate::motion_spec::graph_argument(
+                scratch,
+                &format!("clip-{id}-{index}-0"),
+                graph,
+            )?;
             command
-                .args([
-                    "-map",
-                    "[video]",
-                    "-map",
-                    audio_source,
-                    "-filter_complex",
-                    &graph,
-                    "-af",
-                    &audio_filter,
-                    "-shortest",
-                    "-c:v",
-                    "libx264",
-                    "-threads",
-                    "2",
-                    "-pix_fmt",
-                    pixel_format,
-                    "-c:a",
-                    "aac",
-                    "-ar",
-                    "48000",
-                    "-ac",
-                    "2",
-                    "-y",
-                ])
-                .arg(scratch.join(&filename));
+                .args(["-map", "[video]", "-map", audio_source])
+                .args(&graph)
+                .args(["-af", &audio_filter, "-shortest"])
+                .args(encoding(count == 1))
+                .arg(scratch.join(run_name(0)));
             self.run(&mut command, "normalizing a source clip")?;
+            for (number, run) in runs.iter().enumerate().skip(1) {
+                let previous = scratch.join(run_name(number - 1));
+                let mut graph = "[0:v]null[base];".to_owned();
+                let mut inputs = Vec::new();
+                let video = draw(run, 1, &mut graph, &mut inputs)?;
+                graph.push_str(&format!("[{video}]null[video]"));
+                let graph = crate::motion_spec::graph_argument(
+                    scratch,
+                    &format!("clip-{id}-{index}-{number}"),
+                    graph,
+                )?;
+                let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+                command
+                    .args([
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-filter_threads",
+                        "1",
+                        "-threads",
+                        "1",
+                        "-i",
+                    ])
+                    .arg(&previous)
+                    .args(&inputs)
+                    .current_dir(scratch)
+                    .args(["-map", "[video]", "-map", "0:a:0"])
+                    .args(&graph)
+                    .args(encoding(number + 1 == count))
+                    .arg(scratch.join(run_name(number)));
+                let made = self.run(&mut command, "drawing animations over a source clip");
+                let _ = fs::remove_file(previous);
+                made?;
+            }
             let length = probe_duration(&scratch.join(&filename))?;
             spans.push((start, length));
             parts.push(length);
@@ -1938,19 +2031,114 @@ impl ActiveRender<'_> {
                 "-i",
             ])
             .arg(input);
-        for (_, cue) in cues {
-            command.arg("-i").arg(&cue.path);
+        let mut laid: Vec<(f64, CueSound, PathBuf)> = cues
+            .iter()
+            .map(|(at, cue)| {
+                let sound = if cue.voice {
+                    CueSound::Voice
+                } else {
+                    CueSound::Effect
+                };
+                (*at, sound, cue.path.clone())
+            })
+            .collect();
+        let directory = output.parent().unwrap_or(Path::new("."));
+        if laid.len() > CUE_BATCH {
+            let seconds = probe_duration(input)?;
+            let mut tracks = Vec::new();
+            for (voice, kind, name) in [
+                (true, CueSound::Voices, "voices"),
+                (false, CueSound::Effects, "effects"),
+            ] {
+                let group: Vec<_> = laid
+                    .iter()
+                    .filter(|(_, sound, _)| sound.voice() == voice)
+                    .cloned()
+                    .collect();
+                if !group.is_empty() {
+                    let track = self.premix(group, kind, seconds, directory, name)?;
+                    tracks.push((0.0, kind, track));
+                }
+            }
+            laid = tracks;
         }
-        let timing: Vec<(f64, bool)> = cues.iter().map(|(at, cue)| (*at, cue.voice)).collect();
+        for (_, _, path) in &laid {
+            command.arg("-i").arg(path);
+        }
+        let timing: Vec<(f64, CueSound)> =
+            laid.iter().map(|(at, sound, _)| (*at, *sound)).collect();
+        let graph = crate::motion_spec::graph_argument(directory, "cues", cue_mix(&timing))?;
         self.run(
             command
-                .arg("-filter_complex")
-                .arg(cue_mix(&timing))
+                .args(&graph)
                 .args(["-map", "0:v:0", "-map", "[audio]", "-c:v", "copy"])
                 .args(["-c:a", "aac", "-ar", "48000", "-ac", "2", "-y"])
                 .arg(output),
             "laying voice-over and sound effects",
         )
+    }
+
+    /// Sums `cues` into one track of `kind`, `seconds` long, in batches of `CUE_BATCH`, and returns
+    /// its file.
+    fn premix(
+        &self,
+        mut cues: Vec<(f64, CueSound, PathBuf)>,
+        kind: CueSound,
+        seconds: f64,
+        directory: &Path,
+        name: &str,
+    ) -> Result<PathBuf, Box<dyn Error>> {
+        let mut round = 0;
+        loop {
+            let mut made = Vec::new();
+            for (number, batch) in cues.chunks(CUE_BATCH).enumerate() {
+                let track = directory.join(format!("{name}-{round}-{number}.wav"));
+                let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+                command
+                    .args(["-nostdin", "-v", "error", "-f", "lavfi", "-t"])
+                    .arg(format!("{seconds:.3}"))
+                    .args(["-i", "anullsrc=r=48000:cl=stereo"]);
+                for (_, _, path) in batch {
+                    command.arg("-i").arg(path);
+                }
+                let timing: Vec<(f64, CueSound)> =
+                    batch.iter().map(|(at, sound, _)| (*at, *sound)).collect();
+                let graph = crate::motion_spec::graph_argument(
+                    directory,
+                    &format!("{name}-{round}-{number}"),
+                    premix_graph(&timing),
+                )?;
+                self.run(
+                    command
+                        .args(&graph)
+                        .args([
+                            "-map",
+                            "[audio]",
+                            "-c:a",
+                            "pcm_s16le",
+                            "-ar",
+                            "48000",
+                            "-ac",
+                            "2",
+                            "-y",
+                        ])
+                        .arg(&track),
+                    "premixing voice-over and sound effects",
+                )?;
+                made.push((0.0, kind, track));
+            }
+            // Earlier rounds' premixes are summed now; the cues' own files stay.
+            if round > 0 {
+                for (_, _, path) in &cues {
+                    let _ = fs::remove_file(path);
+                }
+            }
+            if made.len() == 1 {
+                return Ok(made.remove(0).2);
+            }
+            cues = made;
+            round += 1;
+        }
     }
 
     /// Loops `music` under the mastered speech at a background level, lowered about 10 dB while
@@ -2393,14 +2581,17 @@ mod tests {
 
     #[test]
     fn cues_duck_the_footage_under_voice_and_keep_its_length() {
-        let graph = super::cue_mix(&[(1.0, true), (0.25, false)]);
+        let graph = super::cue_mix(&[
+            (1.0, super::CueSound::Voice),
+            (0.25, super::CueSound::Effect),
+        ]);
         assert!(graph.contains("[1:a:0]") && graph.contains("adelay=delays=1000:all=1[c0]"));
         assert!(graph.contains("adelay=delays=250:all=1[c1]"));
         assert!(graph.contains("[base][key]sidechaincompress"));
         assert!(
             graph.ends_with("[ducked][voice][c1]amix=inputs=3:normalize=0:duration=first[audio]")
         );
-        let effects_only = super::cue_mix(&[(0.0, false)]);
+        let effects_only = super::cue_mix(&[(0.0, super::CueSound::Effect)]);
         assert!(!effects_only.contains("sidechaincompress"));
         assert!(
             effects_only.ends_with("[base][c0]amix=inputs=2:normalize=0:duration=first[audio]")
