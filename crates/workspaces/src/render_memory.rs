@@ -281,7 +281,7 @@ fn total_memory_megabytes() -> Option<u64> {
         };
         // SAFETY: `status` is a valid MEMORYSTATUSEX with its length set, as the call requires.
         (unsafe { GlobalMemoryStatusEx(&mut status) } != 0)
-            .then(|| status.ullTotalPhys / (1024 * 1024))
+            .then_some(status.ullTotalPhys / (1024 * 1024))
     }
     #[cfg(not(any(unix, windows)))]
     None
