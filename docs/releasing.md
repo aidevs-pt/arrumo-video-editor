@@ -63,6 +63,8 @@ Installed copies of Arrumo read `latest.json` from the latest release, check its
 
 Each release writes its notes from the [Conventional Commits](https://www.conventionalcommits.org/) since the previous release tag (`scripts/release-notes.mjs`): `feat` commits under **New**, `fix` and `perf` under **Fixes**, in the words of the commit subject. Other types, such as `docs`, `ci` and `test`, are left out. The notes go at the top of `CHANGELOG.md` in the release commit, into the GitHub release, and into `latest.json`, so the update dialog shows them with a link to the release page. Write commit subjects for the people who use Arrumo.
 
+A squash merge keeps only the pull request's title, so a pull request that bundles several changes under a title that isn't a Conventional Commit adds nothing. List those changes in `release-notes/<version>.md` before releasing, one Conventional Commit subject per line, such as `feat: Portrait cuts can join any number of parts of the source (#187)`. They're read the same way as commit subjects.
+
 ## Messages to everyone using Arrumo
 
 To tell everyone something at their next launch, such as asking people on a broken version to update by hand, run **Actions › Announcements** with **add**. Give a new id (ids are never reused), the English text (Spanish and Portuguese are optional, and English is shown where a translation is missing), an optional `https://` link, and optionally the versions it applies to: from `from` up to, but not including, `before`. Run it again with **remove** and the id once the message no longer applies.
