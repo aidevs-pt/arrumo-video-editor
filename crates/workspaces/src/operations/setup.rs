@@ -515,12 +515,14 @@ pub(super) fn call(
                 .map_err(|_| "Could not list workspace feedback")
         }),
         "add_workspace_feedback" => parse(arguments).and_then(|args: FeedbackInput| {
+            feedback_text(&args.title, &args.markdown)?;
             store
                 .add_workspace_feedback(args.workspace_id, &args.title, &args.markdown)
                 .map(|card| json!({"card": card}))
-                .map_err(|_| "Could not add workspace feedback")
+                .map_err(|error| feedback_error(&error, "Could not add workspace feedback"))
         }),
         "update_workspace_feedback" => parse(arguments).and_then(|args: UpdateFeedbackInput| {
+            feedback_text(&args.title, &args.markdown)?;
             store
                 .update_workspace_feedback(
                     args.workspace_id,
@@ -529,7 +531,7 @@ pub(super) fn call(
                     &args.markdown,
                 )
                 .map(|card| json!({"card": card}))
-                .map_err(|_| "Could not update workspace feedback")
+                .map_err(|error| feedback_error(&error, "Could not update workspace feedback"))
         }),
         "remove_workspace_feedback" => parse(arguments).and_then(|args: FeedbackIdInput| {
             store
@@ -560,6 +562,30 @@ pub(super) fn call(
         }),
         _ => return None,
     })
+}
+
+/// What the feedback table refuses, said before it refuses it.
+fn feedback_text(title: &str, markdown: &str) -> Result<(), &'static str> {
+    if title.trim().is_empty() || title.contains('\0') {
+        return Err("The feedback title can't be blank");
+    }
+    if markdown.trim().is_empty() {
+        return Err("The feedback guidance (markdown) can't be blank");
+    }
+    Ok(())
+}
+
+fn feedback_error(error: &rusqlite::Error, fallback: &'static str) -> &'static str {
+    match error.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
+            "Arrumo's database is busy with other work. Try again in a moment"
+        }
+        Some(rusqlite::ErrorCode::ConstraintViolation) => "No workspace has that workspaceId",
+        _ if matches!(error, rusqlite::Error::QueryReturnedNoRows) => {
+            "This workspace has no feedback card with that feedbackId"
+        }
+        _ => fallback,
+    }
 }
 
 fn parse<T: DeserializeOwned>(arguments: &Map<String, Value>) -> Result<T, &'static str> {

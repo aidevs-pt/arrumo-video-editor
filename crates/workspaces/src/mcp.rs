@@ -228,6 +228,48 @@ mod tests {
     }
 
     #[test]
+    fn refused_feedback_says_what_to_fix() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let mut say = |arguments: Value| {
+            let answer = call_tool(
+                &mut store,
+                &database,
+                ToolCall {
+                    name: "add_workspace_feedback".into(),
+                    arguments: arguments.as_object().unwrap().clone(),
+                },
+            )
+            .unwrap();
+            answer["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        assert!(
+            say(json!({"workspaceId": workspace, "title": "Pacing", "content": "Cut silences"}))
+                .ends_with("`markdown` is missing")
+        );
+        assert!(
+            say(
+                json!({"workspaceId": workspace, "title": "Pacing", "markdown": "Cut", "tags": []})
+            )
+            .contains("`tags` is not an argument of this tool")
+        );
+        assert_eq!(
+            say(json!({"workspaceId": workspace, "title": "  ", "markdown": "Cut silences"})),
+            "The feedback title can't be blank"
+        );
+        assert_eq!(
+            say(json!({"workspaceId": 999, "title": "Pacing", "markdown": "Cut silences"})),
+            "No workspace has that workspaceId"
+        );
+        assert!(
+            say(json!({"workspaceId": workspace, "title": "Pacing", "markdown": "Cut silences"}))
+                .contains("\"title\":\"Pacing\"")
+        );
+    }
+
+    #[test]
     fn imports_context_suggestions_like_the_desktop() {
         let temp = tempfile::tempdir().unwrap();
         let database = temp.path().join("studio.sqlite");
