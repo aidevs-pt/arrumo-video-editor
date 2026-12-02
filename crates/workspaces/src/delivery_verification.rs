@@ -270,7 +270,7 @@ fn probe(
             "json",
         ])
         .args(selection)
-        .arg(path.canonicalize().io_step("Resolving a path")?)
+        .arg(dunce::canonicalize(&path).io_step("Resolving a path")?)
         .launch_output()?;
     if !output.status.success() || !output.stderr.is_empty() {
         return Err(io::Error::other(format!("Could not verify {filename}")));
@@ -380,7 +380,7 @@ impl WorkspaceStore {
             return Err(io::Error::other("Expected a regular MP4 variant file").into());
         }
         let digest = variant_digest(source)?;
-        let database = database.canonicalize().io_step("Resolving a path")?;
+        let database = dunce::canonicalize(database).io_step("Resolving a path")?;
         let media_root = crate::asset_root(&database);
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         let delivery = self.verified_delivery(workspace_id, run_id)?;
@@ -542,7 +542,7 @@ pub(crate) fn managed_delivery_file(
     filename: &str,
 ) -> io::Result<PathBuf> {
     let path = delivery_directory(
-        &database.canonicalize().io_step("Resolving a path")?,
+        &dunce::canonicalize(database).io_step("Resolving a path")?,
         workspace_id,
         run_id,
     )

@@ -92,7 +92,7 @@ impl SupplementalMedia {
         workspace_id: i64,
     ) -> std::io::Result<std::path::PathBuf> {
         let file = crate::asset_path(
-            &crate::asset_root(&database.canonicalize().io_step("Resolving a path")?),
+            &crate::asset_root(&dunce::canonicalize(database).io_step("Resolving a path")?),
             workspace_id,
             self.asset_id,
         );

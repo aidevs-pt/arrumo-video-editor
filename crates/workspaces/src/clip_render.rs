@@ -749,9 +749,8 @@ impl WorkspaceStore {
             )?;
             let delivery = delivery_directory(database, workspace_id, run_id);
             fs::create_dir_all(&delivery).step("Creating the delivery folder")?;
-            let delivery = delivery
-                .canonicalize()
-                .step("Resolving the delivery folder")?;
+            // Plain Windows paths: FFmpeg can't find concat entries next to a `\\?\` path.
+            let delivery = dunce::canonicalize(&delivery).step("Resolving the delivery folder")?;
             let scratch = delivery.join(format!("render-attempt-{attempt}"));
             fs::create_dir(&scratch).step("Creating the render folder")?;
             tx.commit()?;
@@ -1103,8 +1102,7 @@ impl WorkspaceStore {
                 |_| Ok(()),
             )
             .map_err(|_| invalid())?;
-        Ok(asset_path(root, workspace_id, id)
-            .canonicalize()
+        Ok(dunce::canonicalize(asset_path(root, workspace_id, id))
             .io_step("Finding an audio track's file")?)
     }
 
@@ -1219,7 +1217,7 @@ impl ActiveRender<'_> {
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let directory = scratch.join(format!("scenes-{}", format.id));
         fs::create_dir(&directory).io_step("Creating a folder")?;
-        let images = |id: i64| asset_path(root, self.workspace_id, id).canonicalize().ok();
+        let images = |id: i64| dunce::canonicalize(asset_path(root, self.workspace_id, id)).ok();
         let fonts = self
             .store
             .run_brand_kit(root, self.workspace_id, self.run_id)?;
@@ -1402,7 +1400,7 @@ impl ActiveRender<'_> {
                 {
                     return Err(io::Error::other("A managed source video is missing").into());
                 }
-                let path = path.canonicalize().io_step("Resolving a path")?;
+                let path = dunce::canonicalize(&path).io_step("Resolving a path")?;
                 let has_audio = self.inspect_source(&path, cut)?;
                 Ok(RenderClip {
                     asset_id: id,
@@ -1645,11 +1643,8 @@ impl ActiveRender<'_> {
             "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
         );
         let mut manifest = String::new();
-        let images = |asset: i64| {
-            asset_path(root, self.workspace_id, asset)
-                .canonicalize()
-                .ok()
-        };
+        let images =
+            |asset: i64| dunce::canonicalize(asset_path(root, self.workspace_id, asset)).ok();
         let fonts = self
             .store
             .run_brand_kit(root, self.workspace_id, self.run_id)?;

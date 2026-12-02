@@ -223,7 +223,7 @@ impl WorkspaceStore {
                     |_| Ok(()),
                 )
                 .ok()?;
-            asset_path(&root, workspace_id, id).canonicalize().ok()
+            dunce::canonicalize(asset_path(&root, workspace_id, id)).ok()
         };
         let mut artifacts = Vec::with_capacity(specs.len());
         for (index, spec) in specs.iter().enumerate() {
@@ -231,7 +231,7 @@ impl WorkspaceStore {
             let still = format!("animation-{index}.png");
             render_spec(spec, size, scratch, &video, &images, fonts, check)?;
             render_thumbnail(scratch, &video, spec.duration_seconds, &still)?;
-            let directory = scratch.canonicalize().io_step("Resolving a path")?;
+            let directory = dunce::canonicalize(scratch).io_step("Resolving a path")?;
             artifacts.push(MotionArtifact {
                 kind: spec.kind,
                 title: spec.title.clone(),
@@ -642,7 +642,7 @@ impl WorkspaceStore {
             return Ok(());
         }
         let root = asset_root(database);
-        let media = |id: i64| asset_path(&root, workspace_id, id).canonicalize().ok();
+        let media = |id: i64| dunce::canonicalize(asset_path(&root, workspace_id, id)).ok();
         let size = review_size(review.size);
         for _ in 0..REVIEW_ROUNDS {
             let scratch = MotionScratch::create(database)?;

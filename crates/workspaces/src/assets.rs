@@ -479,6 +479,7 @@ mod canonical_tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::disallowed_methods)]
     fn a_plain_path_to_a_real_file_counts_as_canonical() {
         let temp = tempfile::tempdir().unwrap();
         // Paths Arrumo builds are plain, never Windows' `\\?\` form.

@@ -241,7 +241,7 @@ const RUN_COMMANDS: &[&str] = &[
 
 /// This program, as agents should run it.
 fn this_program() -> io::Result<PathBuf> {
-    env::current_exe()?.canonicalize()
+    dunce::canonicalize(&env::current_exe()?)
 }
 
 /// Puts the app's database first when the arguments start with a command. That database must
