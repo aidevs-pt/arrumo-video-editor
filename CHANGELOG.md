@@ -2,6 +2,13 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.19 (2026-12-02)
+
+### Fixes
+
+- Plain Windows paths for FFmpeg and placed animations only (#176)
+- Linux package check and lean agent command line (#167)
+
 ## 0.1.18 (2026-12-01)
 
 ### New
