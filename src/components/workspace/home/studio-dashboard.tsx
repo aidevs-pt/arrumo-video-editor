@@ -56,7 +56,7 @@ export function StudioDashboard({ workspace }: { workspace: Workspace }) {
           }),
         ]);
         if (active) {
-          setData({ runs: runs.toReversed(), profiles, schedule });
+          setData({ runs: [...runs].reverse(), profiles, schedule });
           setFailed(false);
         }
       } catch {

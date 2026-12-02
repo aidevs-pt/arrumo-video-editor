@@ -44,6 +44,14 @@ fn options() -> sentry::ClientOptions {
         if !arrumo_workspaces::crash_reports_allowed() {
             return None;
         }
+        // The window's own report of a stopped page says which process stopped and why.
+        if event
+            .message
+            .as_deref()
+            .is_some_and(|message| message.starts_with("'webview' process exited with"))
+        {
+            return None;
+        }
         scrub(&mut event);
         Some(event)
     }));

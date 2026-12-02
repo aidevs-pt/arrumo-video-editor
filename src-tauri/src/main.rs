@@ -20,6 +20,7 @@ mod completed_video;
 mod crash_reports;
 mod delivery_stream;
 mod desktop_job_workers;
+mod engine_check;
 mod guided_preview;
 mod media_tools;
 mod media_worker;
@@ -29,6 +30,7 @@ mod profiles;
 #[cfg(unix)]
 mod shell_path;
 mod updates;
+mod web_recovery;
 #[cfg(windows)]
 mod windows_path;
 
@@ -1882,7 +1884,15 @@ fn main() {
         // Usage only: errors and crashes go to the crash reporter.
         builder = builder.plugin(tauri_plugin_aptabase::Builder::new(key).build());
     }
+    // WebKit on macOS reports a stopped page only through the builder.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.on_web_content_process_terminate(|webview| {
+            web_recovery::recover(webview, web_recovery::Failure::Page, "terminated", None);
+        });
+    }
     builder
+        .plugin(web_recovery::plugin())
         .plugin(launch_options())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1898,6 +1908,7 @@ fn main() {
                 crash_reports::restore_choice(&data_dir);
             }
             updates::start(app.handle());
+            engine_check::check(app.handle());
             #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
