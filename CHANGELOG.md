@@ -2,6 +2,28 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.20 (2026-12-02)
+
+### New
+
+- Choose how much memory renders use, and warn when one runs out (#197)
+- Your agent can wait for a video to need it, and each reply says what to do next (#185)
+- Portrait cuts of landscape footage fill the frame around a focus point and can pan slowly (#186)
+- Portrait cuts can join any number of parts of the source, in any order (#187)
+- In a preview revision, clean a clip's voice or play another audio file instead (#188)
+- No more limits on cuts, scenes, animations, sound effects, voice lines or music tracks (#194)
+
+### Fixes
+
+- Offer media only from providers that have their key (#183)
+- Stop the MCP server before installing or uninstalling (#181)
+- Recover from web process crashes and old Safari engines (#178)
+- When your agent's request is refused, the reason names what to change (#184)
+- Customisable animations keep their filled-in values in the preview (#189)
+- The focus outline in Settings is no longer cut off (#190)
+- Long storyboards no longer run out of memory while their scenes are joined (#193)
+- Sound effects and voices stay in sync on videos with many cuts (#194)
+
 ## 0.1.19 (2026-12-02)
 
 ### Fixes
