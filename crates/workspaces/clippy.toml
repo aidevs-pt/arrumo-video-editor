@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "std::path::Path::canonicalize", reason = "on Windows it returns `\\\\?\\` paths that FFmpeg and other tools mishandle; use dunce::canonicalize" },
+    { path = "std::fs::canonicalize", reason = "on Windows it returns `\\\\?\\` paths that FFmpeg and other tools mishandle; use dunce::canonicalize" },
+]

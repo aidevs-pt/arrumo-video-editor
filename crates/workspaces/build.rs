@@ -1,3 +1,6 @@
+// Build-time paths never reach FFmpeg or other tools.
+#![allow(clippy::disallowed_methods)]
+
 use std::{
     collections::BTreeSet,
     env, fs,

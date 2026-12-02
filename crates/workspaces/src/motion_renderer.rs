@@ -269,7 +269,7 @@ fn run_motion_worker(
     if !cfg!(target_os = "linux") {
         return Err(io::Error::other("The local motion renderer worker requires Linux").into());
     }
-    let worker = paths.worker.canonicalize().io_step("Resolving a path")?;
+    let worker = dunce::canonicalize(paths.worker).io_step("Resolving a path")?;
     if !worker.is_file() {
         return Err(io::Error::other("The SDK worker must be a regular script file").into());
     }
@@ -282,7 +282,7 @@ fn run_motion_worker(
         .args(["-E", "-B"])
         .env(
             "TMPDIR",
-            scratch.canonicalize().io_step("Resolving a path")?,
+            dunce::canonicalize(scratch).io_step("Resolving a path")?,
         )
         .arg(worker)
         .arg(package)

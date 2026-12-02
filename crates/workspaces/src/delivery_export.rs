@@ -137,7 +137,7 @@ impl WorkspaceStore {
             archive.write_all(entry.text.as_bytes())?;
         }
         if !media.is_empty() {
-            let root = asset_root(&database.canonicalize().io_step("Resolving a path")?);
+            let root = asset_root(&dunce::canonicalize(database).io_step("Resolving a path")?);
             for (index, entry) in media.iter().enumerate() {
                 let source = asset_path(&root, workspace_id, entry.asset_id);
                 let metadata = source.symlink_metadata().io_step("Checking a file")?;
@@ -249,9 +249,7 @@ fn burn_output(
             .io_step("Reading a file")?,
     };
     crate::delivery_captions::burn_captions(
-        &source_dir
-            .join(format!("{format_id}.mp4"))
-            .canonicalize()
+        &dunce::canonicalize(source_dir.join(format!("{format_id}.mp4")))
             .io_step("Resolving a path")?,
         &subtitles,
         dimensions,

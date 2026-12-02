@@ -270,7 +270,7 @@ impl crate::WorkspaceStore {
             scratch.path(),
             check,
         )?;
-        let root = crate::asset_root(&database.canonicalize()?);
+        let root = crate::asset_root(&dunce::canonicalize(database)?);
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         for ((index, _), artifact) in uses.iter().zip(&artifacts) {
             let import = |source: &Path| -> Result<i64, Box<dyn Error>> {
@@ -475,7 +475,7 @@ mod render_tests {
         let second = plan[1]["preview_asset_id"].as_i64().unwrap();
         assert_ne!(first, second);
         assert!(plan[2].get("preview_asset_id").is_none());
-        let root = crate::asset_root(&database.canonicalize().unwrap());
+        let root = crate::asset_root(&dunce::canonicalize(&database).unwrap());
         assert!(crate::asset_path(&root, workspace, first).is_file());
         let hidden: bool = store
             .0

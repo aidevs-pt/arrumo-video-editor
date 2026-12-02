@@ -129,7 +129,7 @@ impl WorkspaceStore {
             )
             .into());
         }
-        let root = asset_root(&database.canonicalize().io_step("Resolving a path")?);
+        let root = asset_root(&dunce::canonicalize(database).io_step("Resolving a path")?);
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         tx.query_row(
             "SELECT id FROM generation_runs
@@ -222,7 +222,7 @@ impl WorkspaceStore {
         component: Option<&crate::canvas_components::CanvasComponent>,
         replacing: Option<(i64, &str)>,
     ) -> Result<crate::MotionLibraryItem, Box<dyn Error + Send + Sync>> {
-        let root = asset_root(&database.canonicalize().io_step("Resolving a path")?);
+        let root = asset_root(&dunce::canonicalize(database).io_step("Resolving a path")?);
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         let mut copied = Vec::new();
         let mut dropped = Vec::new();
