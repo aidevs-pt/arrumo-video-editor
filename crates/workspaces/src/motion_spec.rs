@@ -3064,11 +3064,20 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
                 .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
                 .launch_output()
                 .unwrap();
-            assert!(
-                !output.stdout.is_empty(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
+            if output.stdout.is_empty() {
+                let probe = crate::quiet_command(crate::media_tools::ffprobe())
+                    .args(["-v", "error", "-count_frames", "-show_entries"])
+                    .arg("format=duration,start_time:stream=codec_type,nb_read_frames,start_time")
+                    .arg(directory.path().join("out.mp4"))
+                    .launch_output()
+                    .unwrap();
+                panic!(
+                    "no frame at {at}: {}\n{}{}",
+                    String::from_utf8_lossy(&output.stderr),
+                    String::from_utf8_lossy(&probe.stdout),
+                    String::from_utf8_lossy(&probe.stderr)
+                );
+            }
             output.stdout
         };
         let pixel = |frame: &[u8], x: usize, y: usize| {
