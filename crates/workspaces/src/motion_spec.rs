@@ -3058,13 +3058,18 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
         )
         .unwrap();
         let frame_at = |at: &str| {
-            crate::quiet_command(crate::media_tools::ffmpeg())
+            let output = crate::quiet_command(crate::media_tools::ffmpeg())
                 .args(["-v", "error", "-ss", at, "-i"])
                 .arg(directory.path().join("out.mp4"))
                 .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
                 .launch_output()
-                .unwrap()
-                .stdout
+                .unwrap();
+            assert!(
+                !output.stdout.is_empty(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            output.stdout
         };
         let pixel = |frame: &[u8], x: usize, y: usize| {
             let at = (y * 320 + x) * 3;
@@ -3272,12 +3277,13 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
         stored["layers"][1]["sound"] = json!("chime");
         let spec: MotionSpec = serde_json::from_value(stored).unwrap();
         assert_eq!(spec.layers[0].sound, Sound::Whoosh);
+        let scratch = tempfile::tempdir().unwrap();
         let graph = |spec: &MotionSpec| {
             render_arguments(
                 spec,
                 160,
                 90,
-                Path::new("/tmp"),
+                scratch.path(),
                 "out.mp4",
                 &|id| {
                     Some(PathBuf::from(if id == 9 {

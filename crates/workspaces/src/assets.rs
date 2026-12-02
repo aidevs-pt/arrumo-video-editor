@@ -684,12 +684,14 @@ mod frame_tests {
             return;
         }
         let temp = tempfile::tempdir().unwrap();
-        let database = temp.path().join("studio.sqlite");
+        // Windows runners name the temp folder with a short alias; the app's folders are full.
+        let base = dunce::canonicalize(temp.path()).unwrap();
+        let database = base.join("studio.sqlite");
         let root = asset_root(&database);
         let cache = frame_cache(&database);
         let mut store = WorkspaceStore::open(&database).unwrap();
         let workspace = store.create("Studio").unwrap().id;
-        let clip = temp.path().join("clip.mp4");
+        let clip = base.join("clip.mp4");
         let made = crate::quiet_command(crate::media_tools::ffmpeg())
             .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
             .args(["color=c=red:s=160x90:r=10:d=1", "-pix_fmt", "yuv420p"])
@@ -709,7 +711,7 @@ mod frame_tests {
         assert_eq!(cached.len(), 1);
         assert!(!cache.starts_with(&root));
 
-        let picture = temp.path().join("picture.png");
+        let picture = base.join("picture.png");
         fs::write(&picture, b"\x89PNG\r\n\x1a\nrest").unwrap();
         let image = store.import_asset(&root, workspace, &picture).unwrap();
         assert!(
