@@ -20,6 +20,7 @@ mod completed_video;
 mod crash_reports;
 mod delivery_stream;
 mod desktop_job_workers;
+mod engine_check;
 mod guided_preview;
 mod media_tools;
 mod media_worker;
@@ -1907,6 +1908,7 @@ fn main() {
                 crash_reports::restore_choice(&data_dir);
             }
             updates::start(app.handle());
+            engine_check::check(app.handle());
             #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;

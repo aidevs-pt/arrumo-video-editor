@@ -62,7 +62,7 @@
       }
     },
     "macOS": {
-      "minimumSystemVersion": "11.0",
+      "minimumSystemVersion": "12.3",
       "dmg": {
         "background": "dmg/background.png",
         "windowSize": { "width": 660, "height": 440 },
