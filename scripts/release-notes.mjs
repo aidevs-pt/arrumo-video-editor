@@ -3,6 +3,9 @@
 // new features (`feat`) and fixes (`fix`, `perf`), in plain sentences. Other commits, such as
 // docs, CI and tests, are left out.
 //
+// A squash merge keeps only the pull request's title, so `release-notes/<version>.md` can add
+// entries for that release: one Conventional Commit subject per line, read the same way.
+//
 //   node scripts/release-notes.mjs <version>             prints the notes
 //   node scripts/release-notes.mjs <version> --changelog  also adds them to CHANGELOG.md
 import { execFileSync } from "node:child_process";
@@ -23,7 +26,9 @@ if (!previous) {
   notes = "The first release of Arrumo AI Video Editor.";
 } else {
   const sections = { feat: [], fix: [] };
-  for (const line of git("log", "--no-merges", "--format=%s", `${previous}..HEAD`).split("\n")) {
+  const extra = `release-notes/${version}.md`;
+  const added = existsSync(extra) ? readFileSync(extra, "utf8").split("\n") : [];
+  for (const line of [...git("log", "--no-merges", "--format=%s", `${previous}..HEAD`).split("\n"), ...added]) {
     const match = /^(feat|fix|perf)(\([^)]*\))?(!)?: (.+)$/.exec(line);
     if (!match) continue;
     const text = match[4].charAt(0).toUpperCase() + match[4].slice(1);
