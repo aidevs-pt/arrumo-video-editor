@@ -212,6 +212,7 @@ impl WorkspaceStore {
         fonts: &crate::brand_fonts::BrandKit,
         check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
     ) -> Result<Vec<MotionArtifact>, Box<dyn Error>> {
+        self.use_render_memory();
         let root = asset_root(database);
         let images = |id: i64| -> Option<PathBuf> {
             self.0

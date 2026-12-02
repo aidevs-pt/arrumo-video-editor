@@ -110,6 +110,7 @@ mod portrait_cuts;
 mod preview_edit;
 mod preview_review;
 mod preview_settings;
+mod render_memory;
 pub use media_order_limits::MediaOrderLimits;
 mod production_progress;
 mod profile_deliveries;
@@ -223,6 +224,7 @@ pub use profile_drafting::ProfileDraft;
 pub use profile_formats::{DimensionOverrides, ProfileFormat};
 pub use profile_organization::{AssetProfileShare, MAX_PROFILE_DESCRIPTION, ProfileAsset};
 pub use provider_preferences::{CapabilityProvider, ProviderPreferences};
+pub use render_memory::{RenderMemory, RenderMemorySettings};
 pub use source_pages::SourceProblem;
 pub use speech_synthesis::SpeechProviderStatus;
 pub use subtitle_revisions::{SubtitleRevision, read_subtitle_file};
@@ -383,6 +385,7 @@ impl WorkspaceStore {
             include_str!("../migrations/074-storage-settings.sql"),
             include_str!("../migrations/075-motion-versions.sql"),
             include_str!("../migrations/076-canvas-components.sql"),
+            include_str!("../migrations/077-render-settings.sql"),
         ];
         let pending = usize::try_from(version)
             .ok()

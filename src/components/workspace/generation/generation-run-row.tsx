@@ -2,7 +2,7 @@
 
 import { useLocale } from "@/lib/locale-provider";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Ban, Check, ChevronRight, Circle, Clock3, Ellipsis, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, Check, ChevronRight, Circle, Clock3, Ellipsis, MemoryStick, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -10,7 +10,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ export type Run = {
 };
 
 export type RunAction = "pause" | "resume" | "retry" | "cancel" | "stop";
-type Activity = { state: RunState; kind: "submitted" | "claimed" | "resumed" | "transition"; created_at: number; detail: string | null; stage: string | null };
+type Activity = { state: RunState; kind: "submitted" | "claimed" | "resumed" | "transition" | "out_of_memory"; created_at: number; detail: string | null; stage: string | null };
 
 export function runNeedsReview(run: Run) {
   return run.state === "paused" && run.pending_review_id !== null;
@@ -268,6 +268,18 @@ function GenerationActivity({ run, workspaceId }: { run: Run; workspaceId: numbe
         <h2 className="font-sans flex items-center gap-2 text-base"><Clock3 className="size-4" aria-hidden="true" />{copy.activity}</h2>
         <AgentLogs workspaceId={workspaceId} runId={run.id} className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white" />
       </div>
+      {run.state === "failed" && activity?.at(-1)?.kind === "out_of_memory" && (
+        <Alert className="border-white/40 bg-white/10 text-white">
+          <MemoryStick aria-hidden="true" />
+          <AlertTitle>{copy.outOfMemoryTitle}</AlertTitle>
+          <AlertDescription className="text-white/85">
+            <p>{copy.outOfMemory}</p>
+            <Button asChild variant="link" size="sm" className="h-auto px-0 text-white underline underline-offset-4">
+              <Link href={`/settings?workspace=${workspaceId}&scope=app&section=quality`}>{copy.outOfMemorySettings}</Link>
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <div>
         {historyError && <Alert variant="destructive"><AlertDescription>{copy.activityError}</AlertDescription></Alert>}
         {!activity && !historyError && <Skeleton className="h-14" aria-label={copy.loading} />}

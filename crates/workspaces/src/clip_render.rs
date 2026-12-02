@@ -1368,9 +1368,10 @@ impl ActiveRender<'_> {
             let names: Vec<String> = (0..scenes.len())
                 .map(|index| format!("scene-{index}.mov"))
                 .collect();
+            let threads = crate::render_memory::budget().encode_threads.to_string();
             let encode: Vec<String> = [
-                "-r", "30", "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-threads", "2",
-                "-pix_fmt", "yuv420p",
+                "-r", "30", "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-threads",
+                &threads, "-pix_fmt", "yuv420p",
             ]
             .map(String::from)
             .to_vec();
@@ -1643,12 +1644,12 @@ impl ActiveRender<'_> {
                 return if status.success() {
                     Ok(errors)
                 } else {
-                    Err(crate::quiet_process::ffmpeg_failure(
+                    Err(crate::render_memory::ffmpeg_error(
+                        status,
                         &format!("FFmpeg failed while {operation} ({status})"),
                         &errors,
                         command.get_args(),
-                    )
-                    .into())
+                    ))
                 };
             }
             if let Err(error) = self.keep_lease(&mut heartbeat) {
@@ -1854,7 +1855,12 @@ impl ActiveRender<'_> {
             let specs: Vec<&MotionSpec> = overlays.iter().map(|(spec, _)| *spec).collect();
             // The first run also opens the footage at full speed and its sound; later runs open
             // the previous run's video on one decoding thread.
-            let runs = crate::motion_spec::plan_runs(&specs, 10, 3);
+            let runs = crate::motion_spec::plan_runs(
+                crate::render_memory::budget().run_units,
+                &specs,
+                10,
+                3,
+            );
             let count = runs.len();
             let run_name = |run: usize| {
                 if run + 1 == count {
@@ -1888,9 +1894,12 @@ impl ActiveRender<'_> {
                 }
                 Ok(video)
             };
+            let encode_threads = crate::render_memory::budget().encode_threads.to_string();
+            let decode_threads = crate::render_memory::budget().decode_threads.to_string();
             // Runs before the last keep near-lossless picture and uncompressed sound.
             let encoding = |last: bool| -> Vec<&str> {
-                let mut args = vec!["-c:v", "libx264", "-threads", "2", "-pix_fmt", pixel_format];
+                let mut args = vec!["-c:v", "libx264", "-threads", &encode_threads];
+                args.extend(["-pix_fmt", pixel_format]);
                 if !last {
                     args.extend(["-crf", "12"]);
                 }
@@ -1943,7 +1952,7 @@ impl ActiveRender<'_> {
                         "-filter_threads",
                         "1",
                         "-threads",
-                        "1",
+                        &decode_threads,
                         "-i",
                     ])
                     .arg(&previous)
@@ -2848,6 +2857,8 @@ mod tests {
     /// A large preview through the real render: many cuts with animations between them, one cut
     /// whose overlays need several runs, more sound effects than one premix batch, and music.
     /// Run under a memory cap: `systemd-run --user --scope -p MemoryMax=2G cargo test ... --ignored`.
+    /// `STRESS_EDGE` sets the footage and preview size (default 640) and `STRESS_MEMORY` the render
+    /// memory level, to measure what each level needs.
     #[test]
     #[ignore = "stress: about a minute of rendering"]
     fn a_large_preview_keeps_every_cut_animation_and_sound() {
@@ -2866,6 +2877,10 @@ mod tests {
                     .is_ok_and(|status| status.success())
             );
         };
+        let edge: u32 = std::env::var("STRESS_EDGE")
+            .ok()
+            .and_then(|edge| edge.parse().ok())
+            .unwrap_or(640);
         let footage = dir.path().join("talk.mp4");
         make(
             &footage,
@@ -2873,7 +2888,11 @@ mod tests {
                 "-f",
                 "lavfi",
                 "-i",
-                "testsrc2=size=640x360:rate=30:duration=40",
+                &format!(
+                    "testsrc2=size={}x{}:rate=30:duration=40",
+                    edge,
+                    edge * 9 / 16
+                ),
                 "-f",
                 "lavfi",
                 "-i",
@@ -2881,6 +2900,10 @@ mod tests {
                 "-shortest",
                 "-c:v",
                 "libx264",
+                "-threads",
+                "2",
+                "-preset",
+                "ultrafast",
                 "-pix_fmt",
                 "yuv420p",
                 "-c:a",
@@ -2894,6 +2917,12 @@ mod tests {
         make(&music, &["-f", "lavfi", "-i", "sine=f=600:d=9", "-y"]);
         let database = dir.path().join("arrumo.db");
         let mut store = WorkspaceStore::open(&database).unwrap();
+        store.set_preview_max_edge(Some(edge)).unwrap();
+        if let Ok(level) = std::env::var("STRESS_MEMORY") {
+            store
+                .set_render_memory(Some(serde_json::from_value(json!(level)).unwrap()))
+                .unwrap();
+        }
         let workspace = store.create("Studio").unwrap().id;
         let root = crate::asset_root(&database);
         let footage = store.import_asset(&root, workspace, &footage).unwrap().id;
