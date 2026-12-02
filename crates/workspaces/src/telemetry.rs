@@ -396,6 +396,34 @@ pub(crate) fn provider_text(text: &str) -> String {
 }
 
 /// The error and each error that caused it, one per line, for a failure report.
+/// A failure the creator fixes in Settings, such as a provider without its key. It is shown to
+/// them, and not reported as a crash, since nothing in the app went wrong.
+#[derive(Debug)]
+struct NeedsSetup(&'static str);
+
+impl std::fmt::Display for NeedsSetup {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl Error for NeedsSetup {}
+
+pub(crate) fn needs_setup(message: &'static str) -> std::io::Error {
+    std::io::Error::other(NeedsSetup(message))
+}
+
+/// Whether the error, or one it wraps, is [`needs_setup`].
+pub(crate) fn is_needs_setup(error: &(dyn Error + 'static)) -> bool {
+    std::iter::successors(Some(error), |&error| error.source()).any(|error| {
+        error.is::<NeedsSetup>()
+            || error
+                .downcast_ref::<std::io::Error>()
+                .and_then(std::io::Error::get_ref)
+                .is_some_and(|inner| inner.is::<NeedsSetup>())
+    })
+}
+
 pub fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
     let mut lines = vec![error.to_string()];
     let mut source = error.source();
@@ -1019,5 +1047,28 @@ mod tests {
         assert_eq!(usage[0]["props"]["autopilot"], true);
         assert!(timestamp().ends_with('Z') && timestamp().len() == 20);
         assert!(valid_event("backup_exported") && !valid_event("Bad Event"));
+    }
+
+    #[test]
+    fn setup_failures_are_recognised_when_wrapped() {
+        let direct: Box<dyn Error> = needs_setup("Add the provider's key").into();
+        assert!(is_needs_setup(&*direct));
+        assert_eq!(direct.to_string(), "Add the provider's key");
+        #[derive(Debug)]
+        struct Step(std::io::Error);
+        impl std::fmt::Display for Step {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("Making the sound")
+            }
+        }
+        impl Error for Step {
+            fn source(&self) -> Option<&(dyn Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        assert!(is_needs_setup(&Step(needs_setup("Add the provider's key"))));
+        assert!(!is_needs_setup(&std::io::Error::other(
+            "The provider refused the request"
+        )));
     }
 }

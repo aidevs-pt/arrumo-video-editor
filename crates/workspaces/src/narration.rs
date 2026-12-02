@@ -168,14 +168,16 @@ impl WorkspaceStore {
                 for file in written {
                     let _ = fs::remove_file(file);
                 }
-                crate::report_failure_with(
-                    "voice_over",
-                    &"The voice-over could not be voiced",
-                    &[
-                        ("agent_plugin", plugin),
-                        ("cause", &crate::error_chain(&*error)),
-                    ],
-                );
+                if !crate::telemetry::is_needs_setup(&*error) {
+                    crate::report_failure_with(
+                        "voice_over",
+                        &"The voice-over could not be voiced",
+                        &[
+                            ("agent_plugin", plugin),
+                            ("cause", &crate::error_chain(&*error)),
+                        ],
+                    );
+                }
                 if let Some(edit) = edit.as_object_mut() {
                     edit.remove("voice_cues");
                 }

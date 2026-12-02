@@ -81,6 +81,9 @@ fn plan_kinds(orderable: &Orderable) -> Vec<&'static str> {
 struct PlannedMedia {
     entries: Vec<Value>,
     failed: usize,
+    /// Each order that could not be made, as "name (why)"; empty in orders saved before it existed.
+    #[serde(default)]
+    problems: Vec<String>,
 }
 
 /// One thing the agent may place: a workspace asset or a motion library item.
@@ -642,10 +645,17 @@ impl WorkspaceStore {
         }
         if made.failed > 0 {
             let summary = result["summary"].as_str().unwrap_or_default().to_owned();
-            result["summary"] = json!(format!(
-                "{summary} {} of the media I ordered could not be made, so the plan goes on without it.",
-                made.failed
-            ));
+            result["summary"] = json!(if made.problems.is_empty() {
+                format!(
+                    "{summary} {} of the media I ordered could not be made, so the plan goes on without it.",
+                    made.failed
+                )
+            } else {
+                format!(
+                    "{summary} I could not make {}, so the plan goes on without it.",
+                    made.problems.join(", ")
+                )
+            });
         }
         Ok(())
     }
@@ -719,15 +729,21 @@ impl WorkspaceStore {
                 }
                 Err(error) => {
                     made.failed += 1;
-                    crate::report_failure_with(
-                        "planned_media",
-                        &"Media the agent ordered for a plan could not be made",
-                        &[
-                            ("stage", "assets"),
-                            ("kind", &kind),
-                            ("cause", &crate::error_chain(&*error)),
-                        ],
-                    );
+                    made.problems.push(format!(
+                        "{} ({error})",
+                        if name.is_empty() { &kind } else { &name }
+                    ));
+                    if !crate::telemetry::is_needs_setup(&*error) {
+                        crate::report_failure_with(
+                            "planned_media",
+                            &"Media the agent ordered for a plan could not be made",
+                            &[
+                                ("stage", "assets"),
+                                ("kind", &kind),
+                                ("cause", &crate::error_chain(&*error)),
+                            ],
+                        );
+                    }
                 }
             }
         }
