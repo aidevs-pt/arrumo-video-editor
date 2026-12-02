@@ -15,10 +15,10 @@ Arrumo installs `arrumo-workspaces`, its CLI, MCP and A2A program, beside the ap
 { "mcpServers": { "arrumo": { "command": "<program>", "args": ["mcp"] } } }
 ```
 
-- Settings › Agent › Connect your agent shows the exact program path and this configuration, with a copy button.
+- Best: the user's own guide in Settings › Agent › Connect your agent, which shows the exact program path and this configuration, with copy buttons. Ask the user for it when you can't find the program.
 - Linux (deb or rpm): `/usr/bin/arrumo-workspaces`, already on the PATH. The AppImage can't share it; use the deb or rpm.
 - macOS: `/Applications/Arrumo AI Video Editor.app/Contents/MacOS/arrumo-workspaces`.
-- Windows: `arrumo-workspaces.exe` in Arrumo's install folder.
+- Windows: `C:\Users\<YOUR_USER>\AppData\Local\Arrumo AI Video Editor\arrumo-workspaces.exe` from the setup `.exe` (the default), or `C:\Program Files\Arrumo AI Video Editor\arrumo-workspaces.exe` from the `.msi`. Get the user folder with `echo %LOCALAPPDATA%` in cmd or `$env:LOCALAPPDATA` in PowerShell, and write the full path in the config: most MCP clients don't expand variables. In JSON, double each backslash.
 
 Without a database path it uses the app's own database. Open Arrumo once first so that database exists. Videos are made by the app's workers, so the program opens Arrumo when you queue, resume or review a run and the app is closed. If the program is missing, update Arrumo: releases after 0.1.17 include it. This skill needs that version or later; the MCP `initialize` answer gives the running version as `serverInfo.version`. If it is older, or a tool this skill names is missing from `tools/list`, ask the user to update Arrumo. See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI and A2A. Most tools take `workspaceId`; start with `list_workspaces`.
 

@@ -67,7 +67,9 @@ Most AI video tools give you a clip and hope you like it. Arrumo works like an e
 
 ## Drive it from your agent
 
-Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. The installed app includes the `arrumo-workspaces` program. **Settings › Agent** sets up Claude Code or Codex for you in one click: it installs the skill and adds the MCP server. For any other MCP client, it shows the exact path and configuration for your computer, and a prompt you can paste into your agent:
+Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. The installed app includes the `arrumo-workspaces` program.
+
+The easiest way to connect an agent is the guide in the app, **Settings › Agent › Connect your agent**. It sets up Claude Code or Codex in one click: it installs the skill and adds the MCP server. For any other MCP client, it shows this computer's exact program path, a prompt you can paste into your agent, and this configuration with the path filled in:
 
 ```json
 {
@@ -80,7 +82,16 @@ Everything in the app is part of one application API, available to the desktop U
 }
 ```
 
-On Linux the deb and rpm packages put it on the PATH. On macOS and Windows, use the full path Settings shows. It works on the app's own database, and opens Arrumo when your agent queues or reviews a video.
+If you'd rather write it by hand, the program is in these places by default:
+
+| System | Program |
+| --- | --- |
+| Linux (deb or rpm) | `/usr/bin/arrumo-workspaces`, already on the PATH |
+| macOS | `/Applications/Arrumo AI Video Editor.app/Contents/MacOS/arrumo-workspaces` |
+| Windows, setup `.exe` | `C:\Users\<YOUR_USER>\AppData\Local\Arrumo AI Video Editor\arrumo-workspaces.exe` |
+| Windows, `.msi` | `C:\Program Files\Arrumo AI Video Editor\arrumo-workspaces.exe` |
+
+On macOS and Windows, put the full path in `command`. In JSON, double each backslash of a Windows path. If you installed Arrumo in another folder, the guide in the app shows the right path. The program works on the app's own database, and opens Arrumo when your agent queues or reviews a video.
 
 Agents can then create workspaces, start videos and review drafts. [`skills/arrumo/SKILL.md`](skills/arrumo/SKILL.md) is the editing workflow and review checklist. Claude Code can also install it as a plugin:
 
