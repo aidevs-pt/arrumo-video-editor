@@ -1081,7 +1081,7 @@ impl WorkspaceStore {
             let spec = animations.get(index).ok_or_else(|| {
                 io::Error::other("The edit places animations it does not include")
             })?;
-            let spec = MotionSpec::from_answer_with_media(
+            let spec = MotionSpec::from_saved_with_media(
                 spec,
                 |id| images.contains(&id),
                 |id| clips.contains(&id),
@@ -1254,7 +1254,7 @@ impl WorkspaceStore {
         scenes
             .iter()
             .map(|scene| {
-                MotionSpec::from_answer_with_media(
+                MotionSpec::from_saved_with_media(
                     scene,
                     |id| images.contains(&id),
                     is_clip,

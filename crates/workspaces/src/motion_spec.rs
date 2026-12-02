@@ -596,6 +596,17 @@ impl MotionSpec {
         Self::read_answer(answer, image_allowed, clip_allowed, sound_allowed)
     }
 
+    /// Like `from_answer_with_media`, for a design Arrumo saved, such as a template filled for one
+    /// use: canvas layers keep the values filled into them, where an agent's answer brings none.
+    pub(crate) fn from_saved_with_media(
+        saved: &Value,
+        image_allowed: impl Fn(i64) -> bool,
+        clip_allowed: impl Fn(i64) -> bool,
+        sound_allowed: impl Fn(i64) -> bool,
+    ) -> Result<Self, &'static str> {
+        Self::read(saved, image_allowed, clip_allowed, sound_allowed, true)
+    }
+
     /// Like `from_answer`, also accepting clip layers whose asset ID `clip_allowed` approves.
     pub(crate) fn from_answer_with_clips(
         answer: &Value,
@@ -610,6 +621,16 @@ impl MotionSpec {
         image_allowed: impl Fn(i64) -> bool,
         clip_allowed: impl Fn(i64) -> bool,
         sound_allowed: impl Fn(i64) -> bool,
+    ) -> Result<Self, &'static str> {
+        Self::read(answer, image_allowed, clip_allowed, sound_allowed, false)
+    }
+
+    fn read(
+        answer: &Value,
+        image_allowed: impl Fn(i64) -> bool,
+        clip_allowed: impl Fn(i64) -> bool,
+        sound_allowed: impl Fn(i64) -> bool,
+        filled: bool,
     ) -> Result<Self, &'static str> {
         let invalid = "The agent's animation did not follow the expected structure";
         let mut spec: MotionSpec = serde_json::from_value(answer.clone()).map_err(|_| invalid)?;
@@ -801,7 +822,15 @@ impl MotionSpec {
                     let runtime = crate::canvas_render::active();
                     match (&mut layer.canvas, runtime) {
                         (Some(canvas), Some(runtime)) => {
-                            canvas.values.clear();
+                            if filled {
+                                canvas.values.retain(|_, value| {
+                                    value
+                                        .as_str()
+                                        .is_some_and(|text| text.chars().count() <= MAX_TEXT)
+                                });
+                            } else {
+                                canvas.values.clear();
+                            }
                             canvas.libraries.retain(|id| {
                                 runtime.libraries.iter().any(|library| &library.id == id)
                             });
@@ -3049,9 +3078,33 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
             "#ff0000"
         );
 
+        // The preview render reads the filled design back from the saved edit.
+        let saved = MotionSpec::from_saved_with_media(
+            &serde_json::to_value(&filled).unwrap(),
+            |_| true,
+            |_| false,
+            |_| false,
+        )
+        .unwrap();
+        assert_eq!(
+            saved.layers[0].canvas.as_ref().unwrap().values["tint"],
+            "#ff0000"
+        );
+        assert!(
+            MotionSpec::from_answer(&serde_json::to_value(&filled).unwrap(), |_| true)
+                .unwrap()
+                .layers[0]
+                .canvas
+                .as_ref()
+                .unwrap()
+                .values
+                .is_empty(),
+            "an agent's own answer brings no values"
+        );
+
         let directory = tempfile::tempdir().unwrap();
         render_spec(
-            &filled,
+            &saved,
             (320, 180),
             directory.path(),
             "out.mp4",
