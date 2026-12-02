@@ -4,6 +4,7 @@ import "./globals.css";
 import { getLocaleCatalog } from "@/lib/locale-catalog";
 import { AppearanceProvider } from "@/lib/appearance";
 import { appearanceScript } from "@/lib/appearance-script";
+import { engineCheckScript } from "@/lib/engine-check-script";
 import { LocaleProvider } from "@/lib/locale-provider";
 import { Anybody, Atkinson_Hyperlegible_Next } from "next/font/google";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={cn("font-sans", anybody.variable, atkinson.variable)} suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: `${appearanceScript};setTimeout(function(){document.documentElement.dataset.appReady=""},12000)` }} /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: `${engineCheckScript};${appearanceScript};setTimeout(function(){document.documentElement.dataset.appReady=""},12000)` }} /></head>
       <body><LaunchScreen /><ExternalLinks /><AppearanceProvider><LocaleProvider catalog={getLocaleCatalog()}><PluginTextProvider>{children}<CloseGuard /><UpdatePrompt /><MediaToolsCheck /><AnnouncementPrompt /></PluginTextProvider></LocaleProvider></AppearanceProvider></body>
     </html>
   );
