@@ -20,6 +20,7 @@ mod completed_video;
 mod crash_reports;
 mod delivery_stream;
 mod desktop_job_workers;
+mod engine_check;
 mod guided_preview;
 mod media_tools;
 mod media_worker;
@@ -29,6 +30,7 @@ mod profiles;
 #[cfg(unix)]
 mod shell_path;
 mod updates;
+mod web_recovery;
 #[cfg(windows)]
 mod windows_path;
 
@@ -43,6 +45,29 @@ fn get_preview_settings(
         .map_err(|_| "store_unavailable")?
         .preview_settings()
         .map_err(|_| "preview_settings_failed")
+}
+
+#[tauri::command]
+fn get_render_memory(
+    store: State<'_, Store>,
+) -> Result<arrumo_workspaces::RenderMemorySettings, &'static str> {
+    store
+        .lock()
+        .map_err(|_| "store_unavailable")?
+        .render_memory_settings()
+        .map_err(|_| "render_memory_failed")
+}
+
+#[tauri::command]
+fn set_render_memory(
+    level: Option<arrumo_workspaces::RenderMemory>,
+    store: State<'_, Store>,
+) -> Result<arrumo_workspaces::RenderMemorySettings, &'static str> {
+    store
+        .lock()
+        .map_err(|_| "store_unavailable")?
+        .set_render_memory(level)
+        .map_err(|_| "render_memory_failed")
 }
 
 #[tauri::command]
@@ -1882,7 +1907,15 @@ fn main() {
         // Usage only: errors and crashes go to the crash reporter.
         builder = builder.plugin(tauri_plugin_aptabase::Builder::new(key).build());
     }
+    // WebKit on macOS reports a stopped page only through the builder.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.on_web_content_process_terminate(|webview| {
+            web_recovery::recover(webview, web_recovery::Failure::Page, "terminated", None);
+        });
+    }
     builder
+        .plugin(web_recovery::plugin())
         .plugin(launch_options())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1898,6 +1931,7 @@ fn main() {
                 crash_reports::restore_choice(&data_dir);
             }
             updates::start(app.handle());
+            engine_check::check(app.handle());
             #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
@@ -2031,6 +2065,8 @@ fn main() {
             list_workspaces,
             get_preview_settings,
             set_preview_max_edge,
+            get_render_memory,
+            set_render_memory,
             get_media_order_limits,
             set_media_order_limits,
             get_storage_settings,

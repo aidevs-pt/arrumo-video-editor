@@ -23,20 +23,17 @@ use crate::{
     motion_effects::{Atmosphere, CountUp, Tilt},
 };
 
-pub(crate) const MAX_LAYERS: usize = 16;
-/// The most camera moves one clip layer has.
-const MAX_ZOOM_KEYS: usize = 8;
+/// The most camera moves one clip layer has: each nests one level deeper in an FFmpeg expression,
+/// which refuses nesting near 100 levels.
+const MAX_ZOOM_KEYS: usize = 80;
 const MAX_ZOOM: f64 = 3.0;
-/// The most spotlights one clip layer has.
-const MAX_SPOTLIGHTS: usize = 6;
+/// The most spotlights one clip layer has: each is an input of the run that draws the layer, and
+/// one layer is drawn in one run (see `plan_runs`).
+const MAX_SPOTLIGHTS: usize = 10;
 /// How long a spotlight takes to dim the rest of the clip, and how dark it gets.
 const SPOTLIGHT_EASE: f64 = 0.3;
 const SPOTLIGHT_DIM: f64 = 0.62;
-/// How long a layer's sound-effect file may play before it fades out.
-const SOUND_ASSET_SECONDS: f64 = 4.0;
 pub(crate) const MIN_SECONDS: f64 = 1.0;
-pub(crate) const MAX_SECONDS: f64 = 20.0;
-const MAX_STORED_SECONDS: f64 = 60.0;
 pub(crate) const MAX_TEXT: usize = 240;
 /// Room a fitted box leaves above and below its text, as a fraction of the frame height.
 const FIT_PADDING: f64 = 0.03;
@@ -315,7 +312,7 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
             "glow": {"type": "boolean"},
             "count": {"type": "boolean"},
             "tilt": {"enum": ["none", "left", "right", "back"]},
-            "fitText": {"type": ["integer", "null"], "minimum": 0, "maximum": MAX_LAYERS}
+            "fitText": {"type": ["integer", "null"], "minimum": 0}
         }
     });
     if !clips.is_empty() {
@@ -407,7 +404,7 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
             "title": {"type": "string", "maxLength": 80},
             "kind": {"enum": ["animation", "transition"]},
             "usage": {"type": "string", "maxLength": 600},
-            "durationSeconds": {"type": "number", "minimum": MIN_SECONDS, "maximum": MAX_SECONDS},
+            "durationSeconds": {"type": "number", "minimum": MIN_SECONDS},
             "background": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
             "backgroundTo": optional_color,
             "atmosphere": {"enum": ["none", "rays", "aura"]},
@@ -416,7 +413,6 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
             "layers": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": MAX_LAYERS,
                 "items": layer
             }
         }
@@ -541,7 +537,6 @@ fn hex_color(value: &str) -> Option<String> {
 impl MotionSpec {
     /// Lengthens the spec to at least `seconds`, keeping layers that lasted to the end on screen.
     pub(crate) fn extend_to(&mut self, seconds: f64) {
-        let seconds = seconds.min(MAX_STORED_SECONDS);
         if seconds <= self.duration_seconds {
             return;
         }
@@ -596,6 +591,17 @@ impl MotionSpec {
         Self::read_answer(answer, image_allowed, clip_allowed, sound_allowed)
     }
 
+    /// Like `from_answer_with_media`, for a design Arrumo saved, such as a template filled for one
+    /// use: canvas layers keep the values filled into them, where an agent's answer brings none.
+    pub(crate) fn from_saved_with_media(
+        saved: &Value,
+        image_allowed: impl Fn(i64) -> bool,
+        clip_allowed: impl Fn(i64) -> bool,
+        sound_allowed: impl Fn(i64) -> bool,
+    ) -> Result<Self, &'static str> {
+        Self::read(saved, image_allowed, clip_allowed, sound_allowed, true)
+    }
+
     /// Like `from_answer`, also accepting clip layers whose asset ID `clip_allowed` approves.
     pub(crate) fn from_answer_with_clips(
         answer: &Value,
@@ -611,6 +617,16 @@ impl MotionSpec {
         clip_allowed: impl Fn(i64) -> bool,
         sound_allowed: impl Fn(i64) -> bool,
     ) -> Result<Self, &'static str> {
+        Self::read(answer, image_allowed, clip_allowed, sound_allowed, false)
+    }
+
+    fn read(
+        answer: &Value,
+        image_allowed: impl Fn(i64) -> bool,
+        clip_allowed: impl Fn(i64) -> bool,
+        sound_allowed: impl Fn(i64) -> bool,
+        filled: bool,
+    ) -> Result<Self, &'static str> {
         let invalid = "The agent's animation did not follow the expected structure";
         let mut spec: MotionSpec = serde_json::from_value(answer.clone()).map_err(|_| invalid)?;
         spec.title = clean_text(&spec.title, 80);
@@ -621,15 +637,13 @@ impl MotionSpec {
         if !spec.duration_seconds.is_finite() {
             return Err(invalid);
         }
-        // Agents design up to MAX_SECONDS; narration can lengthen a stored scene further.
-        spec.duration_seconds = spec.duration_seconds.clamp(MIN_SECONDS, MAX_STORED_SECONDS);
+        spec.duration_seconds = spec.duration_seconds.max(MIN_SECONDS);
         hex_color(&spec.background).ok_or(invalid)?;
         spec.background_to = spec
             .background_to
             .filter(|color| hex_color(color).is_some());
         spec.light_color = spec.light_color.filter(|color| hex_color(color).is_some());
         let duration = spec.duration_seconds;
-        spec.layers.truncate(MAX_LAYERS);
         let check = |layer: &mut Layer| -> bool {
             layer.sound_asset_id = layer.sound_asset_id.filter(|id| sound_allowed(*id));
             layer.sound = Sound::None;
@@ -801,7 +815,15 @@ impl MotionSpec {
                     let runtime = crate::canvas_render::active();
                     match (&mut layer.canvas, runtime) {
                         (Some(canvas), Some(runtime)) => {
-                            canvas.values.clear();
+                            if filled {
+                                canvas.values.retain(|_, value| {
+                                    value
+                                        .as_str()
+                                        .is_some_and(|text| text.chars().count() <= MAX_TEXT)
+                                });
+                            } else {
+                                canvas.values.clear();
+                            }
                             canvas.libraries.retain(|id| {
                                 runtime.libraries.iter().any(|library| &library.id == id)
                             });
@@ -1157,6 +1179,8 @@ struct LayerTarget<'a> {
     /// How long image and box sources last, in seconds of the base video.
     length: f64,
     fonts: &'a BrandKit,
+    /// The layers this run draws; the rest are drawn by other runs (see `layer_passes`).
+    layers: std::ops::Range<usize>,
 }
 
 impl LayerTarget<'_> {
@@ -1244,6 +1268,9 @@ impl LayerTarget<'_> {
         };
         let fitted = self.fitted_heights(spec);
         for (index, layer) in spec.layers.iter().enumerate() {
+            if !self.layers.contains(&index) {
+                continue;
+            }
             let mut layer = layer.clone();
             if let Some(height) = fitted[index] {
                 layer.height = height;
@@ -1760,7 +1787,10 @@ impl LayerTarget<'_> {
                         Ok(length) => layer.clip_start.min((length - 2.0 / FPS as f64).max(0.0)),
                         Err(_) => layer.clip_start,
                     };
+                    // Few decoding threads keep many clip layers within memory.
                     args.extend([
+                        "-threads".to_owned(),
+                        crate::render_memory::budget().decode_threads.to_string(),
                         "-ss".to_owned(),
                         format!("{seek:.3}"),
                         "-t".to_owned(),
@@ -2501,7 +2531,7 @@ pub(crate) fn overlay_graph(
     prefix: &str,
     at: f64,
     base: &str,
-    first_input: usize,
+    (first_input, layers): (usize, std::ops::Range<usize>),
     graph: &mut String,
     args: &mut Vec<String>,
     images: &dyn Fn(i64) -> Option<PathBuf>,
@@ -2516,12 +2546,14 @@ pub(crate) fn overlay_graph(
         shift: at,
         length: at + spec.duration_seconds,
         fonts,
+        layers,
     }
     .draw(spec, base, first_input, graph, args, images)
 }
 
 /// Builds the FFmpeg arguments that render `spec` at `width`×`height` into `output` (a name inside
-/// `directory`). Text files are written next to it. `images` resolves asset IDs to files.
+/// `directory`) in one run. Text files are written next to it. `images` resolves asset IDs to files.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn render_arguments(
     spec: &MotionSpec,
@@ -2533,78 +2565,162 @@ fn render_arguments(
     fonts: &BrandKit,
     audio: Option<&Path>,
 ) -> io::Result<Vec<String>> {
+    let pass = Pass {
+        layers: 0..spec.layers.len(),
+        previous: None,
+        last: true,
+    };
+    pass_arguments(
+        spec,
+        (width, height),
+        directory,
+        output,
+        images,
+        fonts,
+        audio,
+        &pass,
+    )
+}
+
+/// One FFmpeg run of an animation drawn in several: the layers it draws, the previous run's video
+/// it draws onto (none for the first), and whether it finishes the video.
+pub(crate) struct Pass<'a> {
+    pub layers: std::ops::Range<usize>,
+    pub previous: Option<&'a str>,
+    pub last: bool,
+}
+
+/// The units a layer's inputs take, each about 18 MB: each input holds decoder and queue
+/// buffers, so a run opening every layer of a large animation, or every animation on a long cut,
+/// could exhaust memory and the files one process may open. The units a layer's inputs take: a clip's decoder and card about four, any other picture or
+/// text one, and its sound effect one more.
+pub(crate) fn layer_units(layer: &Layer) -> usize {
+    let picture = match layer.kind {
+        LayerType::Video => 4 + layer.spotlight.len(),
+        _ => 1,
+    };
+    picture + usize::from(layer.sound_asset_id.is_some())
+}
+
+/// Splits drawing the layers of `specs`, in order, into FFmpeg runs of at most `budget` units
+/// (see `render_memory`); drawing past it happens in further runs over the previous run's video.
+/// The first run has `first` units taken by its own inputs, each later run `later` by the
+/// previous video.
+/// Each run lists (spec index, layer range); there is always at least one run.
+pub(crate) fn plan_runs(
+    budget: usize,
+    specs: &[&MotionSpec],
+    first: usize,
+    later: usize,
+) -> Vec<Vec<(usize, std::ops::Range<usize>)>> {
+    let mut runs: Vec<Vec<(usize, std::ops::Range<usize>)>> = vec![Vec::new()];
+    let mut used = first;
+    for (number, spec) in specs.iter().enumerate() {
+        for (index, layer) in spec.layers.iter().enumerate() {
+            let units = layer_units(layer);
+            if used + units > budget && runs.last().is_some_and(|run| !run.is_empty()) {
+                runs.push(Vec::new());
+                used = later;
+            }
+            used += units;
+            let run = runs.last_mut().expect("there is always a run");
+            match run.last_mut() {
+                Some((spec, range)) if *spec == number && range.end == index => range.end += 1,
+                _ => run.push((number, index..index + 1)),
+            }
+        }
+    }
+    runs
+}
+
+/// The arguments of one run of `spec`: the first draws the background, atmosphere and sound bed;
+/// later ones draw onto the previous run's video, whose sound they carry; only the last adds film
+/// grain and the final encoding. Earlier runs keep near-lossless picture and uncompressed sound.
+#[allow(clippy::too_many_arguments)]
+fn pass_arguments(
+    spec: &MotionSpec,
+    (width, height): (u32, u32),
+    directory: &Path,
+    output: &str,
+    images: &dyn Fn(i64) -> Option<PathBuf>,
+    fonts: &BrandKit,
+    audio: Option<&Path>,
+    pass: &Pass,
+) -> io::Result<Vec<String>> {
     let duration = spec.duration_seconds;
     let background = hex_color(&spec.background).ok_or_else(|| io::Error::other("Bad colour"))?;
-    let mut args: Vec<String> = [
-        "-nostdin",
-        "-v",
-        "error",
-        "-filter_threads",
-        "1",
-        "-f",
-        "lavfi",
-        "-i",
-    ]
-    .map(String::from)
-    .to_vec();
-    match &spec.background_to {
-        Some(to) => {
-            let fill = Fill::Color {
-                from: &spec.background,
-                to: Some(to),
-            };
-            let shape = Shape {
-                width,
-                height,
-                radius: 0.0,
-                opacity: 1.0,
-                shadow: None,
-                glow: None,
-                tilt: Tilt::None,
-            };
-            shape_png(directory, "background.png", &fill, &shape)?;
-            args.truncate(args.len() - 3);
-            args.extend(["-loop", "1", "-framerate", "30", "-t"].map(String::from));
-            args.push(format!("{duration:.3}"));
-            args.extend(["-i".into(), "background.png".into()]);
-        }
-        None => args.push(format!(
-            "color=c={background}:s={width}x{height}:r={FPS}:d={duration:.3}"
-        )),
-    }
-    match audio {
-        Some(audio) => args.extend(["-i".to_owned(), audio.to_string_lossy().into_owned()]),
-        None => args.extend(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"].map(String::from)),
-    }
+    let mut args: Vec<String> = ["-nostdin", "-v", "error", "-filter_threads", "1"]
+        .map(String::from)
+        .to_vec();
     let mut graph = String::new();
     let mut base = "0:v".to_owned();
-    let mut first_input = 2;
-    if !spec.atmosphere.is_none() {
-        let color = spec
-            .light_color
-            .clone()
-            .or_else(|| spec.layers.iter().find_map(|layer| layer.accent.clone()))
-            .unwrap_or_else(|| "#FFFFFF".to_owned());
-        crate::motion_effects::atmosphere_png(
-            directory,
-            "atmosphere.png",
-            spec.atmosphere,
-            (width, height),
-            &color,
-            spec.background_to.as_deref(),
-            &spec.background,
-        )?;
-        args.extend(["-loop", "1", "-framerate", "30", "-t"].map(String::from));
-        args.push(format!("{duration:.3}"));
-        args.extend(["-i".to_owned(), "atmosphere.png".to_owned()]);
-        write!(
-            graph,
-            "[2:v]format=rgba[air];[0:v][air]overlay={}:format=auto[lit];",
-            crate::motion_effects::atmosphere_drift((width, height)),
-        )
-        .ok();
-        base = "lit".into();
-        first_input = 3;
+    let mut first_input = 1;
+    let mut bed = "0:a:0";
+    if let Some(previous) = pass.previous {
+        let threads = crate::render_memory::budget().decode_threads.to_string();
+        args.extend(["-threads", &threads, "-i", previous].map(String::from));
+    } else {
+        first_input = 2;
+        bed = "1:a:0";
+        args.extend(["-f", "lavfi", "-i"].map(String::from));
+        match &spec.background_to {
+            Some(to) => {
+                let fill = Fill::Color {
+                    from: &spec.background,
+                    to: Some(to),
+                };
+                let shape = Shape {
+                    width,
+                    height,
+                    radius: 0.0,
+                    opacity: 1.0,
+                    shadow: None,
+                    glow: None,
+                    tilt: Tilt::None,
+                };
+                shape_png(directory, "background.png", &fill, &shape)?;
+                args.truncate(args.len() - 3);
+                args.extend(["-loop", "1", "-framerate", "30", "-t"].map(String::from));
+                args.push(format!("{duration:.3}"));
+                args.extend(["-i".into(), "background.png".into()]);
+            }
+            None => args.push(format!(
+                "color=c={background}:s={width}x{height}:r={FPS}:d={duration:.3}"
+            )),
+        }
+        match audio {
+            Some(audio) => args.extend(["-i".to_owned(), audio.to_string_lossy().into_owned()]),
+            None => {
+                args.extend(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"].map(String::from))
+            }
+        }
+        if !spec.atmosphere.is_none() {
+            let color = spec
+                .light_color
+                .clone()
+                .or_else(|| spec.layers.iter().find_map(|layer| layer.accent.clone()))
+                .unwrap_or_else(|| "#FFFFFF".to_owned());
+            crate::motion_effects::atmosphere_png(
+                directory,
+                "atmosphere.png",
+                spec.atmosphere,
+                (width, height),
+                &color,
+                spec.background_to.as_deref(),
+                &spec.background,
+            )?;
+            args.extend(["-loop", "1", "-framerate", "30", "-t"].map(String::from));
+            args.push(format!("{duration:.3}"));
+            args.extend(["-i".to_owned(), "atmosphere.png".to_owned()]);
+            write!(
+                graph,
+                "[2:v]format=rgba[air];[0:v][air]overlay={}:format=auto[lit];",
+                crate::motion_effects::atmosphere_drift((width, height)),
+            )
+            .ok();
+            base = "lit".into();
+            first_input = 3;
+        }
     }
     let layers = LayerTarget {
         width,
@@ -2614,9 +2730,10 @@ fn render_arguments(
         shift: 0.0,
         length: duration,
         fonts,
+        layers: pass.layers.clone(),
     };
     let mut current = layers.draw(spec, &base, first_input, &mut graph, &mut args, images)?;
-    if spec.film {
+    if spec.film && pass.last {
         // Grain shows on any background; darkened corners only flatter dark ones.
         let light = crate::motion_effects::lightness(&spec.background) > 0.6;
         let corners = if light { "" } else { "vignette=angle=PI/4.5," };
@@ -2638,19 +2755,23 @@ fn render_arguments(
     // The soundtrack is padded to exactly the animation's length: an endless pad in the same
     // graph as the picture occasionally deadlocked FFmpeg 8.
     let mut mix = format!(
-        ";[1:a:0]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={duration:.3},atrim=end={duration:.3}[bed]"
+        ";[{bed}]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={duration:.3},atrim=end={duration:.3}[bed]"
     );
     let mut inputs = vec!["[bed]".to_owned()];
     for (index, layer) in spec.layers.iter().enumerate() {
+        if !pass.layers.contains(&index) {
+            continue;
+        }
         if let Some(path) = layer.sound_asset_id.and_then(images) {
             let input = args.iter().filter(|arg| *arg == "-i").count();
             args.extend(["-i".to_owned(), path.to_string_lossy().into_owned()]);
             let delay = (layer.start * 1000.0).round() as u64;
+            // The sound plays to its end, fading out only if the animation ends first.
+            let fade = (duration - layer.start - 0.3).max(0.0);
             write!(
                 mix,
                 ";[{input}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,\
-                 afade=t=out:st={SOUND_ASSET_SECONDS}:d=0.3,atrim=end={:.3},adelay={delay}:all=1[fx{index}]",
-                SOUND_ASSET_SECONDS + 0.3
+                 afade=t=out:st={fade:.3}:d=0.3,adelay={delay}:all=1[fx{index}]"
             )
             .ok();
             inputs.push(format!("[fx{index}]"));
@@ -2671,27 +2792,44 @@ fn render_arguments(
     args.extend(["-filter_complex".into(), graph]);
     args.extend(["-map", "[out]", "-map", "[audio]", "-t"].map(String::from));
     args.push(format!("{duration:.3}"));
-    args.extend(
-        [
-            "-r",
-            "30",
-            "-c:v",
-            "libx264",
-            "-threads",
-            "2",
-            "-c:a",
-            "aac",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-movflags",
-            "+faststart",
-            "-y",
-        ]
-        .map(String::from),
-    );
-    args.push(output.to_owned());
+    args.extend(["-r", "30", "-c:v", "libx264", "-threads"].map(String::from));
+    args.push(crate::render_memory::budget().encode_threads.to_string());
+    if pass.last && output.ends_with(".mov") {
+        // A part of a longer video keeps uncompressed sound: compressed parts each carry encoder
+        // padding, which would add up when the parts are joined and pull the sound out of sync.
+        args.extend(["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"].map(String::from));
+    } else if pass.last {
+        args.extend(
+            [
+                "-c:a",
+                "aac",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-movflags",
+                "+faststart",
+            ]
+            .map(String::from),
+        );
+    } else {
+        args.extend(
+            [
+                "-crf",
+                "12",
+                "-pix_fmt",
+                pixel_format,
+                "-c:a",
+                "pcm_s16le",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+            ]
+            .map(String::from),
+        );
+    }
+    args.extend(["-y".to_owned(), output.to_owned()]);
     Ok(args)
 }
 
@@ -2700,11 +2838,42 @@ fn render_arguments(
 const STALL: Duration = Duration::from_secs(30);
 const ATTEMPTS: usize = 3;
 
+/// Filter graphs longer than this are read from a file: a command line has a length limit (about
+/// 32,000 characters on Windows), and a graph grows with every layer, cut and sound.
+const INLINE_GRAPH: usize = 8 * 1024;
+
+/// The arguments that give FFmpeg `graph`: inline when short, else written to `<name>.graph` in
+/// `directory` and read from there.
+pub(crate) fn graph_argument(
+    directory: &Path,
+    name: &str,
+    graph: String,
+) -> io::Result<Vec<std::ffi::OsString>> {
+    if graph.len() <= INLINE_GRAPH {
+        return Ok(vec!["-filter_complex".into(), graph.into()]);
+    }
+    let path = directory.join(format!("{name}.graph"));
+    fs::write(&path, graph)?;
+    Ok(vec!["-/filter_complex".into(), path.into_os_string()])
+}
+
 pub(crate) fn run_ffmpeg(
     directory: &Path,
     args: &[String],
     check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
+    let mut args = args.to_vec();
+    if let Some(at) = args.iter().position(|arg| arg == "-filter_complex")
+        && args
+            .get(at + 1)
+            .is_some_and(|graph| graph.len() > INLINE_GRAPH)
+    {
+        let name = format!("{}.graph", args.last().map_or("render", String::as_str));
+        fs::write(directory.join(&name), &args[at + 1])?;
+        args[at] = "-/filter_complex".into();
+        args[at + 1] = name;
+    }
+    let args = &args[..];
     for attempt in 1..=ATTEMPTS {
         match run_ffmpeg_once(directory, args, check)? {
             Some(()) => return Ok(()),
@@ -2765,12 +2934,12 @@ fn run_ffmpeg_once(
                 return Ok(Some(()));
             }
             let errors = fs::read_to_string(&log).unwrap_or_default();
-            return Err(crate::quiet_process::ffmpeg_failure(
+            return Err(crate::render_memory::ffmpeg_error(
+                status,
                 &format!("FFmpeg could not render ({})", describe_exit(status)),
                 &errors,
                 args,
-            )
-            .into());
+            ));
         }
         if last.elapsed() >= Duration::from_secs(2) {
             last = Instant::now();
@@ -2818,8 +2987,40 @@ pub(crate) fn render_spec_with_audio(
     check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
     ensure_fonts(directory, fonts)?;
-    let args = render_arguments(spec, width, height, directory, output, images, fonts, audio)?;
-    run_ffmpeg(directory, &args, check)
+    // The first run also opens the background, the sound bed and the atmosphere.
+    let runs = plan_runs(crate::render_memory::budget().run_units, &[spec], 3, 3);
+    let count = runs.len();
+    let mut previous: Option<String> = None;
+    for (number, run) in runs.into_iter().enumerate() {
+        let last = number + 1 == count;
+        let name = if last {
+            output.to_owned()
+        } else {
+            format!("{output}-run-{number}.mov")
+        };
+        let pass = Pass {
+            layers: run.first().map_or(0..0, |(_, range)| range.clone()),
+            previous: previous.as_deref(),
+            last,
+        };
+        let args = pass_arguments(
+            spec,
+            (width, height),
+            directory,
+            &name,
+            images,
+            fonts,
+            audio,
+            &pass,
+        )?;
+        let made = run_ffmpeg(directory, &args, check);
+        if let Some(previous) = &previous {
+            let _ = fs::remove_file(directory.join(previous));
+        }
+        made?;
+        previous = Some(name);
+    }
+    Ok(())
 }
 
 /// Frames in an animation's thumbnail, sampled evenly across it.
@@ -3049,9 +3250,33 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
             "#ff0000"
         );
 
+        // The preview render reads the filled design back from the saved edit.
+        let saved = MotionSpec::from_saved_with_media(
+            &serde_json::to_value(&filled).unwrap(),
+            |_| true,
+            |_| false,
+            |_| false,
+        )
+        .unwrap();
+        assert_eq!(
+            saved.layers[0].canvas.as_ref().unwrap().values["tint"],
+            "#ff0000"
+        );
+        assert!(
+            MotionSpec::from_answer(&serde_json::to_value(&filled).unwrap(), |_| true)
+                .unwrap()
+                .layers[0]
+                .canvas
+                .as_ref()
+                .unwrap()
+                .values
+                .is_empty(),
+            "an agent's own answer brings no values"
+        );
+
         let directory = tempfile::tempdir().unwrap();
         render_spec(
-            &filled,
+            &saved,
             (320, 180),
             directory.path(),
             "out.mp4",
@@ -3331,7 +3556,10 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
         value["durationSeconds"] = json!(90);
         value["layers"][1]["x"] = json!(4);
         let spec = MotionSpec::from_answer(&value, |id| id == 1).unwrap();
-        assert_eq!(spec.duration_seconds, MAX_STORED_SECONDS);
+        assert_eq!(
+            spec.duration_seconds, 90.0,
+            "an animation lasts as long as it is designed"
+        );
         assert_eq!(spec.layers.len(), 2, "the unknown image is dropped");
         assert_eq!(spec.layers[1].x, 1.0);
         value["background"] = json!("red; drop");
@@ -3889,7 +4117,7 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
                 &format!("o{number}"),
                 at,
                 &drawn,
-                first,
+                (first, 0..spec.layers.len()),
                 &mut graph,
                 &mut inputs,
                 &|_| None,
@@ -4029,7 +4257,10 @@ g.fillStyle = arrumo.values.tint; g.fillRect(0, 0, c.width, c.height * ease(Math
                 .unwrap_or(-91.0)
         };
         assert!(level(1.0) > -30.0, "the effect plays");
-        assert!(level(5.0) < -60.0, "the effect stops after its limit");
+        assert!(
+            level(5.0) > -30.0,
+            "the effect plays to its end, past a few seconds"
+        );
     }
 
     #[test]
@@ -4237,6 +4468,7 @@ mod fit_tests {
             shift: 0.0,
             length: 3.0,
             fonts: &fonts,
+            layers: 0..1,
         };
         let short = target.fitted_heights(&card("Open the app"));
         assert_eq!(short[0], Some(0.14), "one line fits the card as designed");

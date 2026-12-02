@@ -33,6 +33,23 @@ struct RunInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WaitInput {
+    workspace_id: i64,
+    run_id: i64,
+    #[serde(default = "default_wait")]
+    timeout_seconds: u64,
+}
+
+fn default_wait() -> u64 {
+    50
+}
+
+/// How long `wait_for_run` may hold a call. Some agents cancel tool calls after a minute, so the
+/// default stays under it; agents that allow longer calls can ask for more.
+const MAX_WAIT_SECONDS: u64 = 600;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AgentLogsInput {
     workspace_id: i64,
     run_id: Option<i64>,
@@ -251,7 +268,7 @@ struct CalendarInput {
     end: String,
 }
 
-pub(super) fn definitions() -> [Value; 42] {
+pub(super) fn definitions() -> [Value; 43] {
     let id = json!({"type": "integer", "minimum": 1});
     let workspace = json!({"type": "object", "properties": {"workspaceId": id},
         "required": ["workspaceId"], "additionalProperties": false});
@@ -285,6 +302,12 @@ pub(super) fn definitions() -> [Value; 42] {
             "inputSchema": run, "annotations": {"readOnlyHint": true}}),
         json!({"name": "get_production_progress", "description": "Read stage results and pending review for one run.",
             "inputSchema": run, "annotations": {"readOnlyHint": true}}),
+        json!({"name": "wait_for_run", "description": "Wait until a run needs you: a stage waits for review, the run is paused, finished or failed. Returns sooner when that is already so, and after timeoutSeconds with waiting: true while Arrumo is still working; then call it again. Use it after queueing a run and after each review instead of checking progress in a loop.",
+            "inputSchema": {"type": "object", "properties": {
+                "workspaceId": id, "runId": id,
+                "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": MAX_WAIT_SECONDS, "default": 50}
+            }, "required": ["workspaceId", "runId"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}}),
         json!({"name": "enqueue_video_draft", "description": "Queue a saved draft. Reuse the request key to retry the same submission.",
             "inputSchema": {"type": "object", "properties": {
                 "workspaceId": id, "draftId": id, "requestKey": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -509,8 +532,19 @@ pub(super) fn call(
         "get_production_progress" => parse(arguments).and_then(|args: RunInput| {
             store
                 .production_progress(args.workspace_id, args.run_id)
-                .map(|progress| json!({"progress": progress}))
+                .map(|progress| {
+                    let mut answer = json!({"progress": progress});
+                    if progress.pending_review_id.is_some() {
+                        answer["next"] = json!("A stage waits for your review: decide on the result whose id is pendingReviewId.");
+                    } else {
+                        answer["next"] = json!(AFTER_SUBMIT);
+                    }
+                    answer
+                })
                 .map_err(|_| "Could not read production progress")
+        }),
+        "wait_for_run" => parse(arguments).and_then(|args: WaitInput| {
+            wait_for_run(store, args.workspace_id, args.run_id, args.timeout_seconds)
         }),
         "enqueue_video_draft" => parse(arguments).and_then(|args: EnqueueInput| {
             store
@@ -520,7 +554,7 @@ pub(super) fn call(
                     &args.request_key,
                     &args.options,
                 )
-                .map(|run| json!({"run": run_summary(&run)}))
+                .map(|run| json!({"run": run_summary(&run), "next": AFTER_SUBMIT}))
                 .map_err(|_| "Could not enqueue draft. Check scope, request key and options")
         }),
         "control_generation" => parse(arguments).and_then(|args: ControlInput| {
@@ -743,12 +777,12 @@ pub(super) fn call(
         }),
         "review_preview_formats" => parse(arguments).and_then(|args: PreviewReviewInput| {
             store.review_preview_formats(args.workspace_id, args.run_id, args.result_id, &args.decisions, &args.notes)
-                .map(|()| json!({"submitted": true}))
+                .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
                 .map_err(|_| "Could not review previews. Check the pending result and provide a decision for each format")
         }),
         "review_supplemental_items" => parse(arguments).and_then(|args: SupplementalReviewInput| {
             store.review_supplemental_items(args.workspace_id, args.run_id, args.result_id, &args.review, &args.notes)
-                .map(|()| json!({"submitted": true}))
+                .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
                 .map_err(|_| "Could not review supplemental items. Check the pending result and provide a decision for each item")
         }),
         "review_production_result" => parse(arguments).and_then(|args: ReviewInput| {
@@ -761,7 +795,7 @@ pub(super) fn call(
                     &args.notes,
                     args.save_motion_indexes.as_deref(),
                 )
-                .map(|()| json!({"submitted": true}))
+                .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
                 .map_err(|_| "Could not review this result. Check the workspace and pending review")
         }),
         _ => return None,
@@ -770,6 +804,64 @@ pub(super) fn call(
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, &'static str> {
     serde_json::from_value(arguments).map_err(|_| "Invalid generation tool arguments")
+}
+
+/// Told to the agent whenever it hands a run back to Arrumo, so it knows to wait for the next review.
+const AFTER_SUBMIT: &str = "Arrumo is working on the run. Call wait_for_run with this runId; it \
+returns when the next stage waits for your review or the run ends.";
+
+/// What the agent should do about a run in `state`, or `None` while Arrumo is still working on it.
+fn attention(run: &GenerationRun) -> Option<&'static str> {
+    match (run.state.as_str(), run.pending_review_id) {
+        ("paused", Some(_)) => Some(
+            "A stage waits for review. Read it with get_production_progress, then answer with \
+             review_production_result (review_preview_formats for previews, review_supplemental_items \
+             for supplemental outputs). Tell the creator when the decision is theirs.",
+        ),
+        ("paused", None) => {
+            Some("The run is paused. Resume it with control_generation when asked.")
+        }
+        ("completed", _) => Some("The run is finished. Read its outputs with get_completed_video."),
+        ("failed", _) => Some(
+            "The run failed. get_generation_activity says why; tell the creator before retrying.",
+        ),
+        ("cancelled", _) => Some("The run was cancelled."),
+        _ => None,
+    }
+}
+
+/// Polls the run until it needs the agent or `timeout` seconds pass. The desktop app's workers
+/// move runs on in another process, so the database is the only place to watch.
+fn wait_for_run(
+    store: &WorkspaceStore,
+    workspace_id: i64,
+    run_id: i64,
+    timeout: u64,
+) -> Result<Value, &'static str> {
+    let deadline = std::time::Instant::now()
+        + std::time::Duration::from_secs(timeout.clamp(1, MAX_WAIT_SECONDS));
+    loop {
+        let run = store
+            .generation_run(workspace_id, run_id)
+            .map_err(|_| "Could not read generation run")?
+            .ok_or("Generation run not found")?;
+        let stage = run
+            .progress
+            .as_ref()
+            .and_then(|progress| progress.stage.clone());
+        if let Some(next) = attention(&run) {
+            return Ok(
+                json!({"run": run_summary(&run), "stage": stage, "waiting": false, "next": next}),
+            );
+        }
+        if std::time::Instant::now() >= deadline {
+            return Ok(
+                json!({"run": run_summary(&run), "stage": stage, "waiting": true,
+                "next": "Arrumo is still working on this stage. Call wait_for_run again."}),
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
 }
 
 fn run_summary(run: &GenerationRun) -> Value {

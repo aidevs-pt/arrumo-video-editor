@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(responses[2]["id"], "list");
         assert_eq!(
             responses[2]["result"]["tools"].as_array().unwrap().len(),
-            192
+            193
         );
         assert_eq!(
             responses[3]["result"]["structuredContent"]["workspaces"][0]["name"],
@@ -224,6 +224,102 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("not in this workspace")
+        );
+    }
+
+    #[test]
+    fn waiting_returns_when_the_run_needs_the_agent() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                crate::DraftSettings {
+                    title: "Launch".into(),
+                    intent: "Demo".into(),
+                    profile_id: None,
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let mut call = |name: &str, arguments: Value| {
+            call_tool(
+                &mut store,
+                &database,
+                ToolCall {
+                    name: name.into(),
+                    arguments: arguments.as_object().unwrap().clone(),
+                },
+            )
+            .unwrap()["structuredContent"]
+                .clone()
+        };
+        let queued = call(
+            "enqueue_video_draft",
+            json!({"workspaceId": workspace, "draftId": draft.id, "requestKey": "launch"}),
+        );
+        assert!(queued["next"].as_str().unwrap().contains("wait_for_run"));
+        let run = queued["run"]["id"].as_i64().unwrap();
+        let still = call(
+            "wait_for_run",
+            json!({"workspaceId": workspace, "runId": run, "timeoutSeconds": 1}),
+        );
+        assert_eq!(still["waiting"], true);
+        call(
+            "control_generation",
+            json!({"workspaceId": workspace, "runId": run, "action": "pause"}),
+        );
+        let started = std::time::Instant::now();
+        let paused = call(
+            "wait_for_run",
+            json!({"workspaceId": workspace, "runId": run, "timeoutSeconds": 30}),
+        );
+        assert_eq!(paused["waiting"], false);
+        assert!(paused["next"].as_str().unwrap().contains("paused"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn refused_feedback_says_what_to_fix() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let mut say = |arguments: Value| {
+            let answer = call_tool(
+                &mut store,
+                &database,
+                ToolCall {
+                    name: "add_workspace_feedback".into(),
+                    arguments: arguments.as_object().unwrap().clone(),
+                },
+            )
+            .unwrap();
+            answer["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        assert!(
+            say(json!({"workspaceId": workspace, "title": "Pacing", "content": "Cut silences"}))
+                .ends_with("`markdown` is missing")
+        );
+        assert!(
+            say(
+                json!({"workspaceId": workspace, "title": "Pacing", "markdown": "Cut", "tags": []})
+            )
+            .contains("`tags` is not an argument of this tool")
+        );
+        assert_eq!(
+            say(json!({"workspaceId": workspace, "title": "  ", "markdown": "Cut silences"})),
+            "The feedback title can't be blank"
+        );
+        assert_eq!(
+            say(json!({"workspaceId": 999, "title": "Pacing", "markdown": "Cut silences"})),
+            "No workspace has that workspaceId"
+        );
+        assert!(
+            say(json!({"workspaceId": workspace, "title": "Pacing", "markdown": "Cut silences"}))
+                .contains("\"title\":\"Pacing\"")
         );
     }
 

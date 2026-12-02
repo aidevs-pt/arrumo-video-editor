@@ -124,6 +124,10 @@ impl WorkspaceStore {
                                     .downcast_ref::<StageFailure>()
                                     .map(ToString::to_string)
                             })
+                            .or_else(|| {
+                                crate::render_memory::is_out_of_memory(error)
+                                    .then(|| crate::render_memory::OutOfMemory::MESSAGE.to_owned())
+                            })
                     })
                     .unwrap_or_else(|| fallback.to_owned());
                 let cause = crate::error_chain(&*error);
@@ -135,6 +139,10 @@ impl WorkspaceStore {
                     &reason,
                     (cause != reason).then_some(cause.as_str()),
                 ) {
+                    Ok(_) if crate::render_memory::is_out_of_memory(&*error) => {
+                        self.record_out_of_memory(run_id)?;
+                        Err(crate::Handled::new(&*error).into())
+                    }
                     // A run stopped or taken over meanwhile is not a failure to report.
                     Ok(_) | Err(rusqlite::Error::QueryReturnedNoRows) => {
                         Err(crate::Handled::new(&*error).into())
@@ -151,6 +159,7 @@ impl WorkspaceStore {
         run_id: i64,
         stage: &str,
     ) -> rusqlite::Result<Option<i64>> {
+        self.use_render_memory();
         self.0
             .query_row(
                 "UPDATE generation_runs SET state = 'running', attempt = attempt + 1,

@@ -183,8 +183,9 @@ fn run_overrides(snapshot: &Value) -> BTreeMap<String, Vec<String>> {
 }
 
 impl WorkspaceStore {
-    /// The active providers for a capability in the workspace's current order, or the order
-    /// the creator chose for this video.
+    /// The active providers for a capability that can work now (see `provider_ready`), in the
+    /// workspace's current order or the order the creator chose for this video. Media is only
+    /// offered when a provider here can make it.
     pub(crate) fn current_providers(
         &self,
         workspace_id: i64,
@@ -198,7 +199,11 @@ impl WorkspaceStore {
             .remove(capability)
             .map(|order| order.effective)
             .unwrap_or_default();
-        self.without_inactive(order)
+        Ok(self
+            .without_inactive(order)?
+            .into_iter()
+            .filter(|plugin| self.provider_ready(workspace_id, plugin))
+            .collect())
     }
 
     pub(crate) fn orderable_media(
@@ -374,11 +379,13 @@ impl WorkspaceStore {
                     media.animations.extend(spec);
                 }
                 Err(error) => {
-                    crate::report_failure_with(
-                        "revision_media",
-                        &"Media a revision ordered could not be made",
-                        &[("kind", &kind), ("cause", &crate::error_chain(&*error))],
-                    );
+                    if !crate::telemetry::is_needs_setup(&*error) {
+                        crate::report_failure_with(
+                            "revision_media",
+                            &"Media a revision ordered could not be made",
+                            &[("kind", &kind), ("cause", &crate::error_chain(&*error))],
+                        );
+                    }
                     failed.push(format!("{name} ({error})"));
                 }
             }
@@ -691,5 +698,21 @@ mod tests {
         assert!(prompt.contains("- music:") && prompt.contains("- soundEffect:"));
         assert!(!prompt.contains("- image:") && !prompt.contains("- clip:"));
         assert!(prompt.contains("Never make media yourself"));
+    }
+
+    #[test]
+    fn providers_without_their_key_are_not_offered() {
+        let store = WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        // Bundled providers start on, but a new store has no keys saved for them.
+        let orderable = store.orderable_media(workspace, &json!({})).unwrap();
+        assert!(!orderable.music && !orderable.sound_effects && orderable.clips.is_none());
+        assert!(
+            !orderable
+                .image_order
+                .iter()
+                .any(|plugin| ["gemini", "openai", "higgsfield"].contains(&plugin.as_str()))
+        );
+        assert!(store.provider_ready(workspace, "canvas"));
     }
 }

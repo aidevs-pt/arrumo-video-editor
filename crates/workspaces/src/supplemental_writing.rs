@@ -346,7 +346,7 @@ fn cut_replacements(
                 .filter(|record| record["kind"] == crate::portrait_cuts::CUT_KIND)?;
             Some(crate::portrait_cuts::CutReplacement {
                 format_id: entry.previous["format_id"].as_i64()?,
-                previous: json!({"title": record["title"], "startSeconds": record["start_seconds"], "endSeconds": record["end_seconds"]}),
+                previous: json!({"title": record["title"], "startSeconds": record["start_seconds"], "endSeconds": record["end_seconds"], "segments": record["segments"]}),
                 note: entry.note.clone(),
             })
         })

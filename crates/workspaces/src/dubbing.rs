@@ -339,7 +339,9 @@ impl WorkspaceStore {
                 .and_then(|order| order.effective.first().cloned())
                 .or_else(|| offered.first().cloned())
                 .ok_or_else(|| {
-                    io::Error::other("Turn on a dubbing provider in Settings › Services and keys")
+                    crate::telemetry::needs_setup(
+                        "Turn on a dubbing provider in Settings › Services and keys",
+                    )
                 })?,
         };
         let adapter = dubbing_adapter(&plugin)?
@@ -354,7 +356,9 @@ impl WorkspaceStore {
         let secret = self
             .provider_secret(&plugin, &adapter.credential_setting, workspace_id)?
             .ok_or_else(|| {
-                io::Error::other("Add the provider's key in Settings › Services and keys")
+                crate::telemetry::needs_setup(
+                    "Add the provider's key in Settings › Services and keys",
+                )
             })?;
 
         let scratch = tempfile::tempdir()?;

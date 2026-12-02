@@ -36,6 +36,7 @@ impl WorkspaceStore {
         workspace_id: i64,
         run_id: i64,
     ) -> rusqlite::Result<Option<i64>> {
+        self.use_render_memory();
         self.0
             .query_row(
                 "UPDATE generation_runs SET state = 'running', attempt = attempt + 1,

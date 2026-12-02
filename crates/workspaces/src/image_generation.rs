@@ -623,7 +623,7 @@ impl WorkspaceStore {
             }
         }
         Err(failure.unwrap_or_else(|| {
-            io::Error::other("No image provider for this run could make the image. Sign in to an agent that makes images, or add an image provider key in Settings › Services and keys, then retry")
+            crate::telemetry::needs_setup("No image provider for this run could make the image. Sign in to an agent that makes images, or add an image provider key in Settings › Services and keys, then retry")
         }))
     }
 }
@@ -825,7 +825,7 @@ impl WorkspaceStore {
             None => order,
         };
         if order.is_empty() {
-            return Err(io::Error::other(
+            return Err(crate::telemetry::needs_setup(
                 "Turn on an image provider in Settings › Services and keys",
             )
             .into());

@@ -96,7 +96,7 @@ export function AgentSettingsPage() {
           return (
             <Link key={key} href={settingsHref(key)} aria-current={active ? "page" : undefined}
               ref={active ? (link) => link?.scrollIntoView({ inline: "nearest", block: "nearest" }) : undefined}
-              className={cn("relative isolate flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
+              className={cn("relative isolate flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground")}>
               {active && <motion.span layoutId="settings-section-pill" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-selected"
                 transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}
@@ -120,7 +120,7 @@ export function AgentSettingsPage() {
               {tab === "general" && <AgentSummary workspaceId={studioWorkspace ? Number(studioWorkspace) : undefined} href={settingsHref("agent")} />}
               {tab === "general" && <PrivacySettings />}
               {tab === "general" && <UpdateSettings />}
-              {tab === "quality" && <div className="flex flex-col gap-4"><QualitySettings /><MediaOrderLimitSettings /><StorageSettings /></div>}
+              {tab === "quality" && <div className="flex flex-col gap-4"><QualitySettings /><RenderMemorySettings /><MediaOrderLimitSettings /><StorageSettings /></div>}
               {tab === "backup" && <BackupSettings />}
               {tab === "about" && <AboutSettings />}
               {setupWorkspace && <Alert><AlertDescription>{copy.setupIntro}</AlertDescription></Alert>}
@@ -361,6 +361,64 @@ function QualitySettings() {
       </SettingRow>
       {state !== "idle" && <p role="status" className={cn("px-5 py-3 text-sm", state === "error" ? "text-destructive" : "text-muted-foreground")}>
         {state === "error" ? text.previewError : text.previewSaved.replace("{size}", String(settings.effective_max_edge))}
+      </p>}
+    </section>
+  );
+}
+
+type RenderLevel = "light" | "balanced" | "fast";
+type RenderMemory = {
+  override_level: RenderLevel | null; recommended: RenderLevel; effective: RenderLevel; total_megabytes: number | null;
+  levels: { level: RenderLevel; megabytes: number }[]; out_of_memory_at: number | null;
+};
+
+/** How much memory renders may use on this computer; more is faster, less leaves room for other apps. */
+function RenderMemorySettings() {
+  const { locale, messages: { settings: text } } = useLocale();
+  const [settings, setSettings] = useState<RenderMemory>();
+  const [state, setState] = useState<"idle" | "saved" | "error">("idle");
+
+  useEffect(() => {
+    let active = true;
+    invoke<RenderMemory>("get_render_memory").then((value) => { if (active) setSettings(value); }, () => { if (active) setState("error"); });
+    return () => { active = false; };
+  }, []);
+
+  async function choose(value: string) {
+    try {
+      setSettings(await invoke<RenderMemory>("set_render_memory", { level: value === "auto" ? null : value }));
+      setState("saved");
+    } catch {
+      setState("error");
+    }
+  }
+
+  if (!settings) return state === "error" ? <Alert variant="destructive"><AlertDescription>{text.renderMemoryError}</AlertDescription></Alert>
+    : <Skeleton className="h-24" />;
+  const gigabytes = (megabytes: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(megabytes / 1024);
+  const level = (name: RenderLevel) => {
+    const estimate = settings.levels.find((entry) => entry.level === name);
+    return text.renderMemoryLevel.replace("{level}", text[`renderMemory_${name}`]).replace("{size}", gigabytes(estimate?.megabytes ?? 0));
+  };
+  const hint = text.renderMemoryHint + (settings.total_megabytes ? " " + text.renderMemoryTotal.replace("{size}", gigabytes(settings.total_megabytes)) : "");
+  return (
+    <section className="divide-y rounded-xl border bg-card">
+      <SettingRow label={text.renderMemory} labelId="settings-render-memory" hint={hint}>
+        <NativeSelect aria-labelledby="settings-render-memory" value={settings.override_level ?? "auto"}
+          onChange={(event) => void choose(event.target.value)}>
+          <NativeSelectOption value="auto">{text.renderMemoryRecommended.replace("{level}", level(settings.recommended))}</NativeSelectOption>
+          {settings.levels.map(({ level: name }) => <NativeSelectOption key={name} value={name}>{level(name)}</NativeSelectOption>)}
+        </NativeSelect>
+      </SettingRow>
+      {settings.out_of_memory_at !== null && <div className="px-5 py-4">
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{text.renderMemoryRanOut
+            .replace("{date}", new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(settings.out_of_memory_at * 1000)))}</AlertDescription>
+        </Alert>
+      </div>}
+      {state !== "idle" && <p role="status" className={cn("px-5 py-3 text-sm", state === "error" ? "text-destructive" : "text-muted-foreground")}>
+        {state === "error" ? text.renderMemoryError : text.renderMemorySaved.replace("{level}", text[`renderMemory_${settings.effective}`])}
       </p>}
     </section>
   );

@@ -163,6 +163,7 @@ const COMMANDS: &[&str] = &[
     "remove-plugin-manifest",
     "rename-completed-video",
     "render-frame-strip",
+    "render-memory",
     "render-preview",
     "render-primary",
     "render-run-motion",
@@ -199,6 +200,7 @@ const COMMANDS: &[&str] = &[
     "set-profile-format-context",
     "set-profile-format-enabled",
     "set-provider-preferences",
+    "set-render-memory",
     "set-up-agent",
     "share-asset",
     "snapshot-database",
@@ -743,6 +745,21 @@ fn main() -> Result<(), Box<dyn Error>> {
             };
             store.set_preview_max_edge(max_edge)?;
             println!("{}", serde_json::to_string(&store.preview_settings()?)?);
+        }
+        [database, command] if command == "render-memory" => {
+            let settings = WorkspaceStore::open(Path::new(database))?.render_memory_settings()?;
+            println!("{}", serde_json::to_string(&settings)?);
+        }
+        [database, command, value] if command == "set-render-memory" => {
+            let level = match utf8(value)? {
+                "auto" => None,
+                "light" => Some(arrumo_workspaces::RenderMemory::Light),
+                "balanced" => Some(arrumo_workspaces::RenderMemory::Balanced),
+                "fast" => Some(arrumo_workspaces::RenderMemory::Fast),
+                _ => return Err("Use light, balanced, fast or auto".into()),
+            };
+            let settings = WorkspaceStore::open(Path::new(database))?.set_render_memory(level)?;
+            println!("{}", serde_json::to_string(&settings)?);
         }
         [database, command] if command == "canvas-renderer" => {
             let status = WorkspaceStore::open(Path::new(database))?.canvas_status()?;
@@ -2123,7 +2140,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "invoke-plugin <plugin-id> [workspace-id] (JSON on stdin) | plugin-context-grant <plugin-id> <workspace-id> | grant-plugin-context <plugin-id> <workspace-id> | revoke-plugin-context <plugin-id> <workspace-id> | ",
                 "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | remove-agent-setup <plugin-id> | ",
                 "agent-settings <app|workspace-id> | set-agent-provider <app|workspace-id> <plugin-id|unset> | ",
-                "preview-settings | set-preview-max-edge <pixels|auto> | ",
+                "preview-settings | set-preview-max-edge <pixels|auto> | render-memory | set-render-memory <light|balanced|fast|auto> | ",
                 "media-order-limits | set-media-order-limits <pieces|default> <clips|default> | ",
                 "snapshot-database <new-sqlite-file> | watch-delivery-queue | process-script-stage <workspace-id> <run-id> | process-supplemental-writing <workspace-id> <run-id> | generate-image <workspace-id> <16:9|9:16|1:1> <providers-json> [reference-asset-ids-json] (prompt on stdin) | process-asset-plan <workspace-id> <run-id> | process-preview-edit <workspace-id> <run-id> | process-media-stage <workspace-id> <run-id> [preview-edit-json] | ",
                 "scheduled-outputs <workspace-id> <start-date> <end-date> [profile-id] | set-output-schedule <workspace-id> <run-id> <format-id> <date|clear> | ",

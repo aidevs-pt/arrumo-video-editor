@@ -810,7 +810,7 @@ impl WorkspaceStore {
             }
         }
         Err(failure.unwrap_or_else(|| {
-            io::Error::other(
+            crate::telemetry::needs_setup(
                 "Turn on a video provider and add its key in Settings › Services and keys",
             )
             .into()

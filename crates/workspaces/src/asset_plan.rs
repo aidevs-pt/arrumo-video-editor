@@ -16,7 +16,6 @@ use crate::{
 };
 
 const MAX_LIBRARY: i64 = 300;
-const MAX_PLACEMENTS: usize = 100;
 /// Library animations whose design the agent sees as a style example, newest first.
 const MAX_DESIGNS: usize = 6;
 /// A saved design longer than this is left out rather than crowding the prompt.
@@ -81,6 +80,9 @@ fn plan_kinds(orderable: &Orderable) -> Vec<&'static str> {
 struct PlannedMedia {
     entries: Vec<Value>,
     failed: usize,
+    /// Each order that could not be made, as "name (why)"; empty in orders saved before it existed.
+    #[serde(default)]
+    problems: Vec<String>,
 }
 
 /// One thing the agent may place: a workspace asset or a motion library item.
@@ -108,7 +110,7 @@ fn asset_plan(
         .and_then(Value::as_array)
         .ok_or(invalid)?;
     let mut plan = Vec::new();
-    for placement in placements.iter().take(MAX_PLACEMENTS) {
+    for placement in placements {
         let reference = placement
             .get("reference")
             .and_then(Value::as_str)
@@ -230,7 +232,7 @@ fn plan_prompt(
          values for that use, following each input's tips, dos and donts and staying within its maxLength. \
          One without inputs plays exactly as saved, so never place one whose text does not fit this video. \
          Give an empty values list for everything else.\n\
-         Then design up to {max} new animations or transitions this video needs that the library does not already have, \
+         Then design the new animations or transitions this video needs that the library does not already have, \
          such as a title card, lower thirds, key-point callouts, a chart or list reveal, or an end card. {footage}\
          Library animations with a design show the creator's house style: when a new animation does a similar job, \
          such as a lower third with this video's words, follow that design's layout, colors, fonts and timing.\n\
@@ -244,7 +246,6 @@ fn plan_prompt(
             &["visuals", "animation", "direction", "platforms"],
             &video_kinds
         ),
-        max = crate::motion_design::MAX_RUN_ANIMATIONS,
         footage = if recorded {
             "They play over or between the recorded footage, so design for the footage's frame. Return none when the footage alone is better. "
         } else {
@@ -642,10 +643,17 @@ impl WorkspaceStore {
         }
         if made.failed > 0 {
             let summary = result["summary"].as_str().unwrap_or_default().to_owned();
-            result["summary"] = json!(format!(
-                "{summary} {} of the media I ordered could not be made, so the plan goes on without it.",
-                made.failed
-            ));
+            result["summary"] = json!(if made.problems.is_empty() {
+                format!(
+                    "{summary} {} of the media I ordered could not be made, so the plan goes on without it.",
+                    made.failed
+                )
+            } else {
+                format!(
+                    "{summary} I could not make {}, so the plan goes on without it.",
+                    made.problems.join(", ")
+                )
+            });
         }
         Ok(())
     }
@@ -719,15 +727,21 @@ impl WorkspaceStore {
                 }
                 Err(error) => {
                     made.failed += 1;
-                    crate::report_failure_with(
-                        "planned_media",
-                        &"Media the agent ordered for a plan could not be made",
-                        &[
-                            ("stage", "assets"),
-                            ("kind", &kind),
-                            ("cause", &crate::error_chain(&*error)),
-                        ],
-                    );
+                    made.problems.push(format!(
+                        "{} ({error})",
+                        if name.is_empty() { &kind } else { &name }
+                    ));
+                    if !crate::telemetry::is_needs_setup(&*error) {
+                        crate::report_failure_with(
+                            "planned_media",
+                            &"Media the agent ordered for a plan could not be made",
+                            &[
+                                ("stage", "assets"),
+                                ("kind", &kind),
+                                ("cause", &crate::error_chain(&*error)),
+                            ],
+                        );
+                    }
                 }
             }
         }

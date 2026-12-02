@@ -53,6 +53,13 @@ fn hold(app: &AppHandle) -> bool {
     true
 }
 
+/// Forgets a question the page was asking, when that page has gone and can't answer it.
+pub fn forget_question<R: tauri::Runtime>(app: &AppHandle<R>) {
+    if let Some(guard) = app.try_state::<CloseGuard>() {
+        guard.asking.store(false, Ordering::SeqCst);
+    }
+}
+
 #[tauri::command]
 pub fn answer_close_request(close: bool, window: Window, guard: tauri::State<'_, CloseGuard>) {
     if close {

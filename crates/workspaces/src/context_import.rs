@@ -66,8 +66,9 @@ impl WorkspaceStore {
         workspace_id: i64,
         import: &ContextImport,
     ) -> Result<ContextImportOutcome, Box<dyn Error>> {
-        if import.images.len() > 40 || import.profiles.len() > 12 || import.colors.len() > 16 {
-            return Err(std::io::Error::other("Too many items to import at once").into());
+        // Each image is downloaded and checked before the import is saved.
+        if import.images.len() > 40 {
+            return Err(std::io::Error::other("Import up to 40 images at once").into());
         }
         let mut outcome = ContextImportOutcome::default();
 
