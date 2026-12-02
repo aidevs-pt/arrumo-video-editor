@@ -6,7 +6,7 @@
 //! the timings of the plain join.
 
 use serde::{Deserialize, Serialize};
-use std::fmt::Write;
+use std::{error::Error, fmt::Write, path::Path};
 
 /// How one scene hands over to the next.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -80,21 +80,47 @@ pub(crate) fn join_seconds(lengths: &[f64], transitions: &[Transition]) -> Vec<f
 
 /// An FFmpeg filter graph that joins video inputs `0..lengths.len()` (each `lengths[i]` seconds
 /// long, `width` by `height`) into `[out]`, with `transitions[i]` between scene `i` and the next.
-pub(crate) fn join_graph(
+#[cfg(test)]
+fn join_graph(lengths: &[f64], transitions: &[Transition], width: u32, height: u32) -> String {
+    let joins = join_seconds(lengths, transitions);
+    let pads = join_pads(&joins, lengths.len());
+    chain_graph(lengths, &pads, &joins, transitions, width, height)
+}
+
+/// How long each scene holds its first and last frame: half of the transition on either side.
+pub(crate) fn join_pads(joins: &[f64], scenes: usize) -> Vec<(f64, f64)> {
+    (0..scenes)
+        .map(|index| {
+            let before = index
+                .checked_sub(1)
+                .and_then(|join| joins.get(join))
+                .map_or(0.0, |seconds| seconds / 2.0);
+            (
+                before,
+                joins.get(index).map_or(0.0, |seconds| seconds / 2.0),
+            )
+        })
+        .collect()
+}
+
+/// The join of inputs `0..lengths.len()`, each padded by `pads[i]` (before, after) and handed to
+/// the next through `joins[i]` seconds of `transitions[i]`. A run of scenes joined with their own
+/// pads can be joined again with no pads at all, so long storyboards join in batches.
+pub(crate) fn chain_graph(
     lengths: &[f64],
+    pads: &[(f64, f64)],
+    joins: &[f64],
     transitions: &[Transition],
     width: u32,
     height: u32,
 ) -> String {
-    let joins = join_seconds(lengths, transitions);
     let mut graph = String::new();
-    for (index, length) in lengths.iter().enumerate() {
-        let before = if index == 0 {
-            0.0
-        } else {
-            joins[index - 1] / 2.0
-        };
-        let after = joins.get(index).map_or(0.0, |seconds| seconds / 2.0);
+    let full: Vec<f64> = lengths
+        .iter()
+        .zip(pads)
+        .map(|(length, (before, after))| before + length + after)
+        .collect();
+    for (index, (length, (before, after))) in lengths.iter().zip(pads).enumerate() {
         write!(
             graph,
             "[{index}:v]settb=1/{FPS},fps={FPS},setpts=PTS-STARTPTS,format=yuv420p,setsar=1,\
@@ -104,8 +130,7 @@ pub(crate) fn join_graph(
         .ok();
     }
     let mut current = "p0".to_owned();
-    let mut elapsed =
-        lengths.first().copied().unwrap_or(0.0) + joins.first().map_or(0.0, |s| s / 2.0);
+    let mut elapsed = full.first().copied().unwrap_or(0.0);
     for (index, &seconds) in joins.iter().enumerate() {
         let next = format!("p{}", index + 1);
         let label = format!("j{index}");
@@ -130,14 +155,135 @@ pub(crate) fn join_graph(
                 &mut graph, &current, &next, &label, transition, offset, seconds, width, height,
             ),
         }
-        let following = lengths[index + 1]
-            + joins.get(index + 1).map_or(0.0, |s| s / 2.0)
-            + if seconds > 0.0 { seconds / 2.0 } else { 0.0 };
-        elapsed += following - if seconds > 0.0 { seconds } else { 0.0 };
+        elapsed += full[index + 1] - if seconds > 0.0 { seconds } else { 0.0 };
         current = label;
     }
     write!(graph, "[{current}]format=yuv420p[out]").ok();
     graph
+}
+
+/// The most scenes one FFmpeg run decodes at once. Each open input holds decoder buffers (about
+/// 50 MB at 1080p with one decoding thread), so longer storyboards join in batches of this many,
+/// and the batches are joined again, keeping memory flat however many scenes there are.
+pub(crate) const JOIN_BATCH: usize = 12;
+
+/// One video to join: its file in the render folder, its length, and its padding (before, after).
+#[derive(Clone)]
+struct Piece {
+    name: String,
+    length: f64,
+    pads: (f64, f64),
+}
+
+/// Joins the scene files `names` (in `directory`, `lengths[i]` seconds each) through their
+/// transitions into the video-only file `output`, encoded with `encode`.
+pub(crate) fn join_scene_video(
+    directory: &Path,
+    names: &[String],
+    lengths: &[f64],
+    transitions: &[Transition],
+    size: (u32, u32),
+    (output, encode): (&str, &[String]),
+    check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    let joins = join_seconds(lengths, transitions);
+    let pieces: Vec<Piece> = names
+        .iter()
+        .zip(lengths)
+        .zip(join_pads(&joins, lengths.len()))
+        .map(|((name, &length), pads)| Piece {
+            name: name.clone(),
+            length,
+            pads,
+        })
+        .collect();
+    join_pieces(
+        directory,
+        pieces,
+        &joins,
+        transitions,
+        size,
+        (output, encode),
+        0,
+        check,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn join_pieces(
+    directory: &Path,
+    pieces: Vec<Piece>,
+    joins: &[f64],
+    transitions: &[Transition],
+    (width, height): (u32, u32),
+    (output, encode): (&str, &[String]),
+    depth: usize,
+    check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    if pieces.len() <= JOIN_BATCH {
+        let mut args: Vec<String> = ["-nostdin", "-v", "error"].map(String::from).to_vec();
+        for piece in &pieces {
+            args.extend(["-threads", "1", "-i", &piece.name].map(String::from));
+        }
+        let lengths: Vec<f64> = pieces.iter().map(|piece| piece.length).collect();
+        let pads: Vec<(f64, f64)> = pieces.iter().map(|piece| piece.pads).collect();
+        args.extend([
+            "-filter_complex".into(),
+            chain_graph(&lengths, &pads, joins, transitions, width, height),
+            "-map".into(),
+            "[out]".into(),
+            "-an".into(),
+        ]);
+        args.extend(encode.iter().cloned());
+        args.extend(["-y".into(), output.into()]);
+        return crate::motion_spec::run_ffmpeg(directory, &args, check);
+    }
+    let intermediate: Vec<String> = [
+        "-r", "30", "-c:v", "libx264", "-crf", "12", "-preset", "fast", "-threads", "2",
+        "-pix_fmt", "yuv420p",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut batches = Vec::new();
+    let (mut outer_joins, mut outer_transitions) = (Vec::new(), Vec::new());
+    for (index, start) in (0..pieces.len()).step_by(JOIN_BATCH).enumerate() {
+        let end = (start + JOIN_BATCH).min(pieces.len());
+        let name = format!("batch-{depth}-{index}.mp4");
+        join_pieces(
+            directory,
+            pieces[start..end].to_vec(),
+            &joins[start..end - 1],
+            &transitions[start..end - 1],
+            (width, height),
+            (&name, &intermediate),
+            depth + 1,
+            check,
+        )?;
+        let length = crate::source_transcripts::media_duration(&directory.join(&name))?;
+        batches.push(Piece {
+            name,
+            length,
+            pads: (0.0, 0.0),
+        });
+        if end < pieces.len() {
+            outer_joins.push(joins[end - 1]);
+            outer_transitions.push(transitions[end - 1]);
+        }
+    }
+    let joined = join_pieces(
+        directory,
+        batches.clone(),
+        &outer_joins,
+        &outer_transitions,
+        (width, height),
+        (output, encode),
+        depth + 1,
+        check,
+    );
+    for batch in batches {
+        let _ = std::fs::remove_file(directory.join(batch.name));
+    }
+    joined
 }
 
 /// Appends a 3D turn from `[current]` into `[next]` at `offset` seconds of `[current]`.
@@ -307,5 +453,115 @@ mod tests {
         let seconds = crate::source_transcripts::media_duration(&output).unwrap();
         let total: f64 = lengths.iter().sum();
         assert!((seconds - total).abs() < 0.07, "{seconds} vs {total}");
+    }
+
+    #[test]
+    fn long_storyboards_join_in_batches_like_one_join() {
+        if crate::quiet_command(crate::media_tools::ffmpeg())
+            .arg("-version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let colours = ["red", "blue", "green", "white", "yellow", "black"];
+        let scenes = 2 * JOIN_BATCH + 5;
+        let lengths: Vec<f64> = (0..scenes)
+            .map(|index| 0.8 + (index % 4) as f64 * 0.3)
+            .collect();
+        let names: Vec<String> = (0..scenes).map(|index| format!("s{index}.mp4")).collect();
+        for (index, name) in names.iter().enumerate() {
+            let made = crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
+                .arg(format!(
+                    "color=c={}:s=160x90:r=30:d={}",
+                    colours[index % colours.len()],
+                    lengths[index]
+                ))
+                .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-y"])
+                .arg(directory.path().join(name))
+                .status()
+                .unwrap();
+            assert!(made.success());
+        }
+        let transitions: Vec<Transition> = (0..scenes)
+            .map(|index| {
+                [
+                    Transition::Fade,
+                    Transition::None,
+                    Transition::Cube,
+                    Transition::Push,
+                ][index % 4]
+            })
+            .collect();
+        let encode: Vec<String> = ["-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p"]
+            .map(String::from)
+            .to_vec();
+        join_scene_video(
+            directory.path(),
+            &names,
+            &lengths,
+            &transitions,
+            (160, 90),
+            ("batched.mp4", &encode),
+            &mut || Ok(()),
+        )
+        .unwrap();
+        let mut args: Vec<String> = ["-nostdin", "-v", "error"].map(String::from).to_vec();
+        for name in &names {
+            args.extend(["-i".into(), name.clone()]);
+        }
+        args.extend([
+            "-filter_complex".into(),
+            join_graph(&lengths, &transitions, 160, 90),
+            "-map".into(),
+            "[out]".into(),
+        ]);
+        args.extend(encode.iter().cloned());
+        args.extend(["-y".into(), "single.mp4".into()]);
+        crate::motion_spec::run_ffmpeg(directory.path(), &args, &mut || Ok(())).unwrap();
+
+        let total: f64 = lengths.iter().sum();
+        let length = |name: &str| {
+            crate::source_transcripts::media_duration(&directory.path().join(name)).unwrap()
+        };
+        assert!(
+            (length("batched.mp4") - total).abs() < 0.05,
+            "{}",
+            length("batched.mp4")
+        );
+        assert!((length("batched.mp4") - length("single.mp4")).abs() < 0.04);
+        let frame = |name: &str, at: f64| {
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-ss", &format!("{at:.3}"), "-i"])
+                .arg(directory.path().join(name))
+                .args([
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    "scale=4:4",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-",
+                ])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let mut at = 0.25;
+        while at < total - 0.2 {
+            let (one, other) = (frame("batched.mp4", at), frame("single.mp4", at));
+            let off = one
+                .iter()
+                .zip(&other)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap_or(255);
+            assert!(off < 24, "frames differ at {at:.2} s by {off}");
+            at += 0.37;
+        }
     }
 }

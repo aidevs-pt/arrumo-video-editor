@@ -1336,54 +1336,50 @@ impl ActiveRender<'_> {
             .any(|transition| !transition.is_none())
         {
             // Pictures are joined through the transitions; the soundtrack is the plain join.
-            let mut args: Vec<String> = ["-nostdin", "-v", "error", "-protocol_whitelist", "file"]
-                .map(String::from)
-                .to_vec();
-            for index in 0..scenes.len() {
-                args.extend(["-i".to_owned(), format!("scene-{index}.mp4")]);
-            }
-            args.extend(
-                [
-                    "-f",
-                    "concat",
-                    "-safe",
-                    "1",
-                    "-i",
-                    "scenes.ffconcat",
-                    "-filter_complex",
-                ]
-                .map(String::from),
-            );
-            args.push(crate::scene_transitions::join_graph(
+            let names: Vec<String> = (0..scenes.len())
+                .map(|index| format!("scene-{index}.mp4"))
+                .collect();
+            let encode: Vec<String> = [
+                "-r", "30", "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-threads", "2",
+                "-pix_fmt", "yuv420p",
+            ]
+            .map(String::from)
+            .to_vec();
+            crate::scene_transitions::join_scene_video(
+                &directory,
+                &names,
                 &parts,
                 &transitions,
-                format.width,
-                format.height,
-            ));
-            args.extend(["-map".into(), "[out]".into(), "-map".into()]);
-            args.push(format!("{}:a:0", scenes.len()));
-            args.extend(
-                [
-                    "-r",
-                    "30",
-                    "-c:v",
-                    "libx264",
-                    "-crf",
-                    "17",
-                    "-preset",
-                    "medium",
-                    "-threads",
-                    "2",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-c:a",
-                    "copy",
-                    "-movflags",
-                    "+faststart",
-                    "-y",
-                ]
-                .map(String::from),
-            );
+                (format.width, format.height),
+                ("scenes-video.mp4", &encode),
+                &mut check,
+            )?;
+            let mut args: Vec<String> = [
+                "-nostdin",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-i",
+                "scenes-video.mp4",
+                "-f",
+                "concat",
+                "-safe",
+                "1",
+                "-i",
+                "scenes.ffconcat",
+                "-map",
+                "0:v:0",
+                "-map",
+                "1:a:0",
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "-y",
+            ]
+            .map(String::from)
+            .to_vec();
             args.push(output.to_string_lossy().into_owned());
             args
         } else {
