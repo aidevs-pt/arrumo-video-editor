@@ -3,6 +3,7 @@
 //! A video without footage is storyboarded instead as animated scenes that Arrumo renders.
 
 use crate::Step;
+use crate::clip_render::MAX_PLACEMENTS;
 use std::{error::Error, io, path::Path};
 
 use rusqlite::OptionalExtension;
@@ -227,7 +228,7 @@ fn with_motion_schema(mut schema: Value, animations: usize) -> Value {
     }
     let index = json!({"type": "integer", "minimum": 0, "maximum": animations - 1});
     let place = |fields: Value, required: Value| {
-        json!({"type": "array", "maxItems": 20, "items": {
+        json!({"type": "array", "maxItems": MAX_PLACEMENTS, "items": {
             "type": "object", "additionalProperties": false,
             "required": required, "properties": fields,
         }})
@@ -473,7 +474,7 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
     let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
     let inserts: Vec<Value> = list("inserts")
         .iter()
-        .take(20)
+        .take(MAX_PLACEMENTS)
         .filter_map(|entry| {
             let animation = valid(entry)?;
             let before = entry["beforeCut"].as_u64()? as usize;
@@ -487,7 +488,7 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
         .collect();
     let overlays: Vec<Value> = list("overlays")
         .iter()
-        .take(20)
+        .take(MAX_PLACEMENTS)
         .filter_map(|entry| {
             let animation = valid(entry)?;
             let cut = kept(entry["cut"].as_u64()? as usize)?;

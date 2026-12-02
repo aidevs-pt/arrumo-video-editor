@@ -202,19 +202,21 @@ pub(crate) struct MotionOverlay {
 /// The approved animations an edit of recorded footage places, and where.
 #[derive(Default)]
 pub(crate) struct EditMotion {
-    animations: Vec<MotionSpec>,
+    /// The placed animations, by their index in the edit's list.
+    animations: std::collections::BTreeMap<usize, MotionSpec>,
     inserts: Vec<MotionInsert>,
     overlays: Vec<MotionOverlay>,
 }
 
-const MAX_PLACEMENTS: usize = 40;
+/// The most inserts, and the most overlays, an edit of recorded footage places.
+pub(crate) const MAX_PLACEMENTS: usize = 40;
 
 impl EditMotion {
     fn inserts_before(&self, cut: usize) -> impl Iterator<Item = &MotionSpec> {
         self.inserts
             .iter()
             .filter(move |insert| insert.before_cut == cut)
-            .filter_map(|insert| self.animations.get(insert.animation))
+            .filter_map(|insert| self.animations.get(&insert.animation))
     }
 
     fn overlays_on(&self, cut: usize) -> impl Iterator<Item = (&MotionSpec, f64)> {
@@ -223,7 +225,7 @@ impl EditMotion {
             .filter(move |overlay| overlay.cut == cut)
             .filter_map(|overlay| {
                 self.animations
-                    .get(overlay.animation)
+                    .get(&overlay.animation)
                     .map(|spec| (spec, f64::from(overlay.at_ms) / 1000.0))
             })
     }
@@ -975,35 +977,34 @@ impl WorkspaceStore {
                 .collect()
         };
         let (clips, sounds) = (media("video")?, media("audio")?);
-        let animations = animations
-            .iter()
-            .take(crate::motion_design::MAX_RUN_ANIMATIONS * 4)
-            .map(|spec| {
-                MotionSpec::from_answer_with_media(
-                    spec,
-                    |id| images.contains(&id),
-                    |id| clips.contains(&id),
-                    |id| sounds.contains(&id),
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(io::Error::other)?;
         let list = |key: &str| edit.get(key).cloned().unwrap_or(Value::Array(Vec::new()));
         let inserts: Vec<MotionInsert> = serde_json::from_value(list("motion_inserts"))?;
         let overlays: Vec<MotionOverlay> = serde_json::from_value(list("motion_overlays"))?;
-        if inserts.len() > MAX_PLACEMENTS
-            || overlays.len() > MAX_PLACEMENTS
-            || inserts
-                .iter()
-                .any(|insert| insert.animation >= animations.len())
-            || overlays
-                .iter()
-                .any(|overlay| overlay.animation >= animations.len())
-        {
-            return Err(io::Error::other("The edit places animations it does not include").into());
+        if inserts.len() > MAX_PLACEMENTS || overlays.len() > MAX_PLACEMENTS {
+            return Err(io::Error::other("The edit places too many animations").into());
+        }
+        // Only placed animations are read, so the work is bounded by the placements, however
+        // many library animations the plan listed.
+        let mut placed = std::collections::BTreeMap::new();
+        let indexes = inserts.iter().map(|insert| insert.animation);
+        for index in indexes.chain(overlays.iter().map(|overlay| overlay.animation)) {
+            if placed.contains_key(&index) {
+                continue;
+            }
+            let spec = animations.get(index).ok_or_else(|| {
+                io::Error::other("The edit places animations it does not include")
+            })?;
+            let spec = MotionSpec::from_answer_with_media(
+                spec,
+                |id| images.contains(&id),
+                |id| clips.contains(&id),
+                |id| sounds.contains(&id),
+            )
+            .map_err(io::Error::other)?;
+            placed.insert(index, spec);
         }
         Ok(EditMotion {
-            animations,
+            animations: placed,
             inserts,
             overlays,
         })
@@ -2086,6 +2087,50 @@ mod tests {
             assert!(finished.is_file(), "voiced: {voiced}");
             assert!(!staged.exists() && !joined.exists(), "voiced: {voiced}");
         }
+    }
+
+    #[test]
+    fn an_edit_reads_only_the_animations_it_places() {
+        use serde_json::json;
+        let store = crate::WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let card = |title: String| {
+            json!({
+                "title": title, "kind": "animation", "usage": "Title card",
+                "durationSeconds": 2, "background": "#102030", "layers": [{"type": "text", "text": title, "assetId": null,
+                "x": 0.5, "y": 0.5, "width": 0.8, "height": 0.2, "size": 0.08,
+                "color": "#FFFFFF", "bold": true, "opacity": 1, "start": 0, "end": 2,
+                "enter": "fade", "exit": "fade", "sound": "none", "clipStart": 0, "zoom": []}]
+            })
+        };
+        // More animations than a run designs, as a plan with many library uses lists them; an
+        // unplaced one that would not validate is never read.
+        let mut animations: Vec<_> = (0..24).map(|index| card(format!("Card {index}"))).collect();
+        animations[5] = json!({"title": "Broken"});
+        let edit = |inserts: serde_json::Value| {
+            json!({
+                "animations": animations,
+                "motion_inserts": inserts,
+                "motion_overlays": [{"cut": 0, "animation": 23, "at_ms": 500}],
+            })
+        };
+        let motion = store
+            .edit_motion(
+                workspace,
+                &edit(json!([{"before_cut": 1, "animation": 20}])),
+            )
+            .unwrap();
+        assert_eq!(motion.inserts_before(1).count(), 1);
+        assert_eq!(motion.overlays_on(0).count(), 1);
+        assert_eq!(motion.animations.len(), 2);
+        let error = store
+            .edit_motion(
+                workspace,
+                &edit(json!([{"before_cut": 0, "animation": 24}])),
+            )
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("does not include"), "{error}");
     }
 
     #[test]
