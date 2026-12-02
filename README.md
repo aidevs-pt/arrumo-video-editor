@@ -80,7 +80,16 @@ Everything in the app is part of one application API, available to the desktop U
 }
 ```
 
-On Linux the deb and rpm packages put it on the PATH. On macOS and Windows, use the full path Settings shows. It works on the app's own database, and opens Arrumo when your agent queues or reviews a video.
+On Linux the deb and rpm packages put it on the PATH. On macOS and Windows, use the full path:
+
+| System | Program |
+| --- | --- |
+| Linux (deb or rpm) | `/usr/bin/arrumo-workspaces` |
+| macOS | `/Applications/Arrumo AI Video Editor.app/Contents/MacOS/arrumo-workspaces` |
+| Windows (setup `.exe`) | `C:\Users\<you>\AppData\Local\Arrumo AI Video Editor\arrumo-workspaces.exe` |
+| Windows (`.msi`) | `C:\Program Files\Arrumo AI Video Editor\arrumo-workspaces.exe` |
+
+In JSON, Windows paths need each backslash doubled, as in `"C:\\Program Files\\Arrumo AI Video Editor\\arrumo-workspaces.exe"`. If you installed Arrumo somewhere else, Settings shows the path. The program works on the app's own database, and opens Arrumo when your agent queues or reviews a video.
 
 Agents can then create workspaces, start videos and review drafts. [`skills/arrumo/SKILL.md`](skills/arrumo/SKILL.md) is the editing workflow and review checklist. Claude Code can also install it as a plugin:
 
