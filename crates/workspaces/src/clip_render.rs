@@ -634,6 +634,19 @@ struct RenderClip {
     path: PathBuf,
     cut: Option<PreviewCut>,
     has_audio: bool,
+    /// Sound played instead of the clip's own, in sync from the clip's start, such as its voice
+    /// cleaned by a provider.
+    audio: Option<PathBuf>,
+}
+
+/// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
+pub(crate) fn footage_audio(edit: &Value) -> std::collections::BTreeMap<i64, i64> {
+    edit["footage_audio"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(clip, audio)| Some((clip.parse().ok()?, audio.as_i64()?)))
+        .collect()
 }
 
 const LOST_LEASE: &str = "The render stopped because its run was stopped or taken over";
@@ -879,7 +892,12 @@ impl WorkspaceStore {
                         index
                     } else {
                         let clips = renderer
-                            .inspect_clips(&root, &inputs.draft.source_ids, cuts.as_deref())
+                            .inspect_clips(
+                                &root,
+                                &inputs.draft.source_ids,
+                                cuts.as_deref(),
+                                &footage_audio(&edit),
+                            )
                             .step("Inspecting the source clips")?;
                         clip_sets.push((cuts, clips));
                         clip_sets.len() - 1
@@ -1002,7 +1020,12 @@ impl WorkspaceStore {
         } else {
             let source_ids = &inputs.draft.source_ids;
             let cuts = preview_cuts(&edit, source_ids)?;
-            let clips = renderer.inspect_clips(&root, source_ids, cuts.as_deref())?;
+            let clips = renderer.inspect_clips(
+                &root,
+                source_ids,
+                cuts.as_deref(),
+                &footage_audio(&edit),
+            )?;
             let motion = self.edit_motion(workspace_id, &edit)?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
@@ -1449,6 +1472,7 @@ impl ActiveRender<'_> {
         root: &Path,
         source_ids: &[i64],
         cuts: Option<&[PreviewCut]>,
+        audio: &std::collections::BTreeMap<i64, i64>,
     ) -> Result<Vec<RenderClip>, Box<dyn Error>> {
         let sources: Vec<_> = match cuts {
             Some(cuts) => cuts.iter().map(|cut| (cut.asset_id, Some(cut))).collect(),
@@ -1467,11 +1491,20 @@ impl ActiveRender<'_> {
                 }
                 let path = dunce::canonicalize(&path).io_step("Resolving a path")?;
                 let has_audio = self.inspect_source(&path, cut)?;
+                let audio = match audio.get(&id) {
+                    Some(&audio) => Some(
+                        dunce::canonicalize(asset_path(root, self.workspace_id, audio)).map_err(
+                            |_| io::Error::other("A clip's replacement sound is missing"),
+                        )?,
+                    ),
+                    None => None,
+                };
                 Ok(RenderClip {
                     asset_id: id,
                     path,
                     cut: cut.copied(),
                     has_audio,
+                    audio,
                 })
             })
             .collect()
@@ -1753,7 +1786,13 @@ impl ActiveRender<'_> {
                 command.args(["-ss", &format!("{}ms", cut.start_ms)]);
             }
             command.arg("-i").arg(&clip.path);
-            let audio_source = if clip.has_audio {
+            let audio_source = if let Some(audio) = &clip.audio {
+                if let Some(cut) = &clip.cut {
+                    command.args(["-ss", &format!("{}ms", cut.start_ms)]);
+                }
+                command.arg("-i").arg(audio);
+                "1:a:0"
+            } else if clip.has_audio {
                 "0:a:0"
             } else {
                 command.args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]);
@@ -1778,7 +1817,7 @@ impl ActiveRender<'_> {
             let mut video = "base".to_owned();
             let mut inputs = Vec::new();
             for (number, (spec, at)) in motion.overlays_on(index).enumerate() {
-                let first_input = if clip.has_audio { 1 } else { 2 }
+                let first_input = if audio_source == "0:a:0" { 1 } else { 2 }
                     + inputs.iter().filter(|arg| *arg == "-i").count();
                 video = overlay_graph(
                     spec,
@@ -2661,6 +2700,7 @@ mod tests {
                 framing: None,
             }),
             has_audio: true,
+            audio: None,
         };
         // The main edit's cut 1 is footage 7 from 10 s; the line starts 1.5 s into it.
         let cue = AudioCue {

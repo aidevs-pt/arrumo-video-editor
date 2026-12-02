@@ -1129,6 +1129,7 @@ impl WorkspaceStore {
                 json!({
                     "cuts": result.result["cuts"],
                     "animations": result.result["animations"],
+                    "footageAudio": result.result["footage_audio"],
                     "decision": result.decision,
                     "notes": result.review_notes,
                     "perFormat": result.preview_review,
@@ -1150,7 +1151,30 @@ impl WorkspaceStore {
         let sounds = self.workspace_sounds(database, workspace_id)?;
         let sound_ids: Vec<i64> = sounds.iter().map(|sound| sound.id).collect();
         let voice = self.current_voice(workspace_id, snapshot)?;
+        let library_audio = self.workspace_audio(database, workspace_id)?;
+        let audio_ids: Vec<i64> = library_audio.iter().map(|audio| audio.id).collect();
+        let clean = !self
+            .current_providers(workspace_id, "voice-isolation", snapshot)?
+            .is_empty();
+        let playing = progress
+            .results
+            .iter()
+            .rev()
+            .find(|result| {
+                result.stage_index == progress.stage_index && result.result.get("cuts").is_some()
+            })
+            .map(|result| crate::footage_audio::FootageAudio::from_edit(&result.result))
+            .unwrap_or_default();
         let mut prompt = preview_prompt(snapshot, script, &video_kinds, &footage, &earlier);
+        prompt.push_str(&crate::footage_audio::footage_audio_guide(
+            &playing,
+            &library_audio
+                .iter()
+                .map(|audio| json!({"assetId": audio.id, "name": audio.name, "notes": audio.notes,
+                                    "seconds": audio.seconds.map(|seconds| (seconds * 10.0).round() / 10.0)}))
+                .collect::<Vec<_>>(),
+            clean,
+        ));
         if !ordered.made.is_empty() {
             prompt.push_str(&format!(
                 "\n\nFor this revision Arrumo made the media below, as the creator's notes asked. Use each \
@@ -1298,6 +1322,8 @@ impl WorkspaceStore {
             &sound_ids,
             voice.is_some(),
         );
+        schema =
+            crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
             schema = with_grade_schema(schema);
             let labels: Vec<String> = frames
@@ -1384,6 +1410,19 @@ impl WorkspaceStore {
         place_cues(&mut edit, &answer, &sound_ids);
         place_motion(&mut edit, &answer, &animations);
         place_music(&mut edit, &answer, &track_ids);
+        let sound = self.choose_footage_audio(
+            database,
+            (workspace_id, run_id, attempt),
+            earlier.len(),
+            &answer,
+            playing,
+            &clips,
+            &audio_ids,
+        )?;
+        sound.write_to(&mut edit);
+        for problem in &sound.problems {
+            add_to_summary(&mut edit, problem);
+        }
         if let Some((plugin, voice)) = &voice {
             self.voice_cut_lines(
                 database,
