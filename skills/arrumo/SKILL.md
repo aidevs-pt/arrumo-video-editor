@@ -37,7 +37,7 @@ Without a database path it uses the app's own database. Open Arrumo once first s
 2. **Converse.** Collect what the material needs: purpose, audience, length, formats, must-keep and must-cut moments, tone, animation and subtitle wishes.
 3. **Propose.** Four to eight sentences: shape, takes, pacing, animations, formats, length. Wait for a yes.
 4. **Draft and queue.** `create_video_draft` with `title`, `intent` (the brief), `source_ids` in viewing order and an optional `profile_id`. Then `enqueue_video_draft` with the `draftId` and a fresh `requestKey`; reuse that key only to retry the same submission. Leave `autopilot` off unless the creator asked for it.
-5. **Review each stage.** Poll `get_production_progress`. When a result is pending:
+5. **Review each stage.** After queueing and after every review, call `wait_for_run` with the `runId`. It returns when a stage waits for review or the run ends, or after its timeout with `waiting: true`; call it again then, and keep the creator posted instead of going quiet. When a stage waits, tell the creator, read it with `get_production_progress`, and:
    - Script, assets and supplemental items: read the result, then `review_production_result` with `approved`, `revise` (with notes) or `rejected`. On assets approval, `saveMotionIndexes` chooses which new animations join the library.
    - Previews: one decision per format with `review_preview_formats`. Approved formats are kept; only formats marked `revise` are rendered again.
    - Read `get_agent_log` when a result surprises you, to see what Arrumo's agent was asked.
