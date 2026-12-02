@@ -83,6 +83,28 @@ impl WorkspaceStore {
         read_credential(&keys.app)
     }
 
+    /// Whether a provider can work now: its keys are saved for this workspace or the app, and an
+    /// agent that makes images is installed. An unreadable keychain counts as no key.
+    pub(crate) fn provider_ready(&self, workspace_id: i64, plugin_id: &str) -> bool {
+        let keys: Vec<&str> = bundled_manifests()
+            .iter()
+            .find(|plugin| plugin.id == plugin_id)
+            .and_then(|plugin| plugin.settings.as_deref())
+            .unwrap_or_default()
+            .iter()
+            .filter(|setting| setting.kind == PluginSettingKind::Secret)
+            .map(|setting| setting.id.as_str())
+            .collect();
+        let keyed = keys.iter().all(|setting| {
+            self.plugin_credential_status(plugin_id, setting, Some(workspace_id))
+                .is_ok_and(|status| status.source.is_some())
+        });
+        let installed = crate::agent_plugin(plugin_id)
+            .filter(|agent| crate::agent_images::makes_images(agent))
+            .is_none_or(|agent| crate::agent_cli::find_agent_cli(agent).is_some());
+        keyed && installed
+    }
+
     fn plugin_credential_keys(
         &self,
         plugin_id: &str,

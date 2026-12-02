@@ -291,7 +291,9 @@ impl WorkspaceStore {
             }
             Some(_) => return Err(io::Error::other("That provider does not voice text").into()),
             None => order.first().cloned().ok_or_else(|| {
-                io::Error::other("Turn on a speech provider in Settings › Services and keys")
+                crate::telemetry::needs_setup(
+                    "Turn on a speech provider in Settings › Services and keys",
+                )
             })?,
         };
         let voice = self
