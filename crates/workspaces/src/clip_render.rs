@@ -91,6 +91,22 @@ pub(crate) struct Framing {
 }
 
 impl Framing {
+    /// The framing held still where the cut starts, or where its pan ends.
+    fn held(self, at_end: bool) -> Self {
+        let (x, y) = if at_end {
+            (self.to_x.unwrap_or(self.x), self.to_y.unwrap_or(self.y))
+        } else {
+            (self.x, self.y)
+        };
+        Self {
+            x,
+            y,
+            to_x: None,
+            to_y: None,
+            ..self
+        }
+    }
+
     /// Fills the frame around the centre: what a new cut gets when nobody chose.
     pub(crate) const CENTRED: Self = Self {
         fill: true,
@@ -484,12 +500,14 @@ pub(crate) struct RenderCheck {
     pub joins: Vec<f64>,
     /// Every part in playing order.
     pub parts: Vec<RenderedPart>,
+    /// The joins that pass through a transition: where, which, and for how long.
+    pub transitions: Vec<(f64, crate::scene_transitions::Transition, f64)>,
 }
 
 impl RenderCheck {
     fn to_json(&self) -> Value {
         let round = |value: f64| (value * 1000.0).round() / 1000.0;
-        json!({
+        let mut check = json!({
             "seconds": round(self.seconds),
             "expected_seconds": round(self.expected_seconds),
             "joins": self.joins.iter().map(|&at| round(at)).collect::<Vec<_>>(),
@@ -503,7 +521,18 @@ impl RenderCheck {
                 entry["end"] = json!(round(part.end));
                 entry
             }).collect::<Vec<_>>(),
-        })
+        });
+        if !self.transitions.is_empty() {
+            check["transitions"] = json!(
+                self.transitions
+                    .iter()
+                    .map(|(at, kind, seconds)| {
+                        json!({"at": round(*at), "kind": kind, "seconds": round(*seconds)})
+                    })
+                    .collect::<Vec<_>>()
+            );
+        }
+        check
     }
 }
 
@@ -726,11 +755,13 @@ struct RenderClip {
     audio: Option<PathBuf>,
 }
 
-/// The sounds an edit places on its timeline (see `soundtrack`), with each main cut's footage and
-/// range, to find a cut in a format that cuts the video its own way.
+/// What an edit places on its timeline beyond its parts: sounds (see `soundtrack`) and
+/// transitions (see `part_transitions`), with each main cut's footage and range, to find a cut in
+/// a format that cuts the video its own way.
 #[derive(Default)]
-struct EditSounds {
+struct EditTimeline {
     placed: Vec<(crate::soundtrack::PlacedSound, PathBuf)>,
+    joins: crate::part_transitions::Joins,
     cuts: Vec<(i64, u32, u32)>,
 }
 
@@ -889,7 +920,7 @@ impl WorkspaceStore {
             .edit_music_changes(&asset_root(database), workspace_id, &edit)
             .step("Finding the music changes")?;
         let sounds = self
-            .edit_sounds(&asset_root(database), workspace_id, &edit)
+            .edit_timeline(&asset_root(database), workspace_id, &edit)
             .step("Finding the placed sounds")?;
 
         let revision = if stage == ProductionStage::Preview {
@@ -1116,7 +1147,7 @@ impl WorkspaceStore {
                     changes: &changes,
                     featured: edit["music_level"] == "featured",
                 },
-                &self.edit_sounds(&root, workspace_id, &edit)?,
+                &self.edit_timeline(&root, workspace_id, &edit)?,
             )?;
             Ok(AcceptedRender {
                 video: directory.join("0.mp4"),
@@ -1136,7 +1167,11 @@ impl WorkspaceStore {
             let motion = self.edit_motion(workspace_id, &edit)?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
-            let sounds = self.edit_sounds(&root, workspace_id, &edit)?;
+            // Pieces of this video become portrait cuts, which must never open mid-transition.
+            let sounds = EditTimeline {
+                joins: Default::default(),
+                ..self.edit_timeline(&root, workspace_id, &edit)?
+            };
             let check = renderer.render_format(
                 &root,
                 directory,
@@ -1279,12 +1314,12 @@ impl WorkspaceStore {
     }
 
     /// The sounds an edit places on its timeline, each with its workspace audio file.
-    fn edit_sounds(
+    fn edit_timeline(
         &self,
         root: &Path,
         workspace_id: i64,
         edit: &Value,
-    ) -> Result<EditSounds, Box<dyn Error>> {
+    ) -> Result<EditTimeline, Box<dyn Error>> {
         let placed = crate::soundtrack::read(edit)?
             .into_iter()
             .map(|sound| {
@@ -1305,7 +1340,11 @@ impl WorkspaceStore {
                 ))
             })
             .collect();
-        Ok(EditSounds { placed, cuts })
+        Ok(EditTimeline {
+            placed,
+            joins: crate::part_transitions::read(edit)?,
+            cuts,
+        })
     }
 
     /// The workspace audio file an edit lays under the video as background music, if any.
@@ -1452,7 +1491,7 @@ impl ActiveRender<'_> {
         narration: &[NarrationTrack],
         format: &Dimensions,
         music: SceneMusic<'_>,
-        sounds: &EditSounds,
+        sounds: &EditTimeline,
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let directory = scratch.join(format!("scenes-{}", format.id));
         fs::create_dir(&directory).io_step("Creating a folder")?;
@@ -1862,7 +1901,7 @@ impl ActiveRender<'_> {
         motion: &EditMotion,
         music: Option<&Path>,
         cues: &[AudioCue],
-        sounds: &EditSounds,
+        sounds: &EditTimeline,
         default_framing: Option<Framing>,
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let Dimensions { id, width, height } = format;
@@ -1894,8 +1933,59 @@ impl ActiveRender<'_> {
                 inserts.chain(footage)
             })
             .collect();
+        let footage: Vec<crate::soundtrack::Footage> = clips
+            .iter()
+            .map(|clip| {
+                let (from, to) = clip
+                    .cut
+                    .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
+                (clip.asset_id, from, to)
+            })
+            .collect();
+        let inserts: Vec<usize> = motion
+            .inserts
+            .iter()
+            .map(|insert| insert.before_cut)
+            .collect();
+        // Transitions are planned on the parts' expected lengths, to know before rendering which
+        // parts are joined again; their placement uses the lengths rendered.
+        let plan = if sounds.joins.is_empty() {
+            None
+        } else {
+            let mut expected = Vec::with_capacity(jobs.len());
+            for (kind, _) in &jobs {
+                let seconds = match *kind {
+                    PartKind::Cut(index) => match clips[index].cut {
+                        Some(cut) => f64::from(cut.end_ms - cut.start_ms) / 1000.0,
+                        None => probe_duration(&clips[index].path)?,
+                    },
+                    PartKind::Insert { before_cut } => {
+                        let number = expected.iter().filter(|(other, _)| *other == *kind).count();
+                        motion
+                            .inserts_before(before_cut)
+                            .nth(number)
+                            .map_or(0.0, |spec| spec.duration_seconds)
+                    }
+                    PartKind::Scene(_) => 0.0,
+                };
+                expected.push((*kind, seconds));
+            }
+            Some(crate::part_transitions::plan(
+                &sounds.joins,
+                &expected,
+                &inserts,
+                &sounds.cuts,
+                &footage,
+            ))
+        };
+        let groups = plan.as_ref().map(|plan| plan.groups()).unwrap_or_default();
+        let joined_again = |job: usize| groups.iter().any(|group| group.contains(&job));
         let render_cut = |index: usize, check: crate::parallel_render::Check<'_>| {
             let clip = &clips[index];
+            let smooth = jobs
+                .iter()
+                .position(|(kind, _)| *kind == PartKind::Cut(index))
+                .is_some_and(joined_again);
             let filename = format!("clip-{id}-{index}.mov");
             let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
             command.args([
@@ -1983,11 +2073,12 @@ impl ActiveRender<'_> {
             };
             let encode_threads = crate::render_memory::budget().encode_threads.to_string();
             let decode_threads = crate::render_memory::budget().decode_threads.to_string();
-            // Runs before the last keep near-lossless picture and uncompressed sound.
+            // Runs before the last keep near-lossless picture and uncompressed sound, as does a
+            // cut that is joined again through a transition, so its picture is compressed once.
             let encoding = |last: bool| -> Vec<&str> {
                 let mut args = vec!["-c:v", "libx264", "-threads", &encode_threads];
                 args.extend(["-pix_fmt", pixel_format]);
-                if !last {
+                if !last || smooth {
                     args.extend(["-crf", "12"]);
                 }
                 // Parts keep uncompressed sound; it is compressed once, when they are joined.
@@ -2059,12 +2150,82 @@ impl ActiveRender<'_> {
             }
             Ok::<(), Box<dyn Error>>(())
         };
-        let lengths = crate::parallel_render::render_parts(
+        // Source frames from `from_ms` for `seconds`, framed as the cut is at its start or end,
+        // for a transition to play into or out of the cut.
+        let render_handle = |index: usize,
+                             (from_ms, seconds): (u32, f64),
+                             at_end: bool,
+                             name: &str,
+                             check: crate::parallel_render::Check<'_>|
+         -> Result<f64, Box<dyn Error>> {
+            let clip = &clips[index];
+            let grade = clip
+                .cut
+                .and_then(|cut| cut.grade)
+                .and_then(Grade::clamped)
+                .map(Grade::filter)
+                .unwrap_or_default();
+            let filter = match clip.cut.and_then(|cut| cut.framing).or(default_framing) {
+                Some(framing) => framing.held(at_end).filter(*width, *height, 0.0),
+                None => fit_filter(*width, *height),
+            };
+            let threads = crate::render_memory::budget().encode_threads.to_string();
+            let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+            command
+                .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
+                .args(["-ss", &format!("{from_ms}ms"), "-i"])
+                .arg(&clip.path)
+                .args(["-t", &format!("{seconds:.4}"), "-an"])
+                .args(["-vf", &format!("{grade}{filter}")])
+                .args(["-c:v", "libx264", "-crf", "12", "-threads", &threads])
+                .args(["-pix_fmt", pixel_format, "-y"])
+                .arg(scratch.join(name));
+            run_command(&mut command, "extending a cut for a transition", check)?;
+            probe_duration(&scratch.join(name))
+        };
+        let frame = 1.0 / 30.0;
+        let whole_frames = |seconds: f64| (seconds / frame + 1e-6).floor() * frame;
+        let rendered = crate::parallel_render::render_parts(
             jobs.len(),
             &|job, check| {
                 let (kind, name) = &jobs[job];
+                let mut handles = (0.0, 0.0);
                 match *kind {
-                    PartKind::Cut(index) => render_cut(index, check)?,
+                    PartKind::Cut(index) => {
+                        render_cut(index, &mut *check)?;
+                        let (into, out) = plan
+                            .as_ref()
+                            .filter(|_| joined_again(job))
+                            .map_or((0.0, 0.0), |plan| plan.around(job));
+                        let (start_ms, end_ms) = clips[index]
+                            .cut
+                            .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
+                        let before = whole_frames((into / 2.0).min(f64::from(start_ms) / 1000.0));
+                        if before >= frame {
+                            let from = start_ms - (before * 1000.0).round() as u32;
+                            handles.0 = render_handle(
+                                index,
+                                (from, before),
+                                false,
+                                &format!("before-{name}"),
+                                &mut *check,
+                            )?;
+                        }
+                        if out > 0.0 && end_ms != u32::MAX {
+                            let left =
+                                probe_duration(&clips[index].path)? - f64::from(end_ms) / 1000.0;
+                            let after = whole_frames((out / 2.0).min(left));
+                            if after >= frame {
+                                handles.1 = render_handle(
+                                    index,
+                                    (end_ms, after),
+                                    true,
+                                    &format!("after-{name}"),
+                                    &mut *check,
+                                )?;
+                            }
+                        }
+                    }
                     PartKind::Insert { before_cut } => {
                         let number = jobs[..job]
                             .iter()
@@ -2086,15 +2247,16 @@ impl ActiveRender<'_> {
                     }
                     PartKind::Scene(_) => {}
                 }
-                probe_duration(&scratch.join(name))
+                Ok((probe_duration(&scratch.join(name))?, handles))
             },
             &mut check,
         )?;
+        let lengths: Vec<f64> = rendered.iter().map(|(length, _)| *length).collect();
         let mut manifest = String::new();
         let mut parts = Vec::with_capacity(jobs.len());
         let mut kinds = Vec::with_capacity(jobs.len());
         let mut spans = Vec::with_capacity(clips.len());
-        for ((kind, name), length) in jobs.iter().zip(lengths) {
+        for ((kind, name), &length) in jobs.iter().zip(&lengths) {
             if matches!(kind, PartKind::Cut(_)) {
                 spans.push((parts.iter().sum::<f64>(), length));
             }
@@ -2104,12 +2266,110 @@ impl ActiveRender<'_> {
         }
         let list = scratch.join(format!("{id}.ffconcat"));
         fs::write(&list, manifest).io_step("Writing a file")?;
+        // Parts joined through transitions are rendered together, picture only; their sound
+        // keeps the straight cuts.
+        let pictures = match &plan {
+            Some(plan) if !groups.is_empty() => {
+                let files = crate::parallel_render::render_parts(
+                    groups.len(),
+                    &|number, check| {
+                        let group = groups[number].clone();
+                        let pieces = group
+                            .clone()
+                            .map(|at| {
+                                let (into, out) = plan.around(at);
+                                let (into, out) = (
+                                    if at == group.start { 0.0 } else { into },
+                                    if at + 1 == group.end { 0.0 } else { out },
+                                );
+                                let (before, after) = rendered[at].1;
+                                let name = &jobs[at].1;
+                                let mut names = Vec::new();
+                                if before > 0.0 {
+                                    names.push(format!("before-{name}"));
+                                }
+                                names.push(name.clone());
+                                if after > 0.0 {
+                                    names.push(format!("after-{name}"));
+                                }
+                                crate::scene_transitions::Piece {
+                                    names,
+                                    length: before + lengths[at] + after,
+                                    pads: (
+                                        (into / 2.0 - before).max(0.0),
+                                        (out / 2.0 - after).max(0.0),
+                                    ),
+                                }
+                            })
+                            .collect();
+                        let look = crate::scene_transitions::Look {
+                            pixel_format,
+                            fade_in: if group.start == 0 { plan.fade_in } else { 0.0 },
+                            fade_out: if group.end == jobs.len() {
+                                plan.fade_out
+                            } else {
+                                0.0
+                            },
+                        };
+                        let threads = crate::render_memory::budget().encode_threads.to_string();
+                        let encode: Vec<String> = [
+                            "-c:v",
+                            "libx264",
+                            "-threads",
+                            &threads,
+                            "-pix_fmt",
+                            pixel_format,
+                        ]
+                        .map(String::from)
+                        .to_vec();
+                        let output = format!("group-{id}-{number}.mov");
+                        crate::scene_transitions::join_footage(
+                            scratch,
+                            pieces,
+                            &plan.seconds[group.start..group.end - 1],
+                            &plan.kinds[group.start..group.end - 1],
+                            (*width, *height),
+                            look,
+                            (&output, &encode),
+                            check,
+                        )?;
+                        Ok(output)
+                    },
+                    &mut check,
+                )?;
+                let mut manifest = String::new();
+                for (at, (_, name)) in jobs.iter().enumerate() {
+                    match groups.iter().position(|group| group.contains(&at)) {
+                        Some(number) if groups[number].start == at => {
+                            manifest.push_str(&format!("file {}\n", files[number]));
+                        }
+                        Some(_) => {}
+                        None => manifest.push_str(&format!("file {name}\n")),
+                    }
+                }
+                let pictures = scratch.join(format!("{id}-pictures.ffconcat"));
+                fs::write(&pictures, manifest).io_step("Writing a file")?;
+                Some(pictures)
+            }
+            _ => None,
+        };
         let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        command.args(["-nostdin", "-v", "error"]);
+        if let Some(pictures) = &pictures {
+            command
+                .args([
+                    "-protocol_whitelist",
+                    "file",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "1",
+                    "-i",
+                ])
+                .arg(pictures);
+        }
         command
             .args([
-                "-nostdin",
-                "-v",
-                "error",
                 "-protocol_whitelist",
                 "file",
                 "-f",
@@ -2118,7 +2378,11 @@ impl ActiveRender<'_> {
                 "1",
                 "-i",
             ])
-            .arg(list)
+            .arg(list);
+        if pictures.is_some() {
+            command.args(["-map", "0:v:0", "-map", "1:a:0"]);
+        }
+        command
             // The parts' sound is uncompressed: compressing each part on its own adds encoder
             // padding at every join, which drifts the sound early by about 24 ms a cut.
             .args(["-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-ac", "2"])
@@ -2151,23 +2415,68 @@ impl ActiveRender<'_> {
             None => self.master_audio(&joined, &output)?,
         }
         if !sounds.placed.is_empty() {
-            let inserts: Vec<usize> = motion
-                .inserts
-                .iter()
-                .map(|insert| insert.before_cut)
-                .collect();
-            let footage: Vec<(i64, u32, u32)> = clips
-                .iter()
-                .map(|clip| {
-                    let (from, to) = clip
-                        .cut
-                        .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
-                    (clip.asset_id, from, to)
-                })
-                .collect();
             self.lay_sounds(&output, &parts, &kinds, &inserts, &footage, sounds)?;
         }
-        self.check_render(&output, &parts, &kinds)
+        if let Some(plan) = plan
+            .as_ref()
+            .filter(|plan| plan.fade_in > 0.0 || plan.fade_out > 0.0)
+        {
+            self.fade_sound(&output, plan.fade_in, plan.fade_out, parts.iter().sum())?;
+        }
+        let mut check = self.check_render(&output, &parts, &kinds)?;
+        if let Some(plan) = &plan {
+            check.transitions = check
+                .joins
+                .iter()
+                .zip(plan.seconds.iter().zip(&plan.kinds))
+                .filter(|(_, (seconds, _))| **seconds > 0.0)
+                .map(|(&at, (&seconds, &kind))| (at, kind, seconds))
+                .collect();
+        }
+        Ok(check)
+    }
+
+    /// Fades `video`'s sound in over its first `fade_in` seconds and out over its last `fade_out`,
+    /// in step with its picture fading from and to black.
+    fn fade_sound(
+        &self,
+        video: &Path,
+        fade_in: f64,
+        fade_out: f64,
+        seconds: f64,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut fades = Vec::new();
+        if fade_in > 0.0 {
+            fades.push(format!("afade=t=in:st=0:d={fade_in:.4}"));
+        }
+        if fade_out > 0.0 {
+            fades.push(format!(
+                "afade=t=out:st={:.4}:d={fade_out:.4}",
+                (seconds - fade_out).max(0.0)
+            ));
+        }
+        let staged = video.with_extension("unfaded.mp4");
+        fs::rename(video, &staged).io_step("Moving a file")?;
+        let made = self.run(
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args([
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-i",
+                ])
+                .arg(&staged)
+                .args(["-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy"])
+                .args(["-af", &fades.join(",")])
+                .args(["-c:a", "aac", "-ar", "48000", "-ac", "2"])
+                .args(["-movflags", "+faststart", "-y"])
+                .arg(video),
+            "fading the sound in and out",
+        );
+        let _ = fs::remove_file(&staged);
+        made
     }
 
     /// Lays the edit's placed sounds over `video`, replacing it, on the timeline its parts make.
@@ -2178,7 +2487,7 @@ impl ActiveRender<'_> {
         kinds: &[PartKind],
         inserts: &[usize],
         clips: &[(i64, u32, u32)],
-        sounds: &EditSounds,
+        sounds: &EditTimeline,
     ) -> Result<(), Box<dyn Error>> {
         let mut at = 0.0;
         let timeline: Vec<RenderedPart> = kinds
@@ -2500,6 +2809,7 @@ impl ActiveRender<'_> {
             expected_seconds,
             joins,
             parts,
+            transitions: Vec::new(),
         })
     }
 }
@@ -2714,20 +3024,264 @@ mod tests {
             .unwrap_or(-91.0)
     }
 
-    #[test]
-    fn placed_music_plays_under_the_end_card_alone() {
+    /// Makes a media file with FFmpeg, or returns false when FFmpeg is unavailable.
+    fn make_media(path: &std::path::Path, args: &[&str]) -> bool {
+        crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-nostdin", "-v", "error"])
+            .args(args)
+            .arg(path)
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    /// A footage card animation of `seconds` on `background`.
+    fn card(seconds: f64, background: &str) -> serde_json::Value {
+        serde_json::json!({"title": "Card", "kind": "animation", "usage": "Card",
+            "durationSeconds": seconds, "background": background,
+            "layers": [{"type": "box", "text": null, "assetId": null, "x": 0.5, "y": 0.5,
+            "width": 0.2, "height": 0.2, "size": 0.05, "color": background, "bold": false,
+            "opacity": 1, "start": 0, "end": seconds, "enter": "none", "exit": "none",
+            "sound": "none", "clipStart": 0, "zoom": []}]})
+    }
+
+    /// Renders the preview of the edit `edit` makes from the imported `media` IDs (footage
+    /// first), in a fresh workspace under `dir`, and returns the preview video.
+    fn render_footage_edit(
+        dir: &std::path::Path,
+        media: &[&std::path::Path],
+        edit: impl Fn(&[i64]) -> serde_json::Value,
+    ) -> std::path::PathBuf {
         use crate::{DraftSettings, RunOptions, WorkspaceStore, generation_plan::ProductionStage};
         use serde_json::json;
-        let ffmpeg = crate::media_tools::ffmpeg();
-        let dir = tempfile::tempdir().unwrap();
-        let make = |path: &std::path::Path, args: &[&str]| {
-            crate::quiet_command(ffmpeg)
-                .args(["-nostdin", "-v", "error"])
-                .args(args)
-                .arg(path)
-                .status()
-                .is_ok_and(|status| status.success())
+        std::fs::create_dir_all(dir).unwrap();
+        let database = dir.join("arrumo.db");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let root = crate::asset_root(&database);
+        let ids: Vec<i64> = media
+            .iter()
+            .map(|path| store.import_asset(&root, workspace, path).unwrap().id)
+            .collect();
+        let profile = store
+            .create_profile(workspace, "Talks", "", None)
+            .unwrap()
+            .id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                DraftSettings {
+                    title: "Talk".into(),
+                    intent: "A talk".into(),
+                    profile_id: Some(profile),
+                    source_ids: vec![ids[0]],
+                },
+            )
+            .unwrap();
+        let options = RunOptions {
+            autopilot: true,
+            ..RunOptions::default()
         };
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &options)
+            .unwrap()
+            .id;
+        for (stage, result) in [
+            (ProductionStage::Script, json!({"markdown": "## Hello"})),
+            (
+                ProductionStage::Assets,
+                json!({"summary": "None", "asset_plan": []}),
+            ),
+        ] {
+            let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
+            store
+                .submit_production_result(workspace, run, attempt, stage, &result)
+                .unwrap();
+        }
+        let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
+        store
+            .render_preview_videos(&database, workspace, run, attempt, &edit(&ids))
+            .unwrap();
+        let delivery = crate::delivery_directory(&database, workspace, run);
+        std::fs::read_dir(&delivery)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|extension| extension == "mp4"))
+            .unwrap()
+    }
+
+    /// The colour at the middle of `video`'s frame at `at` seconds.
+    fn pixel(video: &std::path::Path, at: f64) -> Vec<u8> {
+        crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-v", "error", "-ss", &format!("{at:.3}"), "-i"])
+            .arg(video)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                "crop=8:8:(iw-8)/2:(ih-8)/2,scale=1:1",
+            ])
+            .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            .output()
+            .unwrap()
+            .stdout
+    }
+
+    fn near(found: &[u8], want: [u8; 3]) -> bool {
+        found.len() == 3
+            && found
+                .iter()
+                .zip(want)
+                .all(|(found, want)| found.abs_diff(want) < 40)
+    }
+
+    #[test]
+    fn transitions_blend_source_frames_and_keep_every_part_in_place() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        // Red, a white half second, blue and green, each with its own tone.
+        let footage = dir.path().join("colours.mp4");
+        // TRANSITION_RATE renders from footage at another frame rate, such as 25 or 60.
+        let rate = std::env::var("TRANSITION_RATE").unwrap_or_else(|_| "30".into());
+        let mut args: Vec<String> = Vec::new();
+        for (colour, hertz, seconds) in [
+            ("red", 400, 3.0),
+            ("white", 500, 0.5),
+            ("blue", 600, 2.5),
+            ("green", 700, 3.0),
+        ] {
+            args.extend(["-f", "lavfi", "-i"].map(String::from));
+            args.push(format!("color=c={colour}:s=320x180:r={rate}:d={seconds}"));
+            args.extend(["-f", "lavfi", "-i"].map(String::from));
+            args.push(format!("sine=f={hertz}:d={seconds}:sample_rate=48000"));
+        }
+        args.extend(
+            [
+                "-filter_complex",
+                "[0:v][1:a][2:v][3:a][4:v][5:a][6:v][7:a]concat=n=4:v=1:a=1[v][a]",
+                "-map",
+                "[v]",
+                "-map",
+                "[a]",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ]
+            .map(String::from),
+        );
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        if !make_media(&footage, &args) {
+            eprintln!("FFmpeg is unavailable; skipping the transition check");
+            return;
+        }
+        // Red, blue and green cuts of two seconds each, then a yellow end card.
+        let edit = |transitions: serde_json::Value, fades: u32| {
+            move |ids: &[i64]| {
+                json!({
+                    "summary": "Cut",
+                    "cuts": [{"asset_id": ids[0], "start_ms": 500, "end_ms": 2500},
+                             {"asset_id": ids[0], "start_ms": 3500, "end_ms": 5500},
+                             {"asset_id": ids[0], "start_ms": 6500, "end_ms": 8500}],
+                    "animations": [card(1.5, "#FFFF00")],
+                    "motion_inserts": [{"before_cut": 3, "animation": 0}],
+                    "motion_overlays": [],
+                    "transitions": transitions,
+                    "fade_in_ms": fades,
+                    "fade_out_ms": fades,
+                })
+            }
+        };
+        let joined = json!([
+            {"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": null},
+            {"into": {"of": "cut", "index": 2}, "kind": "push", "ms": null},
+            {"into": {"of": "insert", "index": 0}, "kind": "cube", "ms": null}]);
+        let smooth = render_footage_edit(
+            &dir.path().join("smooth"),
+            &[&footage],
+            edit(joined.clone(), 0),
+        );
+        let straight = render_footage_edit(
+            &dir.path().join("straight"),
+            &[&footage],
+            edit(json!([]), 0),
+        );
+        let faded = render_footage_edit(&dir.path().join("faded"), &[&footage], edit(joined, 500));
+        let length =
+            |video: &std::path::Path| crate::source_transcripts::media_duration(video).unwrap();
+        for video in [&smooth, &straight, &faded] {
+            assert!((length(video) - 7.5).abs() < 0.1, "{}", length(video));
+        }
+        // The dissolve into the blue cut blends the red cut's next frames with the white frames
+        // before the blue cut, centred on the join at 2 s: only white has green in it, so green
+        // shows the source's own frames rather than the blue cut's first frame held. Outside the
+        // dissolve each cut is untouched.
+        let blend = pixel(&smooth, 1.9);
+        assert!(
+            blend[0] > 150 && blend[1] > 40,
+            "red and white before the join: {blend:?}"
+        );
+        let middle = pixel(&smooth, 2.0);
+        assert!(
+            middle[0] > 80 && middle[2] > 80,
+            "red and blue at the join: {middle:?}"
+        );
+        assert!(
+            near(&pixel(&smooth, 1.7), [255, 0, 0]),
+            "{:?}",
+            pixel(&smooth, 1.7)
+        );
+        assert!(
+            near(&pixel(&smooth, 2.3), [0, 0, 255]),
+            "{:?}",
+            pixel(&smooth, 2.3)
+        );
+        assert!(
+            near(&pixel(&straight, 2.0), [0, 0, 255]),
+            "a straight cut at the join"
+        );
+        for at in [1.0, 3.0, 5.0, 6.8] {
+            assert_eq!(
+                pixel(&smooth, at),
+                pixel(&straight, at),
+                "the middle of each part at {at} s"
+            );
+        }
+        // The sound keeps its straight cuts.
+        let sound = |video: &std::path::Path| {
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-i"])
+                .arg(video)
+                .args(["-map", "0:a", "-f", "streamhash", "-hash", "md5", "-"])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        assert_eq!(sound(&smooth), sound(&straight));
+        // Fades open and close on black, picture and sound together.
+        assert!(
+            near(&pixel(&faded, 0.0), [0, 0, 0]),
+            "{:?}",
+            pixel(&faded, 0.0)
+        );
+        assert!(
+            near(&pixel(&faded, 7.45), [0, 0, 0]),
+            "{:?}",
+            pixel(&faded, 7.45)
+        );
+        assert!(near(&pixel(&faded, 1.0), [255, 0, 0]));
+        // The loudest moment of the first 0.3 s is 60 % of the way up a half-second fade.
+        assert!(band_level(&faded, 0.0, 400) < band_level(&smooth, 0.0, 400) - 3.0);
+        assert!((band_level(&faded, 1.0, 400) - band_level(&smooth, 1.0, 400)).abs() < 1.0);
+    }
+
+    #[test]
+    fn placed_music_plays_under_the_end_card_alone() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let make = make_media;
         let footage = dir.path().join("talk.mp4");
         if !make(
             &footage,
@@ -2760,81 +3314,28 @@ mod tests {
             &whoosh,
             &["-f", "lavfi", "-i", "sine=f=3300:d=0.3", "-y"]
         ));
-        let database = dir.path().join("arrumo.db");
-        let mut store = WorkspaceStore::open(&database).unwrap();
-        let workspace = store.create("Studio").unwrap().id;
-        let root = crate::asset_root(&database);
-        let footage = store.import_asset(&root, workspace, &footage).unwrap().id;
-        let music = store.import_asset(&root, workspace, &music).unwrap().id;
-        let whoosh = store.import_asset(&root, workspace, &whoosh).unwrap().id;
-        let profile = store
-            .create_profile(workspace, "Talks", "", None)
-            .unwrap()
-            .id;
-        let draft = store
-            .create_video_draft(
-                workspace,
-                DraftSettings {
-                    title: "Talk".into(),
-                    intent: "A talk".into(),
-                    profile_id: Some(profile),
-                    source_ids: vec![footage],
-                },
-            )
-            .unwrap();
-        let options = RunOptions {
-            autopilot: true,
-            ..RunOptions::default()
-        };
-        let run = store
-            .enqueue_video_draft(workspace, draft.id, "key", &options)
-            .unwrap()
-            .id;
-        for (stage, result) in [
-            (ProductionStage::Script, json!({"markdown": "## Hello"})),
-            (
-                ProductionStage::Assets,
-                json!({"summary": "None", "asset_plan": []}),
-            ),
-        ] {
-            let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
-            store
-                .submit_production_result(workspace, run, attempt, stage, &result)
-                .unwrap();
-        }
-        let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
-        let card = |seconds: u32| {
-            json!({"title": "Card", "kind": "animation", "usage": "Card",
-                "durationSeconds": seconds, "background": "#203040",
-                "layers": [{"type": "box", "text": null, "assetId": null, "x": 0.5, "y": 0.5,
-                "width": 0.2, "height": 0.2, "size": 0.05, "color": "#FFFFFF", "bold": false,
-                "opacity": 1, "start": 0, "end": seconds, "enter": "none", "exit": "none",
-                "sound": "none", "clipStart": 0, "zoom": []}]})
-        };
-        // An intro card (0–1 s), two cuts (1–5 s) and an end card (5–7 s).
-        let edit = json!({
-            "summary": "Cut",
-            "cuts": [{"asset_id": footage, "start_ms": 0, "end_ms": 2000},
-                     {"asset_id": footage, "start_ms": 3000, "end_ms": 5000}],
-            "animations": [card(1), card(2)],
-            "motion_inserts": [{"before_cut": 0, "animation": 0}, {"before_cut": 2, "animation": 1}],
-            "motion_overlays": [],
-            "soundtrack": [
-                {"asset_id": music, "role": "featured_music", "to": null, "fade_in_ms": 0, "fade_out_ms": 0,
-                 "from": {"of": "insert", "index": 1, "edge": "start", "offset_ms": 0}},
-                {"asset_id": whoosh, "role": "effect", "to": null, "fade_in_ms": null, "fade_out_ms": null,
-                 "from": {"of": "insert", "index": 0, "edge": "end", "offset_ms": -200}},
-            ],
-        });
-        store
-            .render_preview_videos(&database, workspace, run, attempt, &edit)
-            .unwrap();
-        let delivery = crate::delivery_directory(&database, workspace, run);
-        let preview = std::fs::read_dir(&delivery)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .find(|path| path.extension().is_some_and(|extension| extension == "mp4"))
-            .unwrap();
+        let preview = render_footage_edit(
+            &dir.path().join("render"),
+            &[&footage, &music, &whoosh],
+            |ids| {
+                let (footage, music, whoosh) = (ids[0], ids[1], ids[2]);
+                // An intro card (0–1 s), two cuts (1–5 s) and an end card (5–7 s).
+                json!({
+                    "summary": "Cut",
+                    "cuts": [{"asset_id": footage, "start_ms": 0, "end_ms": 2000},
+                             {"asset_id": footage, "start_ms": 3000, "end_ms": 5000}],
+                    "animations": [card(1.0, "#203040"), card(2.0, "#203040")],
+                    "motion_inserts": [{"before_cut": 0, "animation": 0}, {"before_cut": 2, "animation": 1}],
+                    "motion_overlays": [],
+                    "soundtrack": [
+                        {"asset_id": music, "role": "featured_music", "to": null, "fade_in_ms": 0, "fade_out_ms": 0,
+                         "from": {"of": "insert", "index": 1, "edge": "start", "offset_ms": 0}},
+                        {"asset_id": whoosh, "role": "effect", "to": null, "fade_in_ms": null, "fade_out_ms": null,
+                         "from": {"of": "insert", "index": 0, "edge": "end", "offset_ms": -200}},
+                    ],
+                })
+            },
+        );
         let seconds = crate::source_transcripts::media_duration(&preview).unwrap();
         assert!((seconds - 7.0).abs() < 0.15, "{seconds}");
         let level = |from: f64, hertz: u32| band_level(&preview, from, hertz);
@@ -2955,7 +3456,7 @@ mod tests {
                 &[],
                 &format,
                 music,
-                &super::EditSounds::default(),
+                &super::EditTimeline::default(),
             )
             .unwrap();
         let output = scratch.join("1.mp4");
@@ -3004,7 +3505,7 @@ mod tests {
             edge,
             offset_ms: 0,
         };
-        let sounds = super::EditSounds {
+        let sounds = super::EditTimeline {
             placed: vec![(
                 crate::soundtrack::PlacedSound {
                     asset_id: 1,
@@ -3016,7 +3517,7 @@ mod tests {
                 },
                 tone,
             )],
-            cuts: Vec::new(),
+            ..Default::default()
         };
         let scored = dir.path().join("scored");
         std::fs::create_dir(&scored).unwrap();
