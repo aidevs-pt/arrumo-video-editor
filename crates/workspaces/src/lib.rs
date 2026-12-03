@@ -57,6 +57,7 @@ mod completed_video;
 mod completed_video_feedback;
 mod context_import;
 mod context_research;
+mod custom_filter;
 mod database_snapshot;
 mod delivery_captions;
 mod delivery_cleanup;

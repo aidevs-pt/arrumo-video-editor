@@ -1318,6 +1318,7 @@ impl WorkspaceStore {
         prompt.push_str(crate::part_transitions::GUIDE);
         prompt.push_str(crate::sound_joins::GUIDE);
         prompt.push_str(crate::cut_timing::GUIDE);
+        prompt.push_str(crate::custom_filter::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1440,6 +1441,7 @@ impl WorkspaceStore {
         schema = crate::part_transitions::with_schema(schema);
         schema = crate::sound_joins::with_schema(schema);
         schema = crate::cut_timing::with_schema(schema);
+        schema = crate::custom_filter::with_schema(schema);
         let layer_clips: Vec<i64> = sources.iter().chain(&clip_ids).copied().collect();
         schema = crate::cut_layers::with_schema(schema, &layer_clips, &image_ids);
         if !layer_clips.is_empty() || !image_ids.is_empty() {
@@ -1539,6 +1541,9 @@ impl WorkspaceStore {
         crate::cut_layers::place(&mut edit, &answer, &layer_clips, &image_ids);
         let origins: Vec<usize> =
             serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
+        for problem in crate::custom_filter::place(&mut edit, &answer, &origins, (640, 360)) {
+            add_to_summary(&mut edit, &problem);
+        }
         let inserts = place_motion(&mut edit, &answer, &animations);
         crate::part_transitions::place(&mut edit, &answer, &origins, &inserts);
         let durations = clips

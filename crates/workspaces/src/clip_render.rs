@@ -792,6 +792,8 @@ struct EditTimeline {
     layers: Vec<Vec<crate::cut_layers::Layer>>,
     /// What the whole video shows (see `video_overlays`).
     overlays: crate::video_overlays::VideoOverlays,
+    /// Each main cut's custom effect (see `custom_filter`).
+    customs: Vec<Option<crate::custom_filter::Custom>>,
 }
 
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
@@ -1386,6 +1388,7 @@ impl WorkspaceStore {
             timings: crate::cut_timing::read(edit),
             layers: crate::cut_layers::read(edit),
             overlays: crate::video_overlays::read(edit),
+            customs: crate::custom_filter::read(edit),
         })
     }
 
@@ -2014,6 +2017,16 @@ impl ActiveRender<'_> {
         let looks = crate::picture_effects::for_clips(&sounds.cuts, &sounds.effects, &footage);
         let timings = crate::cut_timing::for_clips(&sounds.cuts, &sounds.timings, &footage);
         let layers = crate::cut_layers::for_clips(&sounds.cuts, &sounds.layers, &footage);
+        // Only the edit's own cuts carry a custom effect.
+        let customs: Vec<Option<&crate::custom_filter::Custom>> = footage
+            .iter()
+            .enumerate()
+            .map(|(index, clip)| {
+                (sounds.cuts.get(index) == Some(clip))
+                    .then(|| sounds.customs.get(index).and_then(Option::as_ref))
+                    .flatten()
+            })
+            .collect();
         let plan = if sounds.joins.is_empty() {
             None
         } else {
@@ -2161,6 +2174,16 @@ impl ActiveRender<'_> {
             let layered = !layers[index].is_empty();
             let retimed = if layered { "pre" } else { "base" };
             let framed = if timing.is_some() { "framed" } else { retimed };
+            // A custom effect is tried on the cut's own source first and left out if it fails.
+            let custom = customs[index].filter(|custom| {
+                let at = clip.cut.map_or(0.0, |cut| f64::from(cut.start_ms) / 1000.0);
+                crate::custom_filter::trial(custom, (*width, *height), Some((&clip.path, at)))
+                    .is_ok()
+            });
+            let (framed, after_custom) = match custom {
+                Some(_) => ("custom", framed),
+                None => (framed, framed),
+            };
             let mut graph = if effects.is_plain() {
                 format!("[0:v]{grade}{filter}[{framed}];")
             } else {
@@ -2185,6 +2208,12 @@ impl ActiveRender<'_> {
                     )
                 )
             };
+            if let Some(custom) = custom {
+                graph.push_str(&format!(
+                    "[custom]{}[{after_custom}];",
+                    crate::custom_filter::chain(custom, (*width, *height))
+                ));
+            }
             // A retimed cut's sound is retimed with its picture, in the same graph.
             if let Some(range) = timing {
                 graph.push_str(&timings[index].graph(
@@ -2368,13 +2397,15 @@ impl ActiveRender<'_> {
                     PartKind::Cut(index) => {
                         render_cut(index, &mut *check)?;
                         // A retimed cut holds its first and last frames through a transition: the
-                        // source around it plays at another speed or the other way.
+                        // source around it plays at another speed or the other way. So do cuts
+                        // with layers or a custom effect, which the frames around them lack.
                         let (into, out) = plan
                             .as_ref()
                             .filter(|_| {
                                 joined_again(job)
                                     && timings[index].is_plain()
                                     && layers[index].is_empty()
+                                    && customs[index].is_none()
                             })
                             .map_or((0.0, 0.0), |plan| plan.around(job));
                         let (start_ms, end_ms) = clips[index]
@@ -4045,6 +4076,64 @@ mod tests {
                 "silent at {at} s"
             );
         }
+    }
+
+    #[test]
+    fn custom_effects_change_their_cut_and_nothing_else() {
+        use serde_json::json;
+        if without_ffmpeg("custom effect") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("red.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=360x640:r=30:d=7",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=7:sample_rate=48000",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-y",
+            ],
+        ));
+        let custom = |filter: &str, options: serde_json::Value| json!({"steps": [{"filter": filter, "options": options}], "purpose": "test"});
+        let edit = |ids: &[i64]| {
+            json!({
+                "summary": "Cut",
+                "cuts": [
+                    {"asset_id": ids[0], "start_ms": 500, "end_ms": 2500,
+                     "custom_effect": custom("hue", json!([["s", "0"]]))},
+                    {"asset_id": ids[0], "start_ms": 3000, "end_ms": 5000,
+                     "custom_effect": custom("geq", json!([
+                        ["r", "if(gt(X,W/2),0,r(X,Y))"], ["g", "g(X,Y)"], ["b", "b(X,Y)"]]))},
+                    {"asset_id": ids[0], "start_ms": 5500, "end_ms": 6500},
+                ],
+                "animations": [], "motion_inserts": [], "motion_overlays": [],
+            })
+        };
+        let video = render_footage_edit(&dir.path().join("custom"), &[&footage], edit);
+        let length = crate::source_transcripts::media_duration(&video).unwrap();
+        assert!((length - 5.0).abs() < 0.1, "{length}");
+        let grey = pixel_at(&video, 1.0, (0.5, 0.5));
+        assert!(
+            grey.iter().max().unwrap() - grey.iter().min().unwrap() < 20,
+            "{grey:?}"
+        );
+        // The expression's commas stay inside it: the right half loses its red.
+        assert!(near(&pixel_at(&video, 3.0, (0.25, 0.5)), [255, 0, 0]));
+        assert!(near(&pixel_at(&video, 3.0, (0.75, 0.5)), [0, 0, 0]));
+        assert!(near(&pixel_at(&video, 4.5, (0.5, 0.5)), [255, 0, 0]));
     }
 
     #[test]
