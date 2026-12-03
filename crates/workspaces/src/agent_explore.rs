@@ -7,6 +7,7 @@
 use crate::IoStep;
 use std::{
     error::Error,
+    io,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -174,14 +175,23 @@ fn question_requests(answer: &Value, videos: &[Watchable]) -> Vec<QuestionReques
 }
 
 /// The answer to a question, as data for the agent.
-fn answer_question(video: &Watchable, request: &QuestionRequest) -> Value {
+fn answer_question(
+    video: &Watchable,
+    request: &QuestionRequest,
+    keep_alive: crate::media_analysis::KeepAlive<'_>,
+) -> Value {
     let name = QUESTIONS
         .iter()
         .find(|(_, about)| *about == request.about)
         .map_or("", |(name, _)| name);
     let span = request.span;
     let asked = json!({"video": video.id, "about": name, "start": span.start, "end": span.end});
-    match crate::media_analysis::analyze_media(&video.path, name, span.start, span.end) {
+    match crate::media_analysis::analyze_media_while(
+        &video.path,
+        name,
+        (span.start, span.end),
+        keep_alive,
+    ) {
         Ok(found) => json!({"question": asked, "answer": found["answer"]}),
         Err(_) => json!({"question": asked, "unavailable": true,
             "note": "Arrumo could not measure this; work without it."}),
@@ -744,6 +754,8 @@ impl WorkspaceStore {
                         "This is your last request: answer now unless another listed item or look is essential."
                     } else if viewable.is_empty() && videos.is_empty() {
                         "You may ask for more listed items in `needs`, or answer now with `needs` empty."
+                    } else if viewable.is_empty() {
+                        "You may ask for more listed items in `needs` or measurements in `questions`, or answer now with both empty."
                     } else {
                         "You may ask for more listed items in `needs`, frames in `frames` or measurements in `questions`, or answer now with them all empty."
                     };
@@ -912,7 +924,18 @@ impl WorkspaceStore {
                 }
             }
             for request in &questions {
-                let found = answer_question(&videos[request.video], request);
+                let mut stopped = false;
+                let found = answer_question(&videos[request.video], request, &mut || {
+                    tick().map_err(|_| {
+                        stopped = true;
+                        io::Error::other("The run was stopped")
+                    })
+                });
+                if stopped {
+                    return Err(AgentRunError::Failed(
+                        "The run was stopped while Arrumo measured the video",
+                    ));
+                }
                 let size = found.to_string().len();
                 if text_used + size <= TOTAL_CHARS {
                     text_used += size;
@@ -1144,7 +1167,7 @@ mod tests {
                 end: 3.0,
             },
         };
-        let found = answer_question(&video, &request);
+        let found = answer_question(&video, &request, &mut || Ok(()));
         assert_eq!(found["question"]["about"], "pauses");
         let pauses = found["answer"]["pauses"].as_array().unwrap();
         assert_eq!(pauses.len(), 1, "{found}");
@@ -1156,6 +1179,9 @@ mod tests {
             path: dir.path().join("gone.mp4"),
             ..watchable("footage:4", 3.0)
         };
-        assert_eq!(answer_question(&missing, &request)["unavailable"], true);
+        assert_eq!(
+            answer_question(&missing, &request, &mut || Ok(()))["unavailable"],
+            true
+        );
     }
 }

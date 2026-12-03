@@ -6,7 +6,9 @@
 use std::{
     io::{self, Read},
     path::Path,
-    process::Stdio,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 use serde::Serialize;
@@ -28,6 +30,72 @@ const TEMPO_RANGE: (f64, f64) = (60.0, 180.0);
 const BEAT_CONFIDENCE: f64 = 0.2;
 /// How sharply the sound must rise on a beat: held notes that swell regularly have no beat.
 const BEAT_STRENGTH: f64 = 1.0;
+/// The longest one measurement may take before it is given up.
+const MEASURE_TIME: Duration = Duration::from_secs(150);
+/// How often a measurement says it is still working, so the run it serves keeps its claim.
+const KEEP_ALIVE_EVERY: Duration = Duration::from_secs(5);
+
+/// Called while a measurement runs; an error stops it.
+pub(crate) type KeepAlive<'a> = &'a mut dyn FnMut() -> io::Result<()>;
+
+/// Runs FFmpeg to the end, calling `keep_alive` along the way, and returns what it wrote to
+/// standard output and standard error.
+fn measure(command: &mut Command, keep_alive: KeepAlive<'_>) -> io::Result<(Vec<u8>, String)> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("No output"))?;
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| io::Error::other("No output"))?;
+    let out = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let err = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    });
+    let started = Instant::now();
+    let mut said = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break Ok(status);
+        }
+        let stop = if started.elapsed() > MEASURE_TIME {
+            Some(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "The measurement took too long",
+            ))
+        } else if said.elapsed() >= KEEP_ALIVE_EVERY {
+            said = Instant::now();
+            keep_alive().err()
+        } else {
+            None
+        };
+        if let Some(error) = stop {
+            let _ = child.kill();
+            let _ = child.wait();
+            break Err(error);
+        }
+        thread::sleep(Duration::from_millis(50));
+    };
+    let bytes = out
+        .join()
+        .map_err(|_| io::Error::other("The output was lost"))??;
+    let text = err.join().unwrap_or_default();
+    if !status?.success() {
+        return Err(io::Error::other("The media could not be read"));
+    }
+    Ok((bytes, text))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub(crate) struct Span {
@@ -65,7 +133,12 @@ fn round(seconds: f64) -> f64 {
 }
 
 /// FFmpeg's error output after reading `span` of `path` through `filter`, as audio when `sound`.
-fn analyse(path: &Path, span: Span, sound: bool, filter: &str) -> io::Result<String> {
+fn analyse(
+    path: &Path,
+    span: Span,
+    (sound, filter): (bool, &str),
+    keep_alive: KeepAlive<'_>,
+) -> io::Result<String> {
     let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
     command
         .args([
@@ -85,11 +158,8 @@ fn analyse(path: &Path, span: Span, sound: bool, filter: &str) -> io::Result<Str
     } else {
         command.args(["-an", "-vf", filter]);
     }
-    let output = command.args(["-f", "null", "-"]).output()?;
-    if !output.status.success() {
-        return Err(io::Error::other("The media could not be read"));
-    }
-    Ok(String::from_utf8_lossy(&output.stderr).into_owned())
+    command.args(["-f", "null", "-"]);
+    measure(&mut command, keep_alive).map(|(_, text)| text)
 }
 
 fn value_after(line: &str, key: &str) -> Option<f64> {
@@ -101,12 +171,15 @@ fn value_after(line: &str, key: &str) -> Option<f64> {
 }
 
 /// Stretches of the sound quieter than -35 dB for at least a quarter of a second.
-pub(crate) fn pauses(path: &Path, span: Span) -> io::Result<Vec<Span>> {
+pub(crate) fn pauses(path: &Path, span: Span, keep_alive: KeepAlive<'_>) -> io::Result<Vec<Span>> {
     let log = analyse(
         path,
         span,
-        true,
-        &format!("silencedetect=noise={PAUSE_FLOOR_DB}dB:d={SHORTEST_PAUSE}"),
+        (
+            true,
+            &format!("silencedetect=noise={PAUSE_FLOOR_DB}dB:d={SHORTEST_PAUSE}"),
+        ),
+        keep_alive,
     )?;
     let mut pauses = Vec::new();
     let mut open = None;
@@ -131,12 +204,19 @@ pub(crate) fn pauses(path: &Path, span: Span) -> io::Result<Vec<Span>> {
 }
 
 /// Moments the picture changes to another shot, with how strong the change is.
-pub(crate) fn scene_changes(path: &Path, span: Span) -> io::Result<Vec<(f64, f64)>> {
+pub(crate) fn scene_changes(
+    path: &Path,
+    span: Span,
+    keep_alive: KeepAlive<'_>,
+) -> io::Result<Vec<(f64, f64)>> {
     let log = analyse(
         path,
         span,
-        false,
-        &format!("scale=160:-2,select='gt(scene,{SCENE_THRESHOLD})',metadata=print"),
+        (
+            false,
+            &format!("scale=160:-2,select='gt(scene,{SCENE_THRESHOLD})',metadata=print"),
+        ),
+        keep_alive,
     )?;
     let mut changes = Vec::new();
     let mut at = None;
@@ -153,8 +233,13 @@ pub(crate) fn scene_changes(path: &Path, span: Span) -> io::Result<Vec<(f64, f64
 }
 
 /// The stretch's integrated loudness and its short-term loudness at each whole second.
-pub(crate) fn loudness(path: &Path, span: Span) -> io::Result<Loudness> {
-    let log = analyse(path, span, true, "ebur128=metadata=1,ametadata=print")?;
+pub(crate) fn loudness(path: &Path, span: Span, keep_alive: KeepAlive<'_>) -> io::Result<Loudness> {
+    let log = analyse(
+        path,
+        span,
+        (true, "ebur128=metadata=1,ametadata=print"),
+        keep_alive,
+    )?;
     let mut per_second = Vec::new();
     let mut integrated = None;
     let mut at = None;
@@ -183,8 +268,9 @@ pub(crate) fn loudness(path: &Path, span: Span) -> io::Result<Loudness> {
 }
 
 /// The stretch's sound as mono samples at `BEAT_RATE`.
-fn samples(path: &Path, span: Span) -> io::Result<Vec<f32>> {
-    let mut child = crate::quiet_command(crate::media_tools::ffmpeg())
+fn samples(path: &Path, span: Span, keep_alive: KeepAlive<'_>) -> io::Result<Vec<f32>> {
+    let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+    command
         .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
         .args(["-ss", &format!("{:.3}", span.start), "-t"])
         .arg(format!("{:.3}", span.end - span.start))
@@ -199,19 +285,8 @@ fn samples(path: &Path, span: Span) -> io::Result<Vec<f32>> {
             "-f",
             "f32le",
             "-",
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut bytes = Vec::new();
-    child
-        .stdout
-        .take()
-        .ok_or_else(|| io::Error::other("No sound was read"))?
-        .read_to_end(&mut bytes)?;
-    if !child.wait()?.success() {
-        return Err(io::Error::other("The sound could not be read"));
-    }
+        ]);
+    let (bytes, _) = measure(&mut command, keep_alive)?;
     Ok(bytes
         .as_chunks::<4>()
         .0
@@ -355,8 +430,12 @@ fn find_beats(onsets: &[f64]) -> Option<(f64, f64, Vec<f64>)> {
 }
 
 /// The stretch's tempo and beat times, or `None` when it has no clear beat.
-pub(crate) fn beats(path: &Path, span: Span) -> io::Result<Option<Beats>> {
-    let samples = samples(path, span)?;
+pub(crate) fn beats(
+    path: &Path,
+    span: Span,
+    keep_alive: KeepAlive<'_>,
+) -> io::Result<Option<Beats>> {
+    let samples = samples(path, span, keep_alive)?;
     let hop = BEAT_HOP as f64 / f64::from(BEAT_RATE);
     // An onset at index i is the rise from hop i to hop i + 1.
     Ok(
@@ -384,22 +463,32 @@ pub fn analyze_media(
     start: f64,
     end: f64,
 ) -> io::Result<serde_json::Value> {
+    analyze_media_while(path, about, (start, end), &mut || Ok(()))
+}
+
+/// `analyze_media`, calling `keep_alive` every few seconds while it measures.
+pub(crate) fn analyze_media_while(
+    path: &Path,
+    about: &str,
+    (start, end): (f64, f64),
+    keep_alive: KeepAlive<'_>,
+) -> io::Result<serde_json::Value> {
     use serde_json::json;
     let length = crate::source_transcripts::media_duration(path)?;
     let span = clamp_span(start, end, length)
         .ok_or_else(|| io::Error::other("The stretch is outside the medium or too short"))?;
     let answer = match about {
-        "pauses" => json!({"pauses": pauses(path, span)?}),
-        "sceneChanges" => json!({"sceneChanges": scene_changes(path, span)?
+        "pauses" => json!({"pauses": pauses(path, span, keep_alive)?}),
+        "sceneChanges" => json!({"sceneChanges": scene_changes(path, span, keep_alive)?
             .iter().map(|(at, score)| json!({"at": at, "strength": score})).collect::<Vec<_>>()}),
-        "beats" => match beats(path, span)? {
+        "beats" => match beats(path, span, keep_alive)? {
             Some(beats) => {
                 json!({"bpm": beats.bpm, "confidence": beats.confidence, "beats": beats.times})
             }
             None => json!({"beats": [], "note": "No clear beat in this stretch."}),
         },
         "loudness" => {
-            let level = loudness(path, span)?;
+            let level = loudness(path, span, keep_alive)?;
             json!({"integratedLufs": level.integrated, "shortTermLufsEachSecond": level.per_second
                 .iter().map(|(at, lufs)| json!({"at": at, "lufs": lufs})).collect::<Vec<_>>()})
         }
@@ -474,6 +563,7 @@ mod tests {
                 start: 2.0,
                 end: 12.0,
             },
+            &mut || Ok(()),
         )
         .unwrap()
         .unwrap();
@@ -492,6 +582,7 @@ mod tests {
                 start: 0.0,
                 end: 12.0,
             },
+            &mut || Ok(()),
         )
         .unwrap()
         .unwrap();
@@ -514,7 +605,8 @@ mod tests {
                 Span {
                     start: 0.0,
                     end: 20.0
-                }
+                },
+                &mut || Ok(())
             )
             .unwrap(),
             None
@@ -537,6 +629,7 @@ mod tests {
                 start: 0.0,
                 end: 20.0,
             },
+            &mut || Ok(()),
         )
         .unwrap()
         .unwrap();
@@ -560,7 +653,8 @@ mod tests {
                 Span {
                     start: 0.0,
                     end: 8.0
-                }
+                },
+                &mut || Ok(())
             )
             .unwrap(),
             None
@@ -582,7 +676,8 @@ mod tests {
                 Span {
                     start: 0.0,
                     end: 8.0
-                }
+                },
+                &mut || Ok(())
             )
             .unwrap(),
             None
@@ -631,7 +726,7 @@ mod tests {
             start: 0.0,
             end: 6.0,
         };
-        let found = pauses(&video, whole).unwrap();
+        let found = pauses(&video, whole, &mut || Ok(())).unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(
             (found[0].start - 2.0).abs() < 0.08 && (found[0].end - 3.0).abs() < 0.08,
@@ -644,13 +739,14 @@ mod tests {
                 start: 1.0,
                 end: 6.0,
             },
+            &mut || Ok(()),
         )
         .unwrap();
         assert!((later[0].start - 2.0).abs() < 0.08, "{later:?}");
-        let changes = scene_changes(&video, whole).unwrap();
+        let changes = scene_changes(&video, whole, &mut || Ok(())).unwrap();
         assert_eq!(changes.len(), 1, "{changes:?}");
         assert!((changes[0].0 - 2.5).abs() < 0.05, "{changes:?}");
-        let level = loudness(&video, whole).unwrap();
+        let level = loudness(&video, whole, &mut || Ok(())).unwrap();
         let integrated = level.integrated.unwrap();
         assert!((-18.0..-8.0).contains(&integrated), "{level:?}");
         assert!(level.per_second.len() >= 4, "{level:?}");
@@ -673,11 +769,33 @@ mod tests {
                 Span {
                     start: 0.0,
                     end: 4.0
-                }
+                },
+                &mut || Ok(())
             )
             .unwrap()
             .integrated,
             None
+        );
+    }
+
+    #[test]
+    fn a_measurement_stops_when_its_run_does() {
+        let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        command.args([
+            "-v", "error", "-re", "-f", "lavfi", "-i", "anullsrc", "-t", "60", "-f", "null", "-",
+        ]);
+        let started = Instant::now();
+        let mut calls = 0;
+        let stopped = measure(&mut command, &mut || {
+            calls += 1;
+            Err(io::Error::other("The run was stopped"))
+        });
+        assert!(stopped.is_err());
+        assert_eq!(calls, 1);
+        assert!(
+            started.elapsed() < KEEP_ALIVE_EVERY * 3,
+            "{:?}",
+            started.elapsed()
         );
     }
 }
