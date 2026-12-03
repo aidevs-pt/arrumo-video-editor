@@ -2,6 +2,33 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.21 (2026-12-03)
+
+### New
+
+- Give the cutting agent tools to measure and check its cut (#226)
+- Picture effects, timing, layers and video overlays for footage cuts (#219)
+- Place sound anywhere, join cuts through transitions, and add J and L cuts (#218)
+- Render parts side by side at a new Maximum memory level (#217)
+- A Maximum memory level for computers with about 32 GB or more renders three parts of a video at once (#210)
+- Sound can be placed anywhere on a video's timeline and swell or dip over time, a cut's sound can carry over the next shot or come in early (J and L cuts) or be lowered or muted, and cuts can join through fades, pushes and other transitions or open and close on black (#212)
+- Cuts can zoom, punch in, turn, straighten, take a colour look or vignette, blur or pixelate an area, fill bars with a blurred copy and steady shaky footage; play in slow motion, speed ramps, freeze frames or reverse; and show other clips or stills as picture-in-picture, split screens, green-screen keys or blended layers, while a logo, a progress bar and countdowns can run over the whole video (#213)
+- The agent can measure pauses, shot changes, beats, loudness and what is said before it cuts, check a small draft of its cut, cut on the music's beat, keep room tone under animations, write its own effect from a safe list of filters and add YouTube chapters with real timestamps; a finished video's sound or a GIF of it can be saved (#214)
+
+### Fixes
+
+- Draw subtitles without asking FFmpeg to convert them (#225)
+- Describe large selections in batches and name a full disk (#221)
+- Portrait cuts follow the finished video and keep whole words (#215)
+- Keep the cause of failures and send it as linked exceptions (#208)
+- Background workers no longer fight over the database (#206)
+- Portrait cuts with accented titles get their publishing text and thumbnails (#205)
+- Crash reports show what caused a failure, and the CLI, MCP and A2A server report failures again (#207)
+- Portrait cuts keep whole sentences, stay on the moments chosen and never open on a title card (#209)
+- A video's sound no longer slips about 0.1 s behind its picture after loudness mastering on some recordings (#212)
+- Asset descriptions work on more than 60 assets at once, and a full disk is named instead of reported as a crash (#220)
+- Burned-in captions and the caption style preview work on macOS and Windows, including accented text (#224)
+
 ## 0.1.20 (2026-12-02)
 
 ### New
