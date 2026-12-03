@@ -106,6 +106,20 @@ fn preview_edit(
         if cut.get("mute") == Some(&json!(true)) {
             kept_cut["muted"] = json!(true);
         }
+        if let Some(effects) = crate::picture_effects::from_answer(
+            cut.get("effects"),
+            f64::from(start_ms) / 1000.0,
+            f64::from(end_ms) / 1000.0,
+        ) {
+            kept_cut["effects"] = json!(effects);
+        }
+        if let Some(timing) = crate::cut_timing::from_answer(
+            cut.get("timing"),
+            f64::from(start_ms) / 1000.0,
+            f64::from(end_ms) / 1000.0,
+        ) {
+            kept_cut["timing"] = json!(timing);
+        }
         kept.push(kept_cut);
         origins.push(origin);
         let purpose: String = cut
@@ -1201,7 +1215,7 @@ impl WorkspaceStore {
             })
             .map(|result| {
                 let mut earlier = json!({
-                    "cuts": result.result["cuts"],
+                    "cuts": crate::picture_effects::cuts_for_agent(&result.result),
                     "animations": result.result["animations"],
                     "inserts": result.result["motion_inserts"]
                         .as_array()
@@ -1212,6 +1226,7 @@ impl WorkspaceStore {
                         }))
                         .collect::<Vec<_>>(),
                     "soundtrack": crate::soundtrack::for_agent(&result.result),
+                    "videoOverlays": crate::video_overlays::for_agent(&result.result),
                     "soundShifts": crate::sound_joins::for_agent(&result.result),
                     "footageAudio": result.result["footage_audio"],
                     "decision": result.decision,
@@ -1302,6 +1317,7 @@ impl WorkspaceStore {
         }
         prompt.push_str(crate::part_transitions::GUIDE);
         prompt.push_str(crate::sound_joins::GUIDE);
+        prompt.push_str(crate::cut_timing::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1423,10 +1439,18 @@ impl WorkspaceStore {
         );
         schema = crate::part_transitions::with_schema(schema);
         schema = crate::sound_joins::with_schema(schema);
+        schema = crate::cut_timing::with_schema(schema);
+        let layer_clips: Vec<i64> = sources.iter().chain(&clip_ids).copied().collect();
+        schema = crate::cut_layers::with_schema(schema, &layer_clips, &image_ids);
+        if !layer_clips.is_empty() || !image_ids.is_empty() {
+            prompt.push_str(crate::cut_layers::GUIDE);
+        }
+        schema = crate::video_overlays::with_schema(schema, &image_ids);
+        prompt.push_str(crate::video_overlays::GUIDE);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
-            schema = with_grade_schema(schema);
+            schema = crate::picture_effects::with_schema(with_grade_schema(schema));
             let labels: Vec<String> = frames
                 .iter()
                 .enumerate()
@@ -1439,7 +1463,11 @@ impl WorkspaceStore {
                     )
                 })
                 .collect();
-            prompt.push_str(&format!("\n\n{GRADE_GUIDE}\n{}", labels.join("\n")));
+            prompt.push_str(&format!(
+                "\n\n{GRADE_GUIDE}{}\n{}",
+                crate::picture_effects::GUIDE,
+                labels.join("\n")
+            ));
         }
         let images: Vec<std::path::PathBuf> = frames.into_iter().map(|(_, path, _)| path).collect();
         let scope = crate::agent_logs::AgentLogScope {
@@ -1508,6 +1536,7 @@ impl WorkspaceStore {
         let mut edit =
             preview_edit(&answer, &clips, &spoken, &provider.id).map_err(io::Error::other)?;
         place_cues(&mut edit, &answer, &sound_ids);
+        crate::cut_layers::place(&mut edit, &answer, &layer_clips, &image_ids);
         let origins: Vec<usize> =
             serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
         let inserts = place_motion(&mut edit, &answer, &animations);
@@ -1531,6 +1560,7 @@ impl WorkspaceStore {
             &inserts,
             &[],
         );
+        crate::video_overlays::place(&mut edit, &answer, &image_ids, &origins, &inserts);
         place_music(&mut edit, &answer, &track_ids);
         let sound = self.choose_footage_audio(
             database,
