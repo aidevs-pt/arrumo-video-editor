@@ -765,6 +765,8 @@ struct RenderClip {
     path: PathBuf,
     cut: Option<PreviewCut>,
     has_audio: bool,
+    /// The source picture's size as it plays, turned as the file asks.
+    size: (u32, u32),
     /// Sound played instead of the clip's own, in sync from the clip's start, such as its voice
     /// cleaned by a provider.
     audio: Option<PathBuf>,
@@ -782,6 +784,8 @@ struct EditTimeline {
     shifts: Vec<crate::sound_joins::SoundShift>,
     /// Each main cut's own level.
     levels: Vec<crate::sound_joins::CutLevel>,
+    /// Each main cut's picture effects.
+    effects: Vec<crate::picture_effects::Effects>,
 }
 
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
@@ -1370,6 +1374,7 @@ impl WorkspaceStore {
             cuts,
             shifts: crate::sound_joins::read_shifts(edit)?,
             levels: crate::sound_joins::read_levels(edit),
+            effects: crate::picture_effects::read(edit),
         })
     }
 
@@ -1723,7 +1728,7 @@ impl ActiveRender<'_> {
                     return Err(io::Error::other("A managed source video is missing").into());
                 }
                 let path = dunce::canonicalize(&path).io_step("Resolving a path")?;
-                let has_audio = self.inspect_source(&path, cut)?;
+                let (has_audio, size) = self.inspect_source(&path, cut)?;
                 let audio = match audio.get(&id) {
                     Some(&audio) => Some(
                         dunce::canonicalize(asset_path(root, self.workspace_id, audio))
@@ -1736,6 +1741,7 @@ impl ActiveRender<'_> {
                     path,
                     cut: cut.copied(),
                     has_audio,
+                    size,
                     audio,
                 })
             })
@@ -1869,7 +1875,7 @@ impl ActiveRender<'_> {
         &self,
         path: &Path,
         cut: Option<&PreviewCut>,
-    ) -> Result<bool, Box<dyn Error>> {
+    ) -> Result<(bool, (u32, u32)), Box<dyn Error>> {
         self.renew_lease()?;
         let output = crate::quiet_command(crate::media_tools::ffprobe())
             .args([
@@ -1878,7 +1884,7 @@ impl ActiveRender<'_> {
                 "-protocol_whitelist",
                 "file",
                 "-show_entries",
-                "stream=codec_type,duration:format=duration",
+                "stream=codec_type,duration,width,height:stream_side_data=rotation:format=duration",
                 "-of",
                 "json",
             ])
@@ -1914,7 +1920,26 @@ impl ActiveRender<'_> {
                 .into());
             }
         }
-        Ok(streams.iter().any(|stream| stream["codec_type"] == "audio"))
+        let side = |key: &str| {
+            video[key]
+                .as_u64()
+                .and_then(|value| u32::try_from(value).ok())
+        };
+        let turned = video["side_data_list"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|data| data["rotation"].as_f64())
+            .any(|degrees| (degrees.abs().round() as i64) % 180 == 90);
+        let size = match (side("width"), side("height")) {
+            (Some(width), Some(height)) if turned => (height, width),
+            (Some(width), Some(height)) => (width, height),
+            _ => (1920, 1080),
+        };
+        Ok((
+            streams.iter().any(|stream| stream["codec_type"] == "audio"),
+            size,
+        ))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2004,6 +2029,7 @@ impl ActiveRender<'_> {
                 &footage,
             ))
         };
+        let looks = crate::picture_effects::for_clips(&sounds.cuts, &sounds.effects, &footage);
         let groups = plan.as_ref().map(|plan| plan.groups()).unwrap_or_default();
         let joined_again = |job: usize| groups.iter().any(|group| group.contains(&job));
         let render_cut = |index: usize, check: crate::parallel_render::Check<'_>| {
@@ -2111,7 +2137,31 @@ impl ActiveRender<'_> {
                 args.extend(["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-y"]);
                 args
             };
-            let mut graph = format!("[0:v]{grade}{filter}[base];");
+            let effects = &looks[index];
+            let mut graph = if effects.is_plain() {
+                format!("[0:v]{grade}{filter}[base];")
+            } else {
+                let cut = clip
+                    .cut
+                    .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
+                let window = crate::picture_effects::Window {
+                    start: f64::from(cut.0) / 1000.0,
+                    end: f64::from(cut.1) / 1000.0,
+                    offset: f64::from(cut.0) / 1000.0,
+                };
+                format!(
+                    "[0:v]{}[base];",
+                    crate::picture_effects::graph(
+                        effects,
+                        &grade,
+                        clip.cut.and_then(|cut| cut.framing).or(default_framing),
+                        (*width, *height),
+                        clip.size,
+                        window,
+                        &format!("e{index}"),
+                    )
+                )
+            };
             let mut inputs = Vec::new();
             let first_input = if audio_source == "0:a:0" { 1 } else { 2 };
             let video = draw(&runs[0], first_input, &mut graph, &mut inputs)?;
@@ -2195,13 +2245,34 @@ impl ActiveRender<'_> {
                 Some(framing) => framing.held(at_end).filter(*width, *height, 0.0),
                 None => fit_filter(*width, *height),
             };
+            let effects = &looks[index];
+            let picture = if effects.is_plain() {
+                format!("{grade}{filter}")
+            } else {
+                let cut = clip
+                    .cut
+                    .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
+                crate::picture_effects::graph(
+                    effects,
+                    &grade,
+                    clip.cut.and_then(|cut| cut.framing).or(default_framing),
+                    (*width, *height),
+                    clip.size,
+                    crate::picture_effects::Window {
+                        start: f64::from(cut.0) / 1000.0,
+                        end: f64::from(cut.1) / 1000.0,
+                        offset: f64::from(from_ms) / 1000.0,
+                    },
+                    "h",
+                )
+            };
             let threads = crate::render_memory::budget().encode_threads.to_string();
             let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
             command
                 .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
                 .args(["-ss", &format!("{from_ms}ms"), "-i"])
                 .arg(&clip.path)
-                .args(["-an", "-vf", &format!("{grade}{filter}")])
+                .args(["-an", "-vf", &picture])
                 .args(["-frames:v", &format!("{:.0}", seconds * 30.0)])
                 .args(["-c:v", "libx264", "-crf", "12", "-threads", &threads])
                 .args(["-pix_fmt", pixel_format, "-y"])
@@ -3545,6 +3616,156 @@ mod tests {
                 .all(|(found, want)| found.abs_diff(want) < 40)
     }
 
+    /// The colour around a point of `video`'s frame at `at` seconds, given as fractions of its
+    /// width and height.
+    fn pixel_at(video: &std::path::Path, at: f64, (x, y): (f64, f64)) -> Vec<u8> {
+        crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-v", "error", "-ss", &format!("{at:.3}"), "-i"])
+            .arg(video)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=4:4:iw*{x}-2:ih*{y}-2,scale=1:1"),
+            ])
+            .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            .output()
+            .unwrap()
+            .stdout
+    }
+
+    #[test]
+    fn picture_effects_zoom_turn_colour_hide_and_fill_in_the_render() {
+        use serde_json::json;
+        if without_ffmpeg("picture effect") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // Upright footage like the preview: red on the left, blue on the right, and a white square
+        // near the top left corner.
+        let footage = dir.path().join("halves.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=360x640:r=30:d=7",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=180x640:r=30:d=7",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=white:s=40x40:r=30:d=7",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=7:sample_rate=48000",
+                "-filter_complex",
+                "[0:v][1:v]overlay=180:0[h];[h][2:v]overlay=16:32[v]",
+                "-map",
+                "[v]",
+                "-map",
+                "3:a",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        let centred = json!({"fill": true, "x": 500, "y": 500});
+        let edit = |effects: bool| {
+            let centred = centred.clone();
+            move |ids: &[i64]| {
+                let with = |value: serde_json::Value| if effects { value } else { json!(null) };
+                let mut cuts = json!([
+                    {"asset_id": ids[0], "start_ms": 500, "end_ms": 2000, "framing": centred,
+                     "effects": with(json!({"zoom": {"from": 100, "to": 200}}))},
+                    {"asset_id": ids[0], "start_ms": 3000, "end_ms": 5000, "framing": centred,
+                     "effects": with(json!({"rotate": 180, "look": "mono"}))},
+                    {"asset_id": ids[0], "start_ms": 5000, "end_ms": 6400, "framing": centred,
+                     "effects": with(json!({"areas": [{"hide": "blur", "x": 0, "y": 0,
+                         "width": 200, "height": 200, "from_ms": 5000, "to_ms": 6400}]}))},
+                    {"asset_id": ids[0], "start_ms": 500, "end_ms": 2000,
+                     "framing": {"fill": false, "x": 500, "y": 500},
+                     "effects": with(json!({"rotate": 90, "blurred_fill": true}))},
+                ]);
+                for cut in cuts.as_array_mut().unwrap() {
+                    if cut["effects"].is_null() {
+                        cut.as_object_mut().unwrap().remove("effects");
+                    }
+                }
+                json!({
+                    "summary": "Cut", "cuts": cuts, "animations": [], "motion_inserts": [],
+                    "motion_overlays": [],
+                    "transitions": [{"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": 400}],
+                })
+            }
+        };
+        let styled = render_footage_edit(&dir.path().join("styled"), &[&footage], edit(true));
+        let plain = render_footage_edit(&dir.path().join("plain"), &[&footage], edit(false));
+        // EFFECTS_KEEP copies both renders into a folder, to look at them.
+        if let Ok(keep) = std::env::var("EFFECTS_KEEP") {
+            std::fs::copy(&styled, format!("{keep}/styled.mp4")).unwrap();
+            std::fs::copy(&plain, format!("{keep}/plain.mp4")).unwrap();
+        }
+        let corner = (0.1, 0.08);
+        let is_white = |found: &[u8]| near(found, [255, 255, 255]);
+        // The first cut zooms in on the centre over its length, so the square leaves the frame.
+        assert!(
+            is_white(&pixel_at(&styled, 0.1, corner)),
+            "{:?}",
+            pixel_at(&styled, 0.1, corner)
+        );
+        assert!(
+            near(&pixel_at(&styled, 1.2, corner), [255, 0, 0]),
+            "{:?}",
+            pixel_at(&styled, 1.2, corner)
+        );
+        assert!(is_white(&pixel_at(&plain, 1.2, corner)));
+        // The second is turned upside down and grey: blue lands top left, the square bottom right.
+        let grey = pixel_at(&styled, 2.5, corner);
+        let spread = grey.iter().max().unwrap() - grey.iter().min().unwrap();
+        assert!(spread < 16 && grey[0] < 100, "{grey:?}");
+        assert!(is_white(&pixel_at(&styled, 2.5, (0.9, 0.92))));
+        // The dissolve into it shows its turned, grey frames too, not the source's white square.
+        let blend = pixel_at(&styled, 1.4, corner);
+        assert!(blend[1] < 70 && blend[0] < 230, "{blend:?}");
+        // The third blurs the square away and leaves the rest of the picture alone.
+        let hidden = pixel_at(&styled, 4.2, corner);
+        assert!(!is_white(&hidden) && hidden[0] > 150, "{hidden:?}");
+        assert!(is_white(&pixel_at(&plain, 4.2, corner)));
+        assert_eq!(
+            pixel_at(&styled, 4.2, (0.75, 0.5)),
+            pixel_at(&plain, 4.2, (0.75, 0.5))
+        );
+        // The fourth lies on its side inside the frame, over a blurred copy instead of black.
+        let edge = pixel_at(&styled, 5.6, (0.5, 0.03));
+        assert!(
+            edge.iter().map(|value| u32::from(*value)).sum::<u32>() > 90,
+            "{edge:?}"
+        );
+        // Every cut keeps its length, and the sound is untouched.
+        let length =
+            |video: &std::path::Path| crate::source_transcripts::media_duration(video).unwrap();
+        assert!((length(&styled) - length(&plain)).abs() < 0.05);
+        let sound = |video: &std::path::Path| {
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-i"])
+                .arg(video)
+                .args(["-map", "0:a", "-f", "streamhash", "-hash", "md5", "-"])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        assert_eq!(sound(&styled), sound(&plain));
+    }
+
     #[test]
     fn transitions_blend_source_frames_and_keep_every_part_in_place() {
         use serde_json::json;
@@ -4848,6 +5069,7 @@ mod tests {
                 framing: None,
             }),
             has_audio: true,
+            size: (1920, 1080),
             audio: None,
         };
         // The main edit's cut 1 is footage 7 from 10 s; the line starts 1.5 s into it.
