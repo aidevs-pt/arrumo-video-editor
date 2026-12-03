@@ -54,6 +54,7 @@ const COMMANDS: &[&str] = &[
     "agent-plugins",
     "agent-settings",
     "agent-setups",
+    "analyze-media",
     "apply-backup-import",
     "asset-organization",
     "assets",
@@ -1993,6 +1994,21 @@ fn run() -> Result<(), Box<dyn Error>> {
             )?;
             println!("null");
         }
+        [database, command, workspace, asset, about, start, end] if command == "analyze-media" => {
+            let database = Path::new(database);
+            let media = WorkspaceStore::open(database)?.analysis_source(
+                database,
+                utf8(workspace)?.parse()?,
+                arrumo_workspaces::FrameStripSource::Asset(utf8(asset)?.parse()?),
+            )?;
+            let answer = arrumo_workspaces::analyze_media(
+                &media,
+                utf8(about)?,
+                utf8(start)?.parse()?,
+                utf8(end)?.parse()?,
+            )?;
+            println!("{}", serde_json::to_string(&answer)?);
+        }
         [database, command, workspace, asset, start, end, destination]
             if command == "render-frame-strip" =>
         {
@@ -2166,7 +2182,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "add-completed-video-feedback <workspace-id> <run-id> <run|result-id> <markdown> | ",
                 "rename-completed-video <workspace-id> <run-id> <title> | ",
                 "generate-delivery-subtitles <workspace-id> <run-id> <format-id> | import-delivery-subtitles <workspace-id> <run-id> <format-id> <source-srt> | ",
-                "export-delivery <workspace-id> <run-id> <destination-zip> | export-captioned-output <workspace-id> <run-id> <format-id> <destination-mp4> | preview-caption-style <style-json> <width> <height> <text> <destination-png> | list-editing-guides | editing-guide <id> | render-frame-strip <workspace-id> <video-asset-id> <start> <end> <destination-png> | ",
+                "export-delivery <workspace-id> <run-id> <destination-zip> | export-captioned-output <workspace-id> <run-id> <format-id> <destination-mp4> | preview-caption-style <style-json> <width> <height> <text> <destination-png> | list-editing-guides | editing-guide <id> | render-frame-strip <workspace-id> <video-asset-id> <start> <end> <destination-png> | analyze-media <workspace-id> <asset-id> <pauses|sceneChanges|beats|loudness> <start> <end> | ",
                 "set-plugin-active <plugin-id> on|off | ",
                 "render-preview <workspace-id> <run-id> <attempt> <edit-json> | ",
                 "render-primary <workspace-id> <run-id> <attempt> | verify-delivery <workspace-id> <run-id> <attempt>"

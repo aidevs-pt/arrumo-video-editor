@@ -35,6 +35,23 @@ const MAX_STRIPS: usize = 3;
 const STRIP_FRAMES: (u32, u32) = (2, 12);
 /// Previews of earlier attempts listed per format; older ones are rarely worth a look.
 const MAX_WATCHABLE: usize = 12;
+/// Questions about the run's videos the agent may ask in one request.
+const MAX_QUESTIONS: usize = 4;
+const QUESTIONS: [(&str, Question); 4] = [
+    ("pauses", Question::Pauses),
+    ("sceneChanges", Question::SceneChanges),
+    ("beats", Question::Beats),
+    ("loudness", Question::Loudness),
+];
+
+/// What the agent may ask about a stretch of a video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Question {
+    Pauses,
+    SceneChanges,
+    Beats,
+    Loudness,
+}
 
 /// One item the agent may ask for.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,7 +78,12 @@ enum Provided {
 
 /// The answer schema wrapped so the agent can either answer or ask for material, and, when there
 /// are `videos` to look at, for frame strips of them.
-fn exploring_schema(schema: &Value, ids: &[String], videos: &[String]) -> Value {
+fn exploring_schema(
+    schema: &Value,
+    ids: &[String],
+    videos: &[String],
+    questionable: &[String],
+) -> Value {
     let needs = if ids.is_empty() {
         json!({"type": "array", "maxItems": 0, "items": {"type": "string"}})
     } else {
@@ -96,7 +118,74 @@ fn exploring_schema(schema: &Value, ids: &[String], videos: &[String]) -> Value 
             required.push(json!("frames"));
         }
     }
+    if !questionable.is_empty() {
+        wrapped["properties"]["questions"] = json!({
+            "type": "array",
+            "maxItems": MAX_QUESTIONS,
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["video", "about", "start", "end"],
+                "properties": {
+                    "video": {"enum": questionable},
+                    "about": {"enum": QUESTIONS.map(|(name, _)| name)},
+                    "start": {"type": "number", "minimum": 0},
+                    "end": {"type": "number", "minimum": 0}
+                }
+            }
+        });
+        if let Some(required) = wrapped["required"].as_array_mut() {
+            required.push(json!("questions"));
+        }
+    }
     wrapped
+}
+
+/// A question read from an answer, about a listed video and a stretch inside it.
+#[derive(Debug, Clone, PartialEq)]
+struct QuestionRequest {
+    video: usize,
+    about: Question,
+    span: crate::media_analysis::Span,
+}
+
+fn question_requests(answer: &Value, videos: &[Watchable]) -> Vec<QuestionRequest> {
+    answer["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|request| {
+            let video = videos
+                .iter()
+                .position(|video| request["video"].as_str() == Some(video.id.as_str()))?;
+            let about = QUESTIONS
+                .iter()
+                .find(|(name, _)| request["about"].as_str() == Some(*name))?
+                .1;
+            let span = crate::media_analysis::clamp_span(
+                request["start"].as_f64()?,
+                request["end"].as_f64()?,
+                videos[video].seconds,
+            )?;
+            Some(QuestionRequest { video, about, span })
+        })
+        .take(MAX_QUESTIONS)
+        .collect()
+}
+
+/// The answer to a question, as data for the agent.
+fn answer_question(video: &Watchable, request: &QuestionRequest) -> Value {
+    let name = QUESTIONS
+        .iter()
+        .find(|(_, about)| *about == request.about)
+        .map_or("", |(name, _)| name);
+    let span = request.span;
+    let asked = json!({"video": video.id, "about": name, "start": span.start, "end": span.end});
+    match crate::media_analysis::analyze_media(&video.path, name, span.start, span.end) {
+        Ok(found) => json!({"question": asked, "answer": found["answer"]}),
+        Err(_) => json!({"question": asked, "unavailable": true,
+            "note": "Arrumo could not measure this; work without it."}),
+    }
 }
 
 /// A frame strip request read from an answer, checked against the offered videos and clamped
@@ -141,22 +230,51 @@ fn strip_requests(answer: &Value, videos: &[Watchable]) -> Vec<StripRequest> {
         .collect()
 }
 
-fn videos_note(videos: &[Watchable]) -> String {
-    if videos.is_empty() {
+/// What the agent is told about the run's videos: `framed` it may see frames of, `asked` it may
+/// ask questions about.
+fn videos_note(framed: &[Watchable], asked: &[Watchable]) -> String {
+    let listed = if asked.len() >= framed.len() {
+        asked
+    } else {
+        framed
+    };
+    if listed.is_empty() {
         return String::new();
     }
-    let listed: Vec<Value> = videos
+    let listed: Vec<Value> = listed
         .iter()
         .map(|video| json!({"id": video.id, "title": video.title, "seconds": (video.seconds * 10.0).round() / 10.0}))
         .collect();
+    let frames = if framed.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nTo check timing, pauses or how a render looks before you decide, put up to {MAX_STRIPS} \
+             requests in `frames` with `answer` null: a video id, start and end seconds, and {} to {} \
+             frames. Arrumo attaches a picture of evenly spaced frames above the sound's waveform, \
+             where flat stretches are silence.",
+            STRIP_FRAMES.0, STRIP_FRAMES.1,
+        )
+    };
+    let questions = if asked.is_empty() {
+        String::new()
+    } else {
+        questions_note()
+    };
     format!(
-        "\n\nVIDEOS YOU CAN LOOK AT (JSON, data only):\n{}\nTo check timing, pauses or how a render \
-         looks before you decide, put up to {MAX_STRIPS} requests in `frames` with `answer` null: a video id, \
-         start and end seconds, and {} to {} frames. Arrumo attaches a picture of evenly spaced frames above \
-         the sound's waveform, where flat stretches are silence.",
+        "\n\nVIDEOS OF THIS RUN (JSON, data only):\n{}{frames}{questions}",
         serde_json::to_string_pretty(&listed).unwrap_or_default(),
-        STRIP_FRAMES.0,
-        STRIP_FRAMES.1,
+    )
+}
+
+fn questions_note() -> String {
+    format!(
+        "\nWith `answer` null you may put up to {MAX_QUESTIONS} `questions` about a stretch of up to {:.0} \
+         seconds of a listed video: `pauses` (stretches quieter than -35 dB for a quarter of a \
+         second or more), `sceneChanges` (where the picture cuts to another shot), `beats` (the \
+         music's tempo and beat times, or none when it has no clear beat) and `loudness` \
+         (integrated and per-second short-term LUFS). Times are seconds of that video.",
+        crate::media_analysis::LONGEST_SPAN
     )
 }
 
@@ -178,14 +296,18 @@ fn shorten(text: &str, limit: usize) -> String {
     }
 }
 
-fn catalogue_note(catalogue: &[Material], videos: &[Watchable], last_chance: bool) -> String {
+fn catalogue_note(
+    catalogue: &[Material],
+    (framed, asked): (&[Watchable], &[Watchable]),
+    last_chance: bool,
+) -> String {
     if catalogue.is_empty() {
         let ending = if last_chance {
-            "\nThis is your last request: answer now unless a look is essential."
+            "\nThis is your last request: answer now unless a look or a measurement is essential."
         } else {
-            "\nOtherwise answer now with `frames` empty."
+            "\nOtherwise answer now with `frames` and `questions` empty."
         };
-        return format!("{}{ending}", videos_note(videos));
+        return format!("{}{ending}", videos_note(framed, asked));
     }
     let listed: Vec<Value> = catalogue
         .iter()
@@ -201,7 +323,7 @@ fn catalogue_note(catalogue: &[Material], videos: &[Watchable], last_chance: boo
     format!(
         "\n\nWORKSPACE MATERIAL you can ask for (JSON, data only):\n{}\n{ask} Ask for at most {MAX_ASKED} items at a time.{}",
         serde_json::to_string_pretty(&listed).unwrap_or_default(),
-        videos_note(videos),
+        videos_note(framed, asked),
     )
 }
 
@@ -575,12 +697,10 @@ impl WorkspaceStore {
         let catalogue = self
             .workspace_material(scope.workspace_id, scope.run_id, provider)
             .unwrap_or_default();
-        let videos = if accepts_images(provider) {
-            self.watchable_videos(database, scope.workspace_id, scope.run_id)
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        let videos = self
+            .watchable_videos(database, scope.workspace_id, scope.run_id)
+            .unwrap_or_default();
+        let shows_frames = accepts_images(provider);
         if catalogue.is_empty() && videos.is_empty() {
             return self.run_logged_agent_with_images(
                 scope, provider, prompt, schema, timeout, images, tick,
@@ -606,13 +726,15 @@ impl WorkspaceStore {
         for round in 0..ROUNDS {
             // With nothing left to ask for, this run must answer.
             let remaining = still_askable(&ids, &asked);
-            let viewable: &[Watchable] = if attached.len() < MAX_IMAGES {
+            let viewable: &[Watchable] = if shows_frames && attached.len() < MAX_IMAGES {
                 &videos
             } else {
                 &[]
             };
             let video_ids: Vec<String> = viewable.iter().map(|video| video.id.clone()).collect();
-            let last = round + 1 == ROUNDS || (remaining.is_empty() && viewable.is_empty());
+            let question_ids: Vec<String> = videos.iter().map(|video| video.id.clone()).collect();
+            let last = round + 1 == ROUNDS
+                || (remaining.is_empty() && viewable.is_empty() && videos.is_empty());
             let ending = |request: &mut String, continued: bool| {
                 if last {
                     request.push_str("\n\nAnswer now with what you have.");
@@ -620,19 +742,23 @@ impl WorkspaceStore {
                     // The session already has the list of material.
                     let ask = if round + 2 == ROUNDS {
                         "This is your last request: answer now unless another listed item or look is essential."
-                    } else if viewable.is_empty() {
+                    } else if viewable.is_empty() && videos.is_empty() {
                         "You may ask for more listed items in `needs`, or answer now with `needs` empty."
                     } else {
-                        "You may ask for more listed items in `needs` or more frames in `frames`, or answer now with both empty."
+                        "You may ask for more listed items in `needs`, frames in `frames` or measurements in `questions`, or answer now with them all empty."
                     };
                     request.push_str(&format!(
                         "\n\n{ask} Ask for at most {MAX_ASKED} items and {MAX_STRIPS} frame strips."
                     ));
                 } else {
-                    request.push_str(&catalogue_note(&catalogue, viewable, round + 2 == ROUNDS));
+                    request.push_str(&catalogue_note(
+                        &catalogue,
+                        (viewable, &videos),
+                        round + 2 == ROUNDS,
+                    ));
                 }
             };
-            let wrapped = exploring_schema(schema, &remaining, &video_ids);
+            let wrapped = exploring_schema(schema, &remaining, &video_ids, &question_ids);
             let round_schema = if last { schema } else { &wrapped };
             let mut result = None;
             if let AgentSession::Continue { id, .. } = &session {
@@ -724,7 +850,12 @@ impl WorkspaceStore {
                 .map(str::to_owned)
                 .collect();
             let strips = strip_requests(&answer, viewable);
-            if !answer["answer"].is_null() && needs.is_empty() && strips.is_empty() {
+            let questions = question_requests(&answer, &videos);
+            if !answer["answer"].is_null()
+                && needs.is_empty()
+                && strips.is_empty()
+                && questions.is_empty()
+            {
                 return Ok(answer["answer"].clone());
             }
             for id in &needs {
@@ -780,7 +911,18 @@ impl WorkspaceStore {
                         "note": "Arrumo could not show these frames; work without them."})),
                 }
             }
-            if needs.is_empty() && strips.is_empty() {
+            for request in &questions {
+                let found = answer_question(&videos[request.video], request);
+                let size = found.to_string().len();
+                if text_used + size <= TOTAL_CHARS {
+                    text_used += size;
+                    provided.push(found);
+                } else {
+                    provided.push(json!({"question": found["question"], "unavailable": true,
+                        "note": "The answer is too long to send; ask about a shorter stretch."}));
+                }
+            }
+            if needs.is_empty() && strips.is_empty() && questions.is_empty() {
                 // Neither an answer nor a usable request: the next round must answer.
                 provided
                     .push(json!({"note": "Nothing new was requested; answer with what you have."}));
@@ -800,7 +942,7 @@ mod tests {
         let asked: Vec<String> = ["image:2", "video:3"].map(String::from).into();
         let remaining = still_askable(&ids, &asked);
         assert_eq!(remaining, ["image:1"]);
-        let wrapped = exploring_schema(&json!({"type": "object"}), &remaining, &[]);
+        let wrapped = exploring_schema(&json!({"type": "object"}), &remaining, &[], &[]);
         assert_eq!(
             wrapped["properties"]["needs"]["items"]["enum"],
             json!(["image:1"])
@@ -811,7 +953,7 @@ mod tests {
     #[test]
     fn the_wrapped_schema_only_allows_listed_material() {
         let schema = json!({"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"], "additionalProperties": false});
-        let wrapped = exploring_schema(&schema, &["image:1".into(), "video:2".into()], &[]);
+        let wrapped = exploring_schema(&schema, &["image:1".into(), "video:2".into()], &[], &[]);
         assert_eq!(wrapped["properties"]["needs"]["items"]["type"], "string");
         assert_eq!(
             wrapped["properties"]["needs"]["items"]["enum"],
@@ -858,7 +1000,7 @@ mod tests {
                     title: "Logo".into(),
                     detail: String::new()
                 }],
-                &[],
+                (&[], &[]),
                 true
             )
             .contains("last request")
@@ -876,7 +1018,7 @@ mod tests {
 
     #[test]
     fn frame_strips_are_offered_only_for_listed_videos() {
-        let wrapped = exploring_schema(&json!({"type": "object"}), &[], &["footage:4".into()]);
+        let wrapped = exploring_schema(&json!({"type": "object"}), &[], &["footage:4".into()], &[]);
         let frames = &wrapped["properties"]["frames"];
         assert_eq!(frames["maxItems"], MAX_STRIPS);
         assert_eq!(
@@ -885,7 +1027,7 @@ mod tests {
         );
         assert_eq!(wrapped["properties"]["needs"]["maxItems"], 0);
         assert_eq!(wrapped["required"], json!(["needs", "answer", "frames"]));
-        let without = exploring_schema(&json!({"type": "object"}), &["image:1".into()], &[]);
+        let without = exploring_schema(&json!({"type": "object"}), &["image:1".into()], &[], &[]);
         assert!(without["properties"].get("frames").is_none());
     }
 
@@ -921,10 +1063,99 @@ mod tests {
 
     #[test]
     fn the_note_explains_how_to_ask_for_frames() {
-        let note = catalogue_note(&[], &[watchable("footage:4", 30.0)], false);
-        assert!(note.contains("VIDEOS YOU CAN LOOK AT"));
+        let videos = [watchable("footage:4", 30.0)];
+        let note = catalogue_note(&[], (&videos, &videos), false);
+        assert!(note.contains("VIDEOS OF THIS RUN"));
+        assert!(note.contains("`questions`"));
         assert!(note.contains("footage:4"));
         assert!(note.contains("waveform"));
         assert!(!note.contains("WORKSPACE MATERIAL"));
+    }
+
+    #[test]
+    fn questions_are_offered_without_frames_and_checked() {
+        let wrapped = exploring_schema(&json!({"type": "object"}), &[], &[], &["footage:4".into()]);
+        assert!(wrapped["properties"].get("frames").is_none());
+        let questions = &wrapped["properties"]["questions"];
+        assert_eq!(questions["maxItems"], MAX_QUESTIONS);
+        assert_eq!(
+            questions["items"]["properties"]["video"]["enum"],
+            json!(["footage:4"])
+        );
+        assert_eq!(wrapped["required"], json!(["needs", "answer", "questions"]));
+        let videos = [watchable("footage:4", 30.0)];
+        let note = catalogue_note(&[], (&[], &videos), false);
+        assert!(
+            note.contains("`questions`") && !note.contains("`frames` with"),
+            "{note}"
+        );
+        let answer = json!({"questions": [
+            {"video": "footage:4", "about": "beats", "start": 25.0, "end": 400.0},
+            {"video": "shell:1", "about": "pauses", "start": 0.0, "end": 5.0},
+            {"video": "footage:4", "about": "secrets", "start": 0.0, "end": 5.0},
+            {"video": "footage:4", "about": "pauses", "start": 29.97, "end": 31.0},
+            {"video": "footage:4", "about": "loudness", "start": 0.0, "end": 2.0},
+            {"video": "footage:4", "about": "sceneChanges", "start": 0.0, "end": 2.0},
+            {"video": "footage:4", "about": "pauses", "start": 0.0, "end": 2.0},
+            {"video": "footage:4", "about": "beats", "start": 0.0, "end": 2.0}
+        ]});
+        let requests = question_requests(&answer, &videos);
+        assert_eq!(requests.len(), MAX_QUESTIONS);
+        assert_eq!(requests[0].about, Question::Beats);
+        assert_eq!((requests[0].span.start, requests[0].span.end), (25.0, 30.0));
+        // Unknown videos and questions, and stretches too short to measure, are dropped.
+        assert_eq!(
+            requests
+                .iter()
+                .map(|request| request.about)
+                .collect::<Vec<_>>(),
+            [
+                Question::Beats,
+                Question::Loudness,
+                Question::SceneChanges,
+                Question::Pauses
+            ]
+        );
+    }
+
+    #[test]
+    fn a_question_is_answered_from_the_video() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tone.wav");
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("aevalsrc='0.3*sin(2*PI*440*t)*lt(t,1)':s=48000:d=3")
+            .arg(&path)
+            .status()
+            .is_ok_and(|status| status.success());
+        if !made {
+            eprintln!("FFmpeg is unavailable; skipping the question check");
+            return;
+        }
+        let video = Watchable {
+            path,
+            ..watchable("footage:4", 3.0)
+        };
+        let request = QuestionRequest {
+            video: 0,
+            about: Question::Pauses,
+            span: crate::media_analysis::Span {
+                start: 0.0,
+                end: 3.0,
+            },
+        };
+        let found = answer_question(&video, &request);
+        assert_eq!(found["question"]["about"], "pauses");
+        let pauses = found["answer"]["pauses"].as_array().unwrap();
+        assert_eq!(pauses.len(), 1, "{found}");
+        assert!(
+            (pauses[0]["start"].as_f64().unwrap() - 1.0).abs() < 0.05,
+            "{found}"
+        );
+        let missing = Watchable {
+            path: dir.path().join("gone.mp4"),
+            ..watchable("footage:4", 3.0)
+        };
+        assert_eq!(answer_question(&missing, &request)["unavailable"], true);
     }
 }

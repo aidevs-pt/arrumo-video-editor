@@ -368,4 +368,72 @@ mod tests {
         );
         assert!(output.is_empty());
     }
+
+    #[test]
+    fn media_questions_get_the_same_answer_over_mcp_a2a_and_the_library() {
+        let temp = tempfile::tempdir().unwrap();
+        let tone = temp.path().join("tone.wav");
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("aevalsrc='0.3*sin(2*PI*440*t)*(lt(t,1)+gte(t,2))':s=48000:d=3")
+            .arg(&tone)
+            .status()
+            .is_ok_and(|status| status.success());
+        if !made {
+            eprintln!("FFmpeg is unavailable; skipping the media question check");
+            return;
+        }
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let asset = store
+            .import_asset(&crate::asset_root(&database), workspace, &tone)
+            .unwrap()
+            .id;
+        let arguments = json!({"workspaceId": workspace, "assetId": asset, "about": "pauses",
+                               "start": 0, "end": 3});
+        let over_mcp = call_tool(
+            &mut store,
+            &database,
+            ToolCall {
+                name: "analyze_media".into(),
+                arguments: arguments.as_object().unwrap().clone(),
+            },
+        )
+        .unwrap();
+        let over_mcp: Value =
+            serde_json::from_str(over_mcp["content"][0]["text"].as_str().unwrap()).unwrap();
+        let request = json!({"jsonrpc": "2.0", "id": "q", "method": "SendMessage", "params":
+            {"message": {"messageId": "m", "role": "ROLE_USER",
+                         "parts": [{"data": {"operation": "analyze_media", "arguments": arguments}}]}}});
+        let over_a2a = crate::a2a::dispatch(
+            &mut store,
+            &database,
+            Some("1.0"),
+            request.to_string().as_bytes(),
+        );
+        let over_a2a = &over_a2a["result"]["message"]["parts"][0]["data"]["result"];
+        let path = crate::asset_path(&crate::asset_root(&database), workspace, asset);
+        let direct = crate::analyze_media(&path, "pauses", 0.0, 3.0).unwrap();
+        assert_eq!(over_mcp, direct);
+        assert_eq!(over_a2a, &direct);
+        let pause = &direct["answer"]["pauses"][0];
+        assert!(
+            (pause["start"].as_f64().unwrap() - 1.0).abs() < 0.05,
+            "{direct}"
+        );
+        // A question about something else is refused with what may be asked.
+        let mut wrong = arguments.as_object().unwrap().clone();
+        wrong.insert("about".into(), json!("faces"));
+        let refused = call_tool(
+            &mut store,
+            &database,
+            ToolCall {
+                name: "analyze_media".into(),
+                arguments: wrong,
+            },
+        )
+        .unwrap();
+        assert_eq!(refused["isError"], true, "{refused}");
+    }
 }
