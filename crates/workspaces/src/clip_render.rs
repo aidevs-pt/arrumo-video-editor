@@ -3200,6 +3200,9 @@ mod tests {
 
     #[test]
     fn sound_shifts_carry_a_cut_over_the_join_and_levels_hold_per_cut() {
+        if without_ffmpeg("sound shift") {
+            return;
+        }
         use serde_json::json;
         let dir = tempfile::tempdir().unwrap();
         // 400 Hz for five seconds, then 500 Hz.
@@ -3303,6 +3306,9 @@ mod tests {
 
     #[test]
     fn music_under_muted_cuts_is_mastered_as_the_video_sound() {
+        if without_ffmpeg("muted cut") {
+            return;
+        }
         use serde_json::json;
         let dir = tempfile::tempdir().unwrap();
         let footage = dir.path().join("talk.mp4");
@@ -3362,6 +3368,9 @@ mod tests {
 
     #[test]
     fn placed_music_follows_its_level_and_ducking() {
+        if without_ffmpeg("level") {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let speech = dir.path().join("speech.wav");
         let music = dir.path().join("music.wav");
