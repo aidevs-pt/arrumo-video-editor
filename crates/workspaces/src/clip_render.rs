@@ -3279,8 +3279,17 @@ mod tests {
         let inserts: Vec<Value> = [5, 15, 25]
             .map(|cut| json!({"before_cut": cut, "animation": 0}))
             .to_vec();
-        let overlays: Vec<Value> = (1..=8)
-            .map(|animation| json!({"cut": 10, "animation": animation, "at_ms": 0}))
+        // STRESS_HEAVY_CUTS puts the same overlays on that many cuts from cut 10, so heavy cuts
+        // render side by side at the levels that render several parts at once.
+        let heavy: usize = std::env::var("STRESS_HEAVY_CUTS")
+            .ok()
+            .and_then(|count| count.parse().ok())
+            .unwrap_or(1);
+        let overlays: Vec<Value> = (10..10 + heavy)
+            .flat_map(|cut| {
+                (1..=8)
+                    .map(move |animation| json!({"cut": cut, "animation": animation, "at_ms": 0}))
+            })
             .collect();
         let edit = json!({
             "summary": "Cut",

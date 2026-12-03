@@ -2958,10 +2958,11 @@ fn run_ffmpeg_once(
     let mut last = Instant::now();
     loop {
         if let Some(status) = process.try_wait()? {
+            let errors = fs::read_to_string(&log).unwrap_or_default();
+            let _ = fs::remove_file(&log);
             if status.success() {
                 return Ok(Some(()));
             }
-            let errors = fs::read_to_string(&log).unwrap_or_default();
             return Err(crate::render_memory::ffmpeg_error(
                 status,
                 &format!("FFmpeg could not render ({})", describe_exit(status)),
@@ -2974,6 +2975,7 @@ fn run_ffmpeg_once(
             if let Err(error) = check() {
                 let _ = process.kill();
                 let _ = process.wait();
+                let _ = fs::remove_file(&log);
                 return Err(error);
             }
             let now = size();
@@ -2982,6 +2984,7 @@ fn run_ffmpeg_once(
             } else if grown.1.elapsed() >= STALL {
                 let _ = process.kill();
                 let _ = process.wait();
+                let _ = fs::remove_file(&log);
                 return Ok(None);
             }
         }
