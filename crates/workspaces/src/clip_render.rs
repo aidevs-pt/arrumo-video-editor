@@ -3952,7 +3952,7 @@ mod tests {
     }
 
     /// Renders the preview of the edit `edit` makes from the imported `media` IDs (footage
-    /// first), in a fresh workspace under `dir`, and returns the preview video.
+    /// first), in a fresh workspace under `dir`, and returns the portrait format's preview video.
     fn render_footage_edit(
         dir: &std::path::Path,
         media: &[&std::path::Path],
@@ -3962,12 +3962,11 @@ mod tests {
         store
             .render_preview_videos(&database, workspace, run, attempt, &edit(&ids))
             .unwrap();
+        // By name: folder order differs between file systems.
         let delivery = crate::delivery_directory(&database, workspace, run);
-        std::fs::read_dir(&delivery)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .find(|path| path.extension().is_some_and(|extension| extension == "mp4"))
-            .unwrap()
+        let video = delivery.join(format!("preview-{attempt}-2.mp4"));
+        assert!(video.exists(), "{}", video.display());
+        video
     }
 
     /// A run of `media` claimed at its preview stage: its database, store, ids and the assets.
