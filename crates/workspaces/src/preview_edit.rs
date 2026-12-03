@@ -484,14 +484,18 @@ fn add_to_summary(edit: &mut Value, sentence: &str) {
 
 /// Adds the agent's animation placements to `edit`, renumbering cuts it dropped. Placements on
 /// dropped cuts or unknown animations are skipped.
-fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
+/// Records the animations the agent placed, and returns the edit's number for each of the
+/// agent's inserts, `None` for one left out.
+fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) -> Vec<Option<usize>> {
     let origins: Vec<usize> = edit
         .as_object_mut()
         .and_then(|edit| edit.remove("cut_origins"))
         .and_then(|origins| serde_json::from_value(origins).ok())
         .unwrap_or_default();
+    let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
+    let unplaced = vec![None; list("inserts").len()];
     if animations.is_empty() {
-        return;
+        return unplaced;
     }
     let kept = |cut: usize| origins.iter().position(|&origin| origin == cut);
     let valid = |entry: &Value| {
@@ -500,18 +504,26 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
             .map(|index| index as usize)
             .filter(|&index| index < animations.len())
     };
-    let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
+    let mut numbers: Vec<Option<usize>> = Vec::new();
+    let mut kept_count = 0;
     let inserts: Vec<Value> = list("inserts")
         .iter()
         .filter_map(|entry| {
-            let animation = valid(entry)?;
-            let before = entry["beforeCut"].as_u64()? as usize;
-            // Inserts before a dropped cut move to the next kept one.
-            let before_cut = origins
-                .iter()
-                .position(|&origin| origin >= before)
-                .unwrap_or(origins.len());
-            Some(json!({"before_cut": before_cut, "animation": animation}))
+            let placed = (|| {
+                let animation = valid(entry)?;
+                let before = entry["beforeCut"].as_u64()? as usize;
+                // Inserts before a dropped cut move to the next kept one.
+                let before_cut = origins
+                    .iter()
+                    .position(|&origin| origin >= before)
+                    .unwrap_or(origins.len());
+                Some(json!({"before_cut": before_cut, "animation": animation}))
+            })();
+            numbers.push(placed.is_some().then(|| {
+                kept_count += 1;
+                kept_count - 1
+            }));
+            placed
         })
         .collect();
     let overlays: Vec<Value> = list("overlays")
@@ -527,11 +539,12 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
         })
         .collect();
     if inserts.is_empty() && overlays.is_empty() {
-        return;
+        return unplaced;
     }
     edit["animations"] = json!(animations);
     edit["motion_inserts"] = json!(inserts);
     edit["motion_overlays"] = json!(overlays);
+    numbers
 }
 
 /// Turns the agent's storyboard into a preview edit of validated scenes.
@@ -783,6 +796,7 @@ impl WorkspaceStore {
             .map(|result| {
                 json!({
                     "scenes": result.result["scenes"],
+                    "soundtrack": crate::soundtrack::for_agent(&result.result),
                     "decision": result.decision,
                     "notes": result.review_notes,
                     "perFormat": result.preview_review,
@@ -920,9 +934,12 @@ impl WorkspaceStore {
                 )
             },
             placing = if track_ids.is_empty() && sound_ids.is_empty() {
-                ""
+                String::new()
             } else {
-                crate::soundtrack::guide(crate::soundtrack::Parts::Storyboard).trim_start()
+                format!(
+                    "{}\n",
+                    crate::soundtrack::guide(crate::soundtrack::Parts::Storyboard).trim_start()
+                )
             },
             guide = crate::canvas_components::run_spec_guide(snapshot),
             sound_guide = if sounds.is_empty() {
@@ -1133,6 +1150,15 @@ impl WorkspaceStore {
                 json!({
                     "cuts": result.result["cuts"],
                     "animations": result.result["animations"],
+                    "inserts": result.result["motion_inserts"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|insert| json!({
+                            "animation": insert["animation"], "beforeCut": insert["before_cut"],
+                        }))
+                        .collect::<Vec<_>>(),
+                    "soundtrack": crate::soundtrack::for_agent(&result.result),
                     "footageAudio": result.result["footage_audio"],
                     "decision": result.decision,
                     "notes": result.review_notes,
@@ -1419,15 +1445,15 @@ impl WorkspaceStore {
         place_cues(&mut edit, &answer, &sound_ids);
         let origins: Vec<usize> =
             serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
+        let inserts = place_motion(&mut edit, &answer, &animations);
         crate::soundtrack::place(
             &mut edit,
             &answer,
             &placeable(&track_ids, &sound_ids),
             &origins,
-            &crate::soundtrack::kept_inserts(&answer, animations.len()),
+            &inserts,
             0,
         );
-        place_motion(&mut edit, &answer, &animations);
         place_music(&mut edit, &answer, &track_ids);
         let sound = self.choose_footage_audio(
             database,
@@ -1781,11 +1807,13 @@ mod tests {
         "inserts": [{"animation": 0, "beforeCut": 0}, {"animation": 0, "beforeCut": 1}, {"animation": 5, "beforeCut": 0}],
         "overlays": [{"animation": 1, "cut": 2, "atSeconds": 0.5}, {"animation": 1, "cut": 1, "atSeconds": 0}]});
         let mut edit = preview_edit(&answer, &clips, &Default::default(), "codex").unwrap();
-        place_motion(
+        let numbers = place_motion(
             &mut edit,
             &answer,
             &[json!({"title": "Title"}), json!({"title": "Lower third"})],
         );
+        // The insert before the dropped cut moves to the next kept cut and keeps its number.
+        assert_eq!(numbers, [Some(0), Some(1), None]);
         assert!(edit.get("cut_origins").is_none());
         assert_eq!(
             edit["motion_inserts"],
