@@ -1602,7 +1602,7 @@ impl ActiveRender<'_> {
             .collect();
         let voiced = narration.iter().any(|(audio, _)| audio.is_some());
         self.add_soundtrack(&output, &staged, &finished, &tracks, music.featured, voiced)?;
-        self.lay_sounds(&finished, &parts, &kinds, &[], &|_| None, sounds)?;
+        self.lay_sounds(&finished, &parts, &kinds, &[], &[], sounds)?;
         self.check_render(&finished, &parts, &kinds)
     }
 
@@ -2156,42 +2156,16 @@ impl ActiveRender<'_> {
                 .iter()
                 .map(|insert| insert.before_cut)
                 .collect();
-            let starts: Vec<f64> = parts
+            let footage: Vec<(i64, u32, u32)> = clips
                 .iter()
-                .scan(0.0, |elapsed, length| {
-                    let start = *elapsed;
-                    *elapsed += length;
-                    Some(start)
-                })
-                .collect();
-            // A main cut plays where its footage plays in this format: the same cut when the
-            // format keeps it, or the cut of the same footage that holds its start.
-            let cut = |index: usize| -> Option<(f64, f64)> {
-                let &(asset, start, end) = sounds.cuts.get(index)?;
-                let holds = |clip: &RenderClip| {
+                .map(|clip| {
                     let (from, to) = clip
                         .cut
                         .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
-                    (clip.asset_id == asset && (from..to).contains(&start)).then_some(from)
-                };
-                let (clip, from) = clips
-                    .get(index)
-                    .and_then(|clip| holds(clip).map(|from| (index, from)))
-                    .or_else(|| {
-                        clips
-                            .iter()
-                            .enumerate()
-                            .find_map(|(at, clip)| holds(clip).map(|from| (at, from)))
-                    })?;
-                let part = kinds.iter().position(|kind| *kind == PartKind::Cut(clip))?;
-                let begins = starts[part];
-                Some((
-                    begins + f64::from(start - from) / 1000.0,
-                    (begins + f64::from(end.saturating_sub(from)) / 1000.0)
-                        .min(begins + parts[part]),
-                ))
-            };
-            self.lay_sounds(&output, &parts, &kinds, &inserts, &cut, sounds)?;
+                    (clip.asset_id, from, to)
+                })
+                .collect();
+            self.lay_sounds(&output, &parts, &kinds, &inserts, &footage, sounds)?;
         }
         self.check_render(&output, &parts, &kinds)
     }
@@ -2203,7 +2177,7 @@ impl ActiveRender<'_> {
         parts: &[f64],
         kinds: &[PartKind],
         inserts: &[usize],
-        cut: &dyn Fn(usize) -> Option<(f64, f64)>,
+        clips: &[(i64, u32, u32)],
         sounds: &EditSounds,
     ) -> Result<(), Box<dyn Error>> {
         let mut at = 0.0;
@@ -2223,7 +2197,8 @@ impl ActiveRender<'_> {
         let layout = crate::soundtrack::Layout {
             parts: &timeline,
             inserts,
-            cut,
+            cuts: &sounds.cuts,
+            clips,
         };
         let laid = crate::soundtrack::lay(&sounds.placed, &layout);
         if laid.is_empty() {
@@ -2713,6 +2688,32 @@ mod tests {
         }
     }
 
+    /// The loudest moment of `hertz` in the 0.3 seconds of `video` from `from`, in dB.
+    fn band_level(video: &std::path::Path, from: f64, hertz: u32) -> f64 {
+        let band = format!("bandpass=f={hertz}:width_type=q:w=20");
+        let report = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args([
+                "-v",
+                "info",
+                "-ss",
+                &format!("{from:.2}"),
+                "-t",
+                "0.3",
+                "-i",
+            ])
+            .arg(video)
+            .arg("-af")
+            .arg(format!("{band},{band},volumedetect"))
+            .args(["-vn", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&report.stderr)
+            .lines()
+            .find_map(|line| line.split("max_volume: ").nth(1))
+            .and_then(|value| value.trim_end_matches(" dB").parse::<f64>().ok())
+            .unwrap_or(-91.0)
+    }
+
     #[test]
     fn placed_music_plays_under_the_end_card_alone() {
         use crate::{DraftSettings, RunOptions, WorkspaceStore, generation_plan::ProductionStage};
@@ -2836,23 +2837,7 @@ mod tests {
             .unwrap();
         let seconds = crate::source_transcripts::media_duration(&preview).unwrap();
         assert!((seconds - 7.0).abs() < 0.15, "{seconds}");
-        let level = |from: f64, hertz: u32| -> f64 {
-            let report = crate::quiet_command(ffmpeg)
-                .args(["-v", "info", "-ss", &format!("{from:.2}"), "-t", "0.3", "-i"])
-                .arg(&preview)
-                .arg("-af")
-                .arg(format!(
-                    "bandpass=f={hertz}:width_type=q:w=20,bandpass=f={hertz}:width_type=q:w=20,volumedetect"
-                ))
-                .args(["-vn", "-f", "null", "-"])
-                .output()
-                .unwrap();
-            String::from_utf8_lossy(&report.stderr)
-                .lines()
-                .find_map(|line| line.split("max_volume: ").nth(1))
-                .and_then(|value| value.trim_end_matches(" dB").parse::<f64>().ok())
-                .unwrap_or(-91.0)
-        };
+        let level = |from: f64, hertz: u32| band_level(&preview, from, hertz);
         for at in [0.2, 2.0, 4.4] {
             assert!(
                 level(at, 600) < -60.0,
@@ -3002,6 +2987,63 @@ mod tests {
                     .all(|(found, want)| found.abs_diff(*want) < 60),
                 "{color} at {at:.2} s: {pixel:?}"
             );
+        }
+        // Music placed from the third scene to the end of the fourth plays there alone.
+        let tone = dir.path().join("tone.wav");
+        assert!(
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-f", "lavfi", "-i", "sine=f=600:d=1", "-y"])
+                .arg(&tone)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let scene = |index, edge| crate::soundtrack::Anchor {
+            of: crate::soundtrack::Of::Scene,
+            index,
+            edge,
+            offset_ms: 0,
+        };
+        let sounds = super::EditSounds {
+            placed: vec![(
+                crate::soundtrack::PlacedSound {
+                    asset_id: 1,
+                    role: crate::soundtrack::Role::BackgroundMusic,
+                    from: scene(2, crate::soundtrack::Edge::Start),
+                    to: Some(scene(3, crate::soundtrack::Edge::End)),
+                    fade_in_ms: Some(0),
+                    fade_out_ms: Some(0),
+                },
+                tone,
+            )],
+            cuts: Vec::new(),
+        };
+        let scored = dir.path().join("scored");
+        std::fs::create_dir(&scored).unwrap();
+        let check = renderer
+            .render_scenes(
+                &crate::asset_root(&database),
+                &scored,
+                &scenes,
+                &[],
+                &format,
+                SceneMusic {
+                    first: None,
+                    changes: &[],
+                    featured: false,
+                },
+                &sounds,
+            )
+            .unwrap();
+        let output = scored.join("1.mp4");
+        for (index, part) in check.parts.iter().enumerate() {
+            let at = f64::midpoint(part.start, part.end);
+            let level = band_level(&output, at, 600);
+            if (2..=3).contains(&index) {
+                assert!(level > -40.0, "music in scene {index}: {level}");
+            } else {
+                assert!(level < -60.0, "no music in scene {index}: {level}");
+            }
         }
     }
 

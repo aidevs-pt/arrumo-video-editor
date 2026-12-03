@@ -103,13 +103,18 @@ pub(crate) fn read(edit: &Value) -> io::Result<Vec<PlacedSound>> {
     Ok(sounds)
 }
 
+/// Footage and the range of it a cut plays, in milliseconds.
+pub(crate) type Footage = (i64, u32, u32);
+
 /// The parts of one format's video, to place anchors on.
 pub(crate) struct Layout<'a> {
     pub parts: &'a [RenderedPart],
     /// The `before_cut` of each inserted animation, in the edit's order.
     pub inserts: &'a [usize],
-    /// Where cut `index` starts and ends in this format, when it plays in it.
-    pub cut: &'a dyn Fn(usize) -> Option<(f64, f64)>,
+    /// The edit's cuts, which anchors name.
+    pub cuts: &'a [Footage],
+    /// The cuts this format plays, which may differ from the edit's, such as a portrait cut's.
+    pub clips: &'a [Footage],
 }
 
 impl Layout<'_> {
@@ -117,11 +122,38 @@ impl Layout<'_> {
         self.parts.last().map_or(0.0, |part| part.end)
     }
 
+    /// Where the edit's cut `index` plays in this format: in the same cut when the format keeps
+    /// it, or else in the format's cut of the same footage that holds the cut's start.
+    fn cut(&self, index: usize) -> Option<(f64, f64)> {
+        let &(asset, start, end) = self.cuts.get(index)?;
+        let holds = |&(clip, from, to): &Footage| {
+            (clip == asset && (from..to).contains(&start)).then_some(from)
+        };
+        let (clip, from) = self
+            .clips
+            .get(index)
+            .and_then(|clip| holds(clip).map(|from| (index, from)))
+            .or_else(|| {
+                self.clips
+                    .iter()
+                    .enumerate()
+                    .find_map(|(at, clip)| holds(clip).map(|from| (at, from)))
+            })?;
+        let part = self
+            .parts
+            .iter()
+            .find(|part| part.kind == PartKind::Cut(clip))?;
+        Some((
+            part.start + f64::from(start - from) / 1000.0,
+            (part.start + f64::from(end.saturating_sub(from)) / 1000.0).min(part.end),
+        ))
+    }
+
     /// Seconds into the video an anchor falls, if the part it names plays in this format.
     pub(crate) fn seconds(&self, anchor: &Anchor) -> Option<f64> {
         let span = match anchor.of {
             Of::Video => Some((0.0, self.duration())),
-            Of::Cut => (self.cut)(anchor.index),
+            Of::Cut => self.cut(anchor.index),
             Of::Scene => self
                 .parts
                 .iter()
@@ -409,24 +441,41 @@ pub(crate) fn place(
     }
 }
 
-/// The edit's number for each of the agent's inserts, as `place_motion` keeps them.
-pub(crate) fn kept_inserts(answer: &Value, animations: usize) -> Vec<Option<usize>> {
-    let mut kept = 0;
-    answer["inserts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|entry| {
-            let valid = entry["animation"]
-                .as_u64()
-                .is_some_and(|index| (index as usize) < animations)
-                && entry["beforeCut"].is_u64();
-            valid.then(|| {
-                kept += 1;
-                kept - 1
-            })
-        })
-        .collect()
+/// An edit's placed sounds as the agent writes them, to show in a revision's earlier cuts.
+pub(crate) fn for_agent(edit: &Value) -> Value {
+    let anchor = |anchor: &Anchor| {
+        let of = match anchor.of {
+            Of::Video => "video",
+            Of::Cut => "cut",
+            Of::Insert => "animation",
+            Of::Scene => "scene",
+        };
+        let edge = match anchor.edge {
+            Edge::Start => "start",
+            Edge::End => "end",
+        };
+        json!({"of": of, "index": (anchor.of != Of::Video).then_some(anchor.index),
+               "edge": edge, "offsetSeconds": anchor.offset_ms as f64 / 1000.0})
+    };
+    let seconds = |ms: Option<u32>| ms.map(|ms| f64::from(ms) / 1000.0);
+    let sounds = read(edit).unwrap_or_default();
+    json!(
+        sounds
+            .iter()
+            .map(|sound| json!({
+                "assetId": sound.asset_id,
+                "role": match sound.role {
+                    Role::BackgroundMusic => "backgroundMusic",
+                    Role::FeaturedMusic => "featuredMusic",
+                    Role::Effect => "effect",
+                },
+                "from": anchor(&sound.from),
+                "to": sound.to.as_ref().map(anchor),
+                "fadeInSeconds": seconds(sound.fade_in_ms),
+                "fadeOutSeconds": seconds(sound.fade_out_ms),
+            }))
+            .collect::<Vec<_>>()
+    )
 }
 
 #[cfg(test)]
@@ -459,16 +508,12 @@ mod tests {
     #[test]
     fn anchors_land_on_their_parts() {
         let parts = parts();
-        let cut = |index: usize| {
-            parts
-                .iter()
-                .find(|part| part.kind == PartKind::Cut(index))
-                .map(|part| (part.start, part.end))
-        };
+        let cuts = [(7, 0, 10_000), (7, 30_000, 38_000)];
         let layout = Layout {
             parts: &parts,
             inserts: &[0, 2],
-            cut: &cut,
+            cuts: &cuts,
+            clips: &cuts,
         };
         let at = |anchor: Anchor| layout.seconds(&anchor);
         assert_eq!(at(anchor(Of::Insert, 1, Edge::Start, 0)), Some(20.0));
@@ -488,13 +533,58 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_is_found_where_a_format_plays_its_footage() {
+        // The edit's cuts: two pieces of footage 7 and one of footage 8.
+        let cuts = [(7, 0, 10_000), (7, 30_000, 38_000), (8, 5_000, 9_000)];
+        // A portrait format plays footage 7 from 28 s to 40 s, then all of footage 8.
+        let clips = [(7, 28_000, 40_000), (8, 0, u32::MAX)];
+        let parts = [
+            part(PartKind::Cut(0), 0.0, 12.0),
+            part(PartKind::Insert { before_cut: 1 }, 12.0, 14.0),
+            part(PartKind::Cut(1), 14.0, 30.0),
+        ];
+        let layout = Layout {
+            parts: &parts,
+            inserts: &[1],
+            cuts: &cuts,
+            clips: &clips,
+        };
+        let at = |index: usize, edge: Edge| layout.seconds(&anchor(Of::Cut, index, edge, 0));
+        assert_eq!(
+            at(0, Edge::Start),
+            None,
+            "its footage is not in this format"
+        );
+        assert_eq!(
+            (at(1, Edge::Start), at(1, Edge::End)),
+            (Some(2.0), Some(10.0))
+        );
+        assert_eq!(
+            (at(2, Edge::Start), at(2, Edge::End)),
+            (Some(19.0), Some(23.0))
+        );
+        let shorter = [(7, 28_000, 34_000)];
+        let parts = [part(PartKind::Cut(0), 0.0, 6.0)];
+        let layout = Layout {
+            parts: &parts,
+            clips: &shorter,
+            ..layout
+        };
+        assert_eq!(
+            layout.seconds(&anchor(Of::Cut, 1, Edge::End, 0)),
+            Some(6.0),
+            "an end past the format's cut stops with it"
+        );
+    }
+
+    #[test]
     fn music_under_the_end_card_alone_eases_in_and_out() {
         let parts = parts();
-        let cut = |_: usize| None;
         let layout = Layout {
             parts: &parts,
             inserts: &[0, 2],
-            cut: &cut,
+            cuts: &[],
+            clips: &[],
         };
         let sound = PlacedSound {
             asset_id: 4,
@@ -543,8 +633,8 @@ mod tests {
                  "from": {"of": "video", "index": null, "edge": "start", "offsetSeconds": 0}},
                 {"assetId": 8, "role": "effect", "to": null, "fadeInSeconds": null, "fadeOutSeconds": null,
                  "from": {"of": "animation", "index": 1, "edge": "start", "offsetSeconds": 0}}]});
-        let inserts = kept_inserts(&answer, 2);
-        assert_eq!(inserts, [Some(0), None, Some(1)]);
+        // As place_motion numbers them: the second insert names a missing animation.
+        let inserts = [Some(0), None, Some(1)];
         let mut edit = json!({});
         // The agent's cut 1 was dropped, so its cut 2 is the edit's cut 1.
         place(&mut edit, &answer, &[7, 8], &[0, 2], &inserts, 0);
@@ -557,6 +647,13 @@ mod tests {
                  "from": {"of": "cut", "index": 1, "edge": "end", "offset_ms": -500}},
             ])
         );
+        let shown = for_agent(&edit);
+        assert_eq!(
+            shown[0]["from"],
+            json!({"of": "animation", "index": 1, "edge": "start", "offsetSeconds": 0.0})
+        );
+        assert_eq!(shown[0]["fadeOutSeconds"], json!(2.5));
+        assert_eq!(shown[1]["role"], json!("effect"));
         let sounds = read(&edit).unwrap();
         assert_eq!(sounds[0].from, anchor(Of::Insert, 1, Edge::Start, 0));
         assert_eq!(sounds[1].role, Role::Effect);
