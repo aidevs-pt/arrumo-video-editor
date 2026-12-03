@@ -12,7 +12,7 @@ use reqwest::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::WorkspaceStore;
+use crate::{WorkspaceStore, because, because_copied};
 
 pub(crate) const MAX_AUDIO_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
@@ -89,7 +89,7 @@ impl WorkspaceStore {
         let adapter = bundled_transcription_adapter(plugin_id)?;
         let plugin = self
             .plugin_manifest(plugin_id)
-            .map_err(|_| io::Error::other("Could not load transcription plugin"))?;
+            .map_err(because_copied("Could not load transcription plugin"))?;
         if !plugin.capabilities.contains_key("transcription") {
             return Err(io::Error::other("Plugin does not declare transcription"));
         }
@@ -107,7 +107,7 @@ impl WorkspaceStore {
     ) -> io::Result<ProviderTranscript> {
         let order = self
             .provider_preferences("transcription", Some(workspace_id))
-            .map_err(|_| io::Error::other("Could not resolve transcription providers"))?
+            .map_err(because_copied("Could not resolve transcription providers"))?
             .effective;
         self.transcribe_ordered_wav(workspace_id, order, audio, false)
     }
@@ -247,11 +247,11 @@ fn execute_transcription(
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|_| io::Error::other("Could not initialize transcription transport"))?;
+        .map_err(because("Could not initialize transcription transport"))?;
     let request = transcription_request(&client, adapter, bytes.to_vec(), secret)?;
     let response = client
         .execute(request)
-        .map_err(|_| io::Error::other("Transcription request failed"))?;
+        .map_err(because("Transcription request failed"))?;
     if !response.status().is_success() {
         return Err(AttemptError::from_status(response.status()));
     }
@@ -287,7 +287,7 @@ fn find_bundled_transcription_adapter(
             continue;
         };
         let adapter: TranscriptionAdapter = serde_json::from_slice(descriptor)
-            .map_err(|_| io::Error::other("Invalid bundled transcription adapter"))?;
+            .map_err(because("Invalid bundled transcription adapter"))?;
         if adapter.plugin_id != manifest.id
             || adapter.schema_version != 2
             || !manifest.capabilities.contains_key("transcription")
@@ -300,7 +300,7 @@ fn find_bundled_transcription_adapter(
             ));
         }
         crate::validate_registry_url(&adapter.endpoint)
-            .map_err(|_| io::Error::other("Invalid transcription endpoint"))?;
+            .map_err(because_copied("Invalid transcription endpoint"))?;
         return Ok(Some(adapter));
     }
     Ok(None)
@@ -313,17 +313,17 @@ fn transcription_request(
     secret: &[u8],
 ) -> io::Result<Request> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| io::Error::other("Invalid adapter credential header"))?;
+        .map_err(because("Invalid adapter credential header"))?;
     let mut credentials = zeroize::Zeroizing::new(Vec::new());
     credentials.extend_from_slice(adapter.credential_prefix.as_bytes());
     credentials.extend_from_slice(secret);
     let mut credential = HeaderValue::from_bytes(&credentials)
-        .map_err(|_| io::Error::other("Invalid transcription credential format"))?;
+        .map_err(because("Invalid transcription credential format"))?;
     credential.set_sensitive(true);
     let audio = multipart::Part::bytes(audio)
         .file_name("source.wav")
         .mime_str("audio/wav")
-        .map_err(|_| io::Error::other("Could not build transcription upload"))?;
+        .map_err(because("Could not build transcription upload"))?;
     let mut form = multipart::Form::new().part(adapter.file_field.clone(), audio);
     for (field, value) in &adapter.form {
         form = form.text(field.clone(), value.clone());
@@ -333,7 +333,7 @@ fn transcription_request(
         .header(header, credential)
         .multipart(form)
         .build()
-        .map_err(|_| io::Error::other("Could not build transcription request"))
+        .map_err(because("Could not build transcription request"))
 }
 
 fn decode_transcript(response: impl Read, mapping: &ResponseMapping) -> io::Result<Transcript> {
@@ -341,11 +341,12 @@ fn decode_transcript(response: impl Read, mapping: &ResponseMapping) -> io::Resu
     response
         .take(MAX_RESPONSE_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| io::Error::other("Could not read transcription response"))?;
+        .map_err(because("Could not read transcription response"))?;
     if bytes.len() as u64 > MAX_RESPONSE_BYTES {
         return Err(io::Error::other("Transcription response exceeds 16 MiB"));
     }
-    let document: Value = serde_json::from_slice(&bytes).map_err(|_| invalid_transcript())?;
+    let document: Value =
+        serde_json::from_slice(&bytes).map_err(crate::caused(invalid_transcript()))?;
     let text = mapped_text(&document, &mapping.text)?.to_owned();
     let language_code = if let Some(item) = &mapping.language_item {
         match document.pointer(&mapping.language) {

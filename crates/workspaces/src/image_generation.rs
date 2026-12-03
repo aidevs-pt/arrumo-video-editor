@@ -3,6 +3,8 @@
 
 use crate::IoStep;
 use crate::Launch;
+use crate::because;
+use crate::caused;
 use std::{collections::BTreeMap, error::Error, io, io::Read, path::Path, time::Duration};
 
 use base64::Engine;
@@ -279,7 +281,7 @@ fn image_adapter(plugin_id: &str) -> io::Result<Option<ImageAdapter>> {
     let Some(bytes) = source.image_generation else {
         return Ok(None);
     };
-    let adapter: ImageAdapter = serde_json::from_slice(bytes).map_err(|_| invalid_adapter())?;
+    let adapter: ImageAdapter = serde_json::from_slice(bytes).map_err(caused(invalid_adapter()))?;
     let settings = manifest.settings.iter().flatten();
     let has_secret = settings.clone().any(|setting| {
         setting.id == adapter.credential_setting
@@ -419,7 +421,7 @@ fn credential_header(
     secret: &[u8],
 ) -> io::Result<(HeaderName, HeaderValue)> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| invalid_adapter())?;
+        .map_err(caused(invalid_adapter()))?;
     if matches!(
         header.as_str(),
         "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -428,8 +430,8 @@ fn credential_header(
     }
     let mut bytes = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
     bytes.extend_from_slice(secret);
-    let mut value = HeaderValue::from_bytes(&bytes)
-        .map_err(|_| io::Error::other("Invalid image credential format"))?;
+    let mut value =
+        HeaderValue::from_bytes(&bytes).map_err(because("Invalid image credential format"))?;
     value.set_sensitive(true);
     Ok((header, value))
 }
@@ -535,7 +537,7 @@ impl WorkspaceStore {
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(180))
             .build()
-            .map_err(|_| io::Error::other("Could not initialize image transport"))?;
+            .map_err(because("Could not initialize image transport"))?;
         let mut failure = None;
         for provider in order {
             let Some(adapter) = image_adapter(provider)? else {
@@ -947,7 +949,7 @@ impl WorkspaceStore {
             &format!("{stem}.{extension}"),
             "image",
         )
-        .map_err(|_| io::Error::other("The provider's image could not be verified"))?;
+        .map_err(because("The provider's image could not be verified"))?;
         let mut writer = WorkspaceStore::open(database)?;
         let asset = writer
             .import_asset(&crate::asset_root(database), workspace_id, &file)
@@ -1039,7 +1041,7 @@ fn request_image(
                 let part = reqwest::blocking::multipart::Part::bytes(picture.bytes.clone())
                     .file_name(format!("reference-{}.{extension}", index + 1))
                     .mime_str(picture.mime)
-                    .map_err(|_| encode())?;
+                    .map_err(crate::caused(encode()))?;
                 form = form.part(file_field.clone(), part);
             }
             client
@@ -1083,7 +1085,7 @@ fn request_image(
                 .post(&endpoint)
                 .header(header.clone(), value.clone())
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(serde_json::to_vec(&body).map_err(|_| encode())?)
+                .body(serde_json::to_vec(&body).map_err(crate::caused(encode()))?)
         }
         (Some(ReferenceInput::Json { pointer, item, .. }), false) => {
             let mut body = body;
@@ -1102,17 +1104,17 @@ fn request_image(
                 .post(&endpoint)
                 .header(header.clone(), value.clone())
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(serde_json::to_vec(&body).map_err(|_| encode())?)
+                .body(serde_json::to_vec(&body).map_err(crate::caused(encode()))?)
         }
         _ => client
             .post(&endpoint)
             .header(header.clone(), value.clone())
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(serde_json::to_vec(&body).map_err(|_| encode())?),
+            .body(serde_json::to_vec(&body).map_err(crate::caused(encode()))?),
     };
     let response = request
         .send()
-        .map_err(|_| io::Error::other("The image request failed"))?;
+        .map_err(because("The image request failed"))?;
     if let Some(job) = &adapter.job {
         let submitted = crate::provider_jobs::read_json(response, "image request")?;
         let bytes = crate::provider_jobs::await_output(
@@ -1142,18 +1144,18 @@ fn request_image(
     response
         .take(limit + 1)
         .read_to_end(&mut text)
-        .map_err(|_| io::Error::other("Could not read the image response"))?;
+        .map_err(because("Could not read the image response"))?;
     if text.len() as u64 > limit {
         return Err(io::Error::other("The image response is too large"));
     }
-    let json: Value = serde_json::from_slice(&text)
-        .map_err(|_| io::Error::other("The image response is not JSON"))?;
+    let json: Value =
+        serde_json::from_slice(&text).map_err(because("The image response is not JSON"))?;
     let mapping = adapter.response.as_ref().ok_or_else(invalid_adapter)?;
     let data = image_data(&json, mapping)
         .ok_or_else(|| io::Error::other("The image response has no image"))?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.trim())
-        .map_err(|_| io::Error::other("The image data is not valid base64"))?;
+        .map_err(because("The image data is not valid base64"))?;
     if bytes.is_empty() || bytes.len() as u64 > adapter.max_image_bytes {
         return Err(io::Error::other("The image size is invalid"));
     }

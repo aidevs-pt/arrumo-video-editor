@@ -162,7 +162,7 @@ pub(crate) fn source_url(input: &str) -> Result<Url, SourceProblem> {
     } else {
         format!("https://{input}")
     };
-    let url = Url::parse(&candidate).map_err(|_| SourceProblem::InvalidAddress)?;
+    let url = Url::parse(&candidate).map_err(crate::refused(SourceProblem::InvalidAddress))?;
     if !matches!(url.scheme(), "https" | "http")
         || url.host_str().is_none()
         || !url.username().is_empty()
@@ -209,7 +209,7 @@ fn checked_address(url: &Url) -> Result<SocketAddr, SourceProblem> {
     let port = url.port_or_known_default().unwrap_or(443);
     let addresses: Vec<SocketAddr> = (host, port)
         .to_socket_addrs()
-        .map_err(|_| SourceProblem::NotFound)?
+        .map_err(crate::refused(SourceProblem::NotFound))?
         .collect();
     if addresses.is_empty()
         || addresses
@@ -235,7 +235,7 @@ pub(crate) fn fetch_page(url: &Url) -> Result<SourcePage, SourceProblem> {
             .timeout(Duration::from_secs(20))
             .user_agent("Mozilla/5.0 (compatible; Arrumo)")
             .build()
-            .map_err(|_| SourceProblem::Unreachable)?;
+            .map_err(crate::refused(SourceProblem::Unreachable))?;
         let response = client
             .get(current.clone())
             .header(
@@ -259,7 +259,7 @@ pub(crate) fn fetch_page(url: &Url) -> Result<SourcePage, SourceProblem> {
             current = source_url(
                 current
                     .join(location)
-                    .map_err(|_| SourceProblem::InvalidAddress)?
+                    .map_err(crate::refused(SourceProblem::InvalidAddress))?
                     .as_str(),
             )?;
             continue;
@@ -284,7 +284,7 @@ pub(crate) fn fetch_page(url: &Url) -> Result<SourcePage, SourceProblem> {
         response
             .take(MAX_PAGE_BYTES)
             .read_to_end(&mut bytes)
-            .map_err(|_| SourceProblem::Unreachable)?;
+            .map_err(crate::refused(SourceProblem::Unreachable))?;
         let body = String::from_utf8_lossy(&bytes);
         let mut page = if plain {
             SourcePage {
@@ -327,7 +327,7 @@ pub(crate) fn fetch_image(url: &Url) -> Result<(Vec<u8>, &'static str), SourcePr
             .timeout(Duration::from_secs(30))
             .user_agent("Mozilla/5.0 (compatible; Arrumo)")
             .build()
-            .map_err(|_| SourceProblem::Unreachable)?;
+            .map_err(crate::refused(SourceProblem::Unreachable))?;
         let response = client
             .get(current.clone())
             .header(
@@ -351,7 +351,7 @@ pub(crate) fn fetch_image(url: &Url) -> Result<(Vec<u8>, &'static str), SourcePr
             current = source_url(
                 current
                     .join(location)
-                    .map_err(|_| SourceProblem::InvalidAddress)?
+                    .map_err(crate::refused(SourceProblem::InvalidAddress))?
                     .as_str(),
             )?;
             continue;
@@ -376,7 +376,7 @@ pub(crate) fn fetch_image(url: &Url) -> Result<(Vec<u8>, &'static str), SourcePr
         response
             .take(MAX_IMAGE_BYTES + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| SourceProblem::Unreachable)?;
+            .map_err(crate::refused(SourceProblem::Unreachable))?;
         if bytes.is_empty() || bytes.len() as u64 > MAX_IMAGE_BYTES {
             return Err(SourceProblem::NotAPage);
         }

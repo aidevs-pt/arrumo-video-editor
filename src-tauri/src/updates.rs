@@ -6,6 +6,7 @@
 //! left behind, Arrumo checks for a newer release before opening any data, and installs it
 //! straight away, so a release that fails during startup can still be replaced.
 
+use arrumo_workspaces::OrReport;
 use std::{
     path::PathBuf,
     sync::{
@@ -180,7 +181,7 @@ pub async fn check_for_update(app: AppHandle) -> Result<Option<AvailableUpdate>,
     if !enabled() {
         return Ok(None);
     }
-    let update = check(&app).await.map_err(|_| "update_check_failed")?;
+    let update = check(&app).await.or_report("update_check_failed")?;
     let described = update.as_ref().map(describe);
     *app.state::<Updates>()
         .offered
@@ -202,9 +203,9 @@ pub async fn install_update(now: bool, app: AppHandle) -> Result<(), &'static st
     let bytes = update
         .download(|_, _| {}, || {})
         .await
-        .map_err(|_| "update_download_failed")?;
+        .or_report("update_download_failed")?;
     if now {
-        update.install(bytes).map_err(|_| "update_install_failed")?;
+        update.install(bytes).or_report("update_install_failed")?;
         app.restart();
     }
     *app.state::<Updates>()

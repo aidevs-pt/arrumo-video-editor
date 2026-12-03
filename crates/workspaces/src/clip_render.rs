@@ -1218,7 +1218,7 @@ impl WorkspaceStore {
                 params![workspace_id, id],
                 |_| Ok(()),
             )
-            .map_err(|_| invalid())?;
+            .map_err(crate::caused(invalid()))?;
         Ok(dunce::canonicalize(asset_path(root, workspace_id, id))
             .io_step("Finding an audio track's file")?)
     }
@@ -1531,9 +1531,8 @@ impl ActiveRender<'_> {
                 let has_audio = self.inspect_source(&path, cut)?;
                 let audio = match audio.get(&id) {
                     Some(&audio) => Some(
-                        dunce::canonicalize(asset_path(root, self.workspace_id, audio)).map_err(
-                            |_| io::Error::other("A clip's replacement sound is missing"),
-                        )?,
+                        dunce::canonicalize(asset_path(root, self.workspace_id, audio))
+                            .map_err(crate::because("A clip's replacement sound is missing"))?,
                     ),
                     None => None,
                 };

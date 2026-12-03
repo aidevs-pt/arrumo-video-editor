@@ -9,7 +9,7 @@ use wasmtime::{
     component::{Component, Linker},
 };
 
-use crate::{PluginActionScope, WorkspaceStore};
+use crate::{PluginActionScope, WorkspaceStore, because, because_copied};
 
 const MAX_COMPONENT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_PLUGIN_IO_BYTES: usize = 64 * 1024;
@@ -39,10 +39,10 @@ impl WorkspaceStore {
         let tx = self
             .0
             .unchecked_transaction()
-            .map_err(|_| io::Error::other("Could not read plugin invocation state"))?;
+            .map_err(because("Could not read plugin invocation state"))?;
         if !self
             .plugin_is_active(plugin_id)
-            .map_err(|_| io::Error::other("Could not read plugin invocation state"))?
+            .map_err(because_copied("Could not read plugin invocation state"))?
         {
             return Err(io::Error::other("This plugin is turned off"));
         }
@@ -64,7 +64,7 @@ impl WorkspaceStore {
                     [workspace_id],
                     |_| Ok(()),
                 )
-                .map_err(|_| io::Error::other("Plugin action workspace unavailable"))?;
+                .map_err(because("Plugin action workspace unavailable"))?;
             }
             serde_json::to_string(&serde_json::json!({"action": action_id, "input": input}))
         } else {
@@ -75,16 +75,16 @@ impl WorkspaceStore {
             }
             serde_json::to_string(input)
         }
-        .map_err(|_| io::Error::other("Could not encode plugin input"))?;
+        .map_err(because("Could not encode plugin input"))?;
         let context = if let Some(workspace_id) = workspace_id
             && manifest.backend_requests_workspace_context()
             && self.plugin_context_granted(plugin_id, workspace_id)?
         {
             let value = self
                 .workspace_context(workspace_id)
-                .map_err(|_| io::Error::other("Could not read granted workspace context"))?;
+                .map_err(because("Could not read granted workspace context"))?;
             let encoded = serde_json::to_string(&value)
-                .map_err(|_| io::Error::other("Could not encode granted workspace context"))?;
+                .map_err(because("Could not encode granted workspace context"))?;
             if encoded.len() > MAX_PLUGIN_IO_BYTES {
                 return Err(io::Error::other(
                     "Workspace context exceeds the plugin transfer limit",
@@ -95,16 +95,16 @@ impl WorkspaceStore {
             None
         };
         tx.commit()
-            .map_err(|_| io::Error::other("Could not read plugin invocation state"))?;
+            .map_err(because("Could not read plugin invocation state"))?;
         let backend = manifest
             .code
             .and_then(|code| code.backend)
             .ok_or_else(|| io::Error::other("Plugin has no backend component"))?;
         let mut archive = zip::ZipArchive::new(Cursor::new(package.bytes))
-            .map_err(|_| io::Error::other("Installed plugin ZIP invalid"))?;
+            .map_err(because("Installed plugin ZIP invalid"))?;
         let entry = archive
             .by_name(&backend.component)
-            .map_err(|_| io::Error::other("Plugin backend component unavailable"))?;
+            .map_err(because("Plugin backend component unavailable"))?;
         if !entry.is_file() || entry.size() > MAX_COMPONENT_BYTES {
             return Err(io::Error::other(
                 "Plugin backend component exceeds the size limit",
@@ -114,7 +114,7 @@ impl WorkspaceStore {
         entry
             .take(MAX_COMPONENT_BYTES + 1)
             .read_to_end(&mut component)
-            .map_err(|_| io::Error::other("Could not read plugin backend component"))?;
+            .map_err(because("Could not read plugin backend component"))?;
         execute_component(&component, &input, context.as_deref())
     }
 }
@@ -132,7 +132,7 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
     }
     let engine = runtime_engine()?;
     let component = Component::from_binary(engine, binary)
-        .map_err(|_| io::Error::other("Invalid plugin WebAssembly component"))?;
+        .map_err(because("Invalid plugin WebAssembly component"))?;
     let limits = StoreLimitsBuilder::new()
         .memory_size(16 * 1024 * 1024)
         .table_elements(4096)
@@ -150,7 +150,7 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
     store.limiter(|state| &mut state.limits);
     store
         .set_fuel(GUEST_FUEL)
-        .map_err(|_| io::Error::other("Could not enforce plugin execution budget"))?;
+        .map_err(because("Could not enforce plugin execution budget"))?;
     let mut linker = Linker::<GuestState>::new(engine);
     if context.is_some() {
         linker
@@ -161,36 +161,36 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
                 })?;
                 Ok((context,))
             })
-            .map_err(|_| io::Error::other("Could not link the granted plugin API"))?;
+            .map_err(because("Could not link the granted plugin API"))?;
     }
     let instance = linker
         .instantiate(&mut store, &component)
-        .map_err(|_| io::Error::other("Plugin could not start in the isolated runtime"))?;
+        .map_err(because("Plugin could not start in the isolated runtime"))?;
     let invoke = instance
         .get_typed_func::<(&str,), (String,)>(&mut store, "invoke")
-        .map_err(|_| {
-            io::Error::other("Plugin does not implement the backend invocation contract")
-        })?;
-    let (output,) = invoke
-        .call(&mut store, (input,))
-        .map_err(|_| io::Error::other("Plugin execution failed or exceeded its resource budget"))?;
+        .map_err(because(
+            "Plugin does not implement the backend invocation contract",
+        ))?;
+    let (output,) = invoke.call(&mut store, (input,)).map_err(because(
+        "Plugin execution failed or exceeded its resource budget",
+    ))?;
     if output.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin output exceeds the size limit"));
     }
-    serde_json::from_str(&output).map_err(|_| io::Error::other("Plugin output is not valid JSON"))
+    serde_json::from_str(&output).map_err(because("Plugin output is not valid JSON"))
 }
 
 fn runtime_engine() -> io::Result<&'static Engine> {
-    static ENGINE: OnceLock<Result<Engine, ()>> = OnceLock::new();
+    static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
     ENGINE
         .get_or_init(|| {
             let mut config = Config::new();
             config.consume_fuel(true);
             config.max_wasm_stack(512 * 1024);
-            Engine::new(&config).map_err(|_| ())
+            Engine::new(&config).map_err(|error| format!("{error:#}"))
         })
         .as_ref()
-        .map_err(|_| io::Error::other("Could not initialize plugin runtime"))
+        .map_err(|cause| because("Could not initialize plugin runtime")(cause.clone()))
 }
 
 #[cfg(test)]

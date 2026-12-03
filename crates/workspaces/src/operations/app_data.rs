@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::{BackupSummary, WorkspaceStore};
+use crate::{BackupSummary, OrReport, WorkspaceStore, refused};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14,7 +14,7 @@ struct PathInput {
 
 fn absolute(arguments: &Map<String, Value>) -> Result<String, &'static str> {
     let input: PathInput = serde_json::from_value(Value::Object(arguments.clone()))
-        .map_err(|_| "Expected an absolute local path")?;
+        .map_err(refused("Expected an absolute local path"))?;
     if Path::new(&input.path).is_absolute() {
         Ok(input.path)
     } else {
@@ -97,24 +97,24 @@ pub(super) fn call(
             store
                 .export_backup(database, Path::new(&path))
                 .map(|summary| json!({"backup": summary}))
-                .map_err(|_| "Could not export the backup. Choose a new destination with free space")
+                .or_report("Could not export the backup. Choose a new destination with free space")
         }),
         "verify_backup" => absolute(arguments).and_then(|path| {
             crate::verify_backup(Path::new(&path))
                 .map(|manifest| json!({"backup": BackupSummary::from(&manifest)}))
-                .map_err(|_| "This is not an intact Arrumo backup")
+                .or_report("This is not an intact Arrumo backup")
         }),
         "stage_backup_import" => absolute(arguments).and_then(|path| {
             crate::stage_backup_import(database, Path::new(&path))
                 .map(|summary| json!({"backup": summary, "appliesAtNextStart": true}))
-                .map_err(|_| "Could not stage the backup. It may be damaged, not an Arrumo backup, or need a newer Arrumo")
+                .map_err(refused("Could not stage the backup. It may be damaged, not an Arrumo backup, or need a newer Arrumo"))
         }),
         "get_backup_import_status" if arguments.is_empty() => {
             Ok(json!({"pending": crate::pending_backup_import(database)}))
         }
         "cancel_backup_import" if arguments.is_empty() => crate::cancel_backup_import(database)
             .map(|()| json!({"pending": false}))
-            .map_err(|_| "Could not cancel the staged backup"),
+            .or_report("Could not cancel the staged backup"),
         "get_plugin_tour" => {
             let all = match arguments.get("all") {
                 None => false,
@@ -124,37 +124,37 @@ pub(super) fn call(
             let stops = if all { store.plugin_tour(&[]) } else { store.pending_plugin_tour() };
             stops
                 .map(|stops| json!({"plugins": stops}))
-                .map_err(|_| "Could not read the plugin tour")
+                .or_report("Could not read the plugin tour")
         }
         "finish_plugin_tour" => serde_json::from_value::<TourInput>(Value::Object(arguments.clone()))
-            .map_err(|_| "Expected pluginIds")
+            .map_err(refused("Expected pluginIds"))
             .and_then(|input| {
                 store
                     .mark_plugins_introduced(&input.plugin_ids)
                     .map(|()| json!({"finished": input.plugin_ids.len()}))
-                    .map_err(|_| "Could not save the plugin tour")
+                    .or_report("Could not save the plugin tour")
             }),
         "get_privacy_settings" if arguments.is_empty() => store
             .privacy_settings()
             .map(|settings| json!({"privacy": settings}))
-            .map_err(|_| "Could not read privacy settings"),
+            .or_report("Could not read privacy settings"),
         "set_privacy_settings" => serde_json::from_value::<PrivacyInput>(Value::Object(arguments.clone()))
-            .map_err(|_| "Expected usageData and crashReports booleans")
+            .map_err(refused("Expected usageData and crashReports booleans"))
             .and_then(|input| {
                 store
                     .set_privacy_settings(input.usage_data, input.crash_reports)
                     .map(|settings| json!({"privacy": settings}))
-                    .map_err(|_| "Could not save privacy settings")
+                    .or_report("Could not save privacy settings")
             }),
         "get_notification_settings" if arguments.is_empty() => store
             .system_notifications()
             .map(|system| json!({"notifications": {"system": system}}))
-            .map_err(|_| "Could not read notification settings"),
+            .or_report("Could not read notification settings"),
         "set_notification_settings" => match (arguments.len(), arguments.get("system").and_then(Value::as_bool)) {
             (1, Some(system)) => store
                 .set_system_notifications(system)
                 .map(|system| json!({"notifications": {"system": system}}))
-                .map_err(|_| "Could not save notification settings"),
+                .or_report("Could not save notification settings"),
             _ => Err("Expected a system boolean"),
         },
         "get_backup_import_status" | "cancel_backup_import" | "get_privacy_settings" | "get_notification_settings" => {

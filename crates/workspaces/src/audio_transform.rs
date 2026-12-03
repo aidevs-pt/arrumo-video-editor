@@ -3,6 +3,8 @@
 
 use crate::IoStep;
 use crate::Launch;
+use crate::because;
+use crate::caused;
 use std::{
     collections::BTreeMap,
     io::{self, Read},
@@ -147,7 +149,8 @@ fn transform_adapter(plugin_id: &str) -> io::Result<Option<TransformAdapter>> {
     let Some(bytes) = source.audio_transform else {
         return Ok(None);
     };
-    let adapter: TransformAdapter = serde_json::from_slice(bytes).map_err(|_| invalid_adapter())?;
+    let adapter: TransformAdapter =
+        serde_json::from_slice(bytes).map_err(caused(invalid_adapter()))?;
     let settings = manifest.settings.iter().flatten();
     let has_secret = settings.clone().any(|setting| {
         setting.id == adapter.credential_setting
@@ -411,18 +414,18 @@ impl WorkspaceStore {
             return Err(io::Error::other("The sound is too large for this provider").into());
         }
 
-        let mut endpoint = Url::parse(&entry.endpoint).map_err(|_| invalid_adapter())?;
+        let mut endpoint = Url::parse(&entry.endpoint).map_err(caused(invalid_adapter()))?;
         if let Some(voice) = &voice {
             endpoint
                 .path_segments_mut()
-                .map_err(|_| invalid_adapter())?
+                .map_err(|()| invalid_adapter())?
                 .push(voice);
         }
         if !entry.query.is_empty() {
             endpoint.query_pairs_mut().extend_pairs(&entry.query);
         }
         let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-            .map_err(|_| invalid_adapter())?;
+            .map_err(caused(invalid_adapter()))?;
         if matches!(
             header.as_str(),
             "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -431,8 +434,8 @@ impl WorkspaceStore {
         }
         let mut credential = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
         credential.extend_from_slice(&secret);
-        let mut value = HeaderValue::from_bytes(&credential)
-            .map_err(|_| io::Error::other("Invalid credential format"))?;
+        let mut value =
+            HeaderValue::from_bytes(&credential).map_err(because("Invalid credential format"))?;
         value.set_sensitive(true);
         let mut form = reqwest::blocking::multipart::Form::new();
         for (key, text) in &entry.fields {
@@ -443,18 +446,18 @@ impl WorkspaceStore {
             reqwest::blocking::multipart::Part::bytes(bytes)
                 .file_name("source.mp3")
                 .mime_str("audio/mpeg")
-                .map_err(|_| io::Error::other("Could not encode the sound"))?,
+                .map_err(because("Could not encode the sound"))?,
         );
         let client = speech_client_builder()
             .timeout(Duration::from_secs(900))
             .build()
-            .map_err(|_| io::Error::other("Could not initialize audio transport"))?;
+            .map_err(because("Could not initialize audio transport"))?;
         let response = client
             .post(endpoint)
             .header(header, value)
             .multipart(form)
             .send()
-            .map_err(|_| io::Error::other("The request to the provider failed"))?;
+            .map_err(because("The request to the provider failed"))?;
         let status = response.status().as_u16();
         match status {
             200..=299 => {}
@@ -483,7 +486,7 @@ impl WorkspaceStore {
         response
             .take(MAX_OUTPUT_BYTES + 1)
             .read_to_end(&mut output)
-            .map_err(|_| io::Error::other("Could not read the provider's audio"))?;
+            .map_err(because("Could not read the provider's audio"))?;
         if output.len() as u64 > MAX_OUTPUT_BYTES {
             return Err(io::Error::other("The provider's audio is too large").into());
         }
@@ -496,7 +499,7 @@ impl WorkspaceStore {
         ));
         std::fs::write(&file, &output).io_step("Writing a file")?;
         crate::source_transcripts::media_duration(&file)
-            .map_err(|_| io::Error::other("The provider's audio could not be read"))?;
+            .map_err(because("The provider's audio could not be read"))?;
 
         let mut writer = WorkspaceStore::open(database)?;
         let asset = writer

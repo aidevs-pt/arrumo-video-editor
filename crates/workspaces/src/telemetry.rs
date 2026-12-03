@@ -6,7 +6,10 @@
 //!
 //! The desktop app sends usage through the Aptabase Tauri plugin (see [`set_usage_sink`]) and
 //! crashes through the Sentry SDK, which checks [`crash_reports_allowed`]. Headless processes
-//! (CLI, MCP, A2A) fall back to small adapters (`usage_request`, `crash_request`).
+//! (CLI, MCP, A2A) fall back to small adapters (`usage_request`, `crash_request`) and send panics
+//! and handled failures once [`start_headless_reports`] runs, checking the setting before each one.
+//! Failures arrive as their whole error chain with secrets, provider replies and the home folder
+//! masked (see [`mask_report_text`]).
 //!
 //! Usage data also covers step timings and warnings ([`time_step`], [`warn`]), which the desktop
 //! app sends through [`set_diagnostics`]; headless processes send none.
@@ -165,6 +168,16 @@ pub struct FailureReport<'a> {
     pub details: Vec<(&'a str, String)>,
     /// Groups reports by where and why they failed rather than by their wording.
     pub fingerprint: Vec<String>,
+    /// The error and each error that caused it, innermost first as crash services list them,
+    /// masked like the details. Empty when the failure came without an error value.
+    pub errors: Vec<ReportedError>,
+}
+
+/// One error of a failure's chain: its type, as far as it can be told, and its message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportedError {
+    pub kind: String,
+    pub message: String,
 }
 
 /// Sends handled failures through `sink`, such as the desktop app's crash reporter. They pass the
@@ -219,7 +232,40 @@ pub fn report_error(
     let root = root_cause(error);
     let mut details = details.to_vec();
     details.extend([("cause", cause.as_str()), ("root", root.as_str())]);
-    report_failure_with(area, &error.to_string(), &details);
+    deliver(area, &error.to_string(), &details, reported_errors(error));
+}
+
+/// `error`'s chain as reports carry it: innermost first, each message masked.
+fn reported_errors(error: &(dyn Error + 'static)) -> Vec<ReportedError> {
+    let mut errors: Vec<ReportedError> = crate::quiet_process::error_sources(error)
+        .map(|error| ReportedError {
+            kind: error_kind(error),
+            message: mask_report_text(&error.to_string()),
+        })
+        .collect();
+    errors.reverse();
+    errors
+}
+
+/// The type of an error as its `Debug` output names it, the way Sentry's own SDK tells it, with
+/// the common wrappers named in full.
+pub(crate) fn error_kind(error: &(dyn Error + 'static)) -> String {
+    if error.is::<std::io::Error>() {
+        return "std::io::Error".to_owned();
+    }
+    if error.is::<rusqlite::Error>() {
+        return "rusqlite::Error".to_owned();
+    }
+    let debug = format!("{error:?}");
+    let kind: String = debug
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | ':'))
+        .collect();
+    if kind.is_empty() {
+        "Error".to_owned()
+    } else {
+        kind
+    }
 }
 
 /// Reports a failure the app handled but the creator should not have hit, such as a render that
@@ -232,11 +278,23 @@ pub fn report_failure(area: &str, error: &dyn std::fmt::Display) {
 /// [`report_failure`] with details of where and why, such as the error chain and a program's
 /// output, masked the same way.
 pub fn report_failure_with(area: &str, error: &dyn std::fmt::Display, details: &[(&str, &str)]) {
+    deliver(area, error, details, Vec::new());
+}
+
+fn deliver(
+    area: &str,
+    error: &dyn std::fmt::Display,
+    details: &[(&str, &str)],
+    errors: Vec<ReportedError>,
+) {
     if !crash_reports_allowed() {
         return;
     }
-    if let Some(sink) = FAILURE_SINK.get() {
-        sink(&failure_report(area, error, details));
+    let mut report = failure_report(area, error, details);
+    report.errors = errors;
+    match FAILURE_SINK.get() {
+        Some(sink) => sink(&report),
+        None => send_headless_report(&report),
     }
 }
 
@@ -278,6 +336,7 @@ fn failure_report<'a>(
         area.to_owned(),
         detail("stage")
             .or(detail("worker"))
+            .or(detail("command"))
             .unwrap_or_default()
             .to_owned(),
         step,
@@ -295,6 +354,7 @@ fn failure_report<'a>(
         title,
         details,
         fingerprint,
+        errors: Vec::new(),
     }
 }
 
@@ -343,10 +403,45 @@ fn limited(text: &str) -> String {
     text.chars().take(REPORT_FIELD_LIMIT).collect()
 }
 
+/// Writes secrets as `[secret]`: keys and tokens in addresses, headers and JSON, credentials in
+/// addresses, and keys in the shapes AI and media services issue. Errors from those services
+/// quote their requests, and reports keep whole errors.
+pub fn mask_secrets(text: &str) -> String {
+    use std::sync::LazyLock;
+    static PATTERNS: LazyLock<Vec<(regex::Regex, &'static str)>> = LazyLock::new(|| {
+        const NAMES: &str = r"api[_-]?key|apikey|key|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth|authorization|secret|client[_-]?secret|password|passwd|signature|sig|x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential|session[_-]?token";
+        [
+            (format!(r##"(?i)([?&;](?:{NAMES})=)[^&\s"'#<>]+"##), "${1}[secret]"),
+            (r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}".to_owned(), "${1} [secret]"),
+            (
+                r"(?i)\b(authorization|proxy-authorization|x-api-key|xi-api-key|api-key|x-goog-api-key|anthropic-api-key|openai-api-key)(\s*[:=]\s*)[^\s,;]+(\s+[A-Za-z0-9._~+/=-]{8,})?".to_owned(),
+                "${1}${2}[secret]",
+            ),
+            (format!(r#"(?i)("(?:{NAMES})"\s*:\s*")[^"]*""#), "${1}[secret]\""),
+            (r"(?i)(://)[^/\s:@]+:[^/\s@]+@".to_owned(), "${1}[secret]@"),
+            (
+                r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|r8_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b".to_owned(),
+                "[secret]",
+            ),
+        ]
+        .into_iter()
+        .map(|(pattern, replacement)| (regex::Regex::new(&pattern).unwrap(), replacement))
+        .collect()
+    });
+    let mut text = std::borrow::Cow::Borrowed(text);
+    for (pattern, replacement) in PATTERNS.iter() {
+        if let std::borrow::Cow::Owned(replaced) = pattern.replace_all(&text, *replacement) {
+            text = std::borrow::Cow::Owned(replaced);
+        }
+    }
+    text.into_owned()
+}
+
 /// Writes the creator's home folder, and any other user's home folder, as `~`, and email
 /// addresses as `[email]`, so a report keeps every path and message needed to debug it, but not
 /// the user names home folders are named after.
 pub fn mask_home(text: &str) -> String {
+    let text = &mask_secrets(text);
     let homes: Vec<String> = ["HOME", "USERPROFILE"]
         .iter()
         .filter_map(std::env::var_os)
@@ -734,9 +829,95 @@ fn crash_request(dsn: &str, message: &str, location: &str) -> Option<(String, St
     Some((endpoint, auth, body))
 }
 
+/// Reports still on their way, so a short command can wait for them before it exits.
+static SENDING: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Waits up to `limit` for reports and usage events still being sent.
+pub fn flush_reports(limit: Duration) {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        let mut sending = SENDING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        sending.retain(|handle| !handle.is_finished());
+        if sending.is_empty() || std::time::Instant::now() >= deadline {
+            return;
+        }
+        drop(sending);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Sends a handled failure from a headless process (CLI, MCP, A2A) through Sentry's store API:
+/// the chain as linked exceptions, short details as tags and the rest as a context.
+fn send_headless_report(report: &FailureReport<'_>) {
+    let (Some(dsn), Some(database)) = (CRASH_DSN, HEADLESS_DATABASE.get()) else {
+        return;
+    };
+    // A long-running MCP or A2A server must stop at once when crash reports are turned off.
+    let allowed = WorkspaceStore::open(database)
+        .and_then(|store| store.privacy_settings())
+        .is_ok_and(|settings| settings.crash_reports);
+    if !allowed {
+        return;
+    }
+    if let Some((endpoint, auth, body)) = headless_event(dsn, report) {
+        send(&endpoint, vec![("X-Sentry-Auth".to_owned(), auth)], body);
+    }
+}
+
+fn headless_event(dsn: &str, report: &FailureReport<'_>) -> Option<(String, String, Value)> {
+    let (endpoint, auth, mut body) = crash_request(dsn, &report.title, "")?;
+    let mut tags = json!({"os": std::env::consts::OS, "session": session_id(), "area": report.area, "process": "headless"});
+    let mut failure = serde_json::Map::new();
+    for (key, value) in &report.details {
+        if value.len() <= 64 && !value.contains('\n') {
+            tags[*key] = json!(value);
+        } else {
+            failure.insert((*key).to_owned(), json!(value));
+        }
+    }
+    let mut exceptions: Vec<Value> = report
+        .errors
+        .iter()
+        .map(|error| json!({"type": error.kind, "value": error.message}))
+        .collect();
+    if exceptions.is_empty() {
+        exceptions.push(json!({"type": "Failure", "value": report.title}));
+    }
+    if let Some(outer) = exceptions.last_mut() {
+        outer["mechanism"] = json!({"type": "arrumo.failure", "handled": true});
+    }
+    body["level"] = json!("error");
+    body["tags"] = tags;
+    body["message"] = json!({"formatted": report.title});
+    body["fingerprint"] = json!(report.fingerprint);
+    body["contexts"] = json!({"failure": failure});
+    body["exception"] = json!({"values": exceptions});
+    Some((endpoint, auth, body))
+}
+
+/// The database whose setting a headless process checks before each report.
+static HEADLESS_DATABASE: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+/// Starts crash reports for a headless process: panics and handled failures, sent while the
+/// creator allows crash reports in the database at `database`. Nothing starts if that database
+/// does not exist yet.
+pub fn start_headless_reports(database: &std::path::Path) {
+    if CRASH_DSN.is_none() || !database.is_file() || HEADLESS_DATABASE.set(database.into()).is_err()
+    {
+        return;
+    }
+    if let Ok(store) = WorkspaceStore::open(database) {
+        let _ = store.privacy_settings();
+    }
+    install_crash_reporter(database.to_path_buf());
+}
+
 fn send(endpoint: &str, headers: Vec<(String, String)>, body: Value) {
     let endpoint = endpoint.to_owned();
-    let _ = std::thread::Builder::new()
+    let handle = std::thread::Builder::new()
         .name("arrumo-telemetry".into())
         .spawn(move || {
             let _ = (|| -> Result<(), Box<dyn Error>> {
@@ -755,6 +936,12 @@ fn send(endpoint: &str, headers: Vec<(String, String)>, body: Value) {
                 Ok(())
             })();
         });
+    if let Ok(handle) = handle {
+        SENDING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(handle);
+    }
 }
 
 /// Reports panics while the creator allows crash reports. The setting is read when the panic
@@ -786,7 +973,7 @@ pub fn install_crash_reporter(database: std::path::PathBuf) {
             if let Some((endpoint, auth, body)) = crash_request(dsn, &message, &location) {
                 send(&endpoint, vec![("X-Sentry-Auth".to_owned(), auth)], body);
                 // Give the report a moment to leave before the process ends.
-                std::thread::sleep(Duration::from_millis(1500));
+                flush_reports(Duration::from_millis(1500));
             }
         }
         previous(info);
@@ -796,6 +983,84 @@ pub fn install_crash_reporter(database: std::path::PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secrets_never_reach_a_report() {
+        // Made-up secrets, built here so no key-shaped text sits in the source.
+        let filler = |length: usize| "x7".repeat(length / 2);
+        let secrets = [
+            format!("AIza{}", filler(36)),
+            filler(20),
+            format!("sk-proj-{}", filler(22)),
+            filler(20),
+            filler(8),
+            format!("sk-ant-api03-{}", filler(16)),
+        ];
+        let text = format!(
+            "error sending request for url (https://generativelanguage.googleapis.com/v1/models?key={}&alt=sse)\n\
+             Authorization: Bearer {}\n\
+             {{\"api_key\": \"{}\", \"model\": \"tts\"}}\n\
+             xi-api-key: {}\n\
+             https://ana:{}@example.com/feed and {}",
+            secrets[0], secrets[1], secrets[2], secrets[3], secrets[4], secrets[5]
+        );
+        let masked = mask_report_text(&text);
+        for (index, secret) in secrets.iter().enumerate() {
+            // Names only which secret leaked, so a failing test never prints it.
+            assert!(!masked.contains(secret.as_str()), "secret {index} leaked");
+        }
+        assert!(masked.contains("alt=sse"));
+        assert!(masked.contains("\"model\": \"tts\""));
+    }
+
+    #[test]
+    fn headless_failures_follow_the_crash_service_format() {
+        let mut report = failure_report(
+            "command",
+            &"Could not save the subtitles",
+            &[
+                ("command", "subtitle_save_failed"),
+                ("cause", "Could not save\ndisk full"),
+            ],
+        );
+        report.errors = vec![
+            ReportedError {
+                kind: "Os".to_owned(),
+                message: "disk full".to_owned(),
+            },
+            ReportedError {
+                kind: "std::io::Error".to_owned(),
+                message: "Could not save".to_owned(),
+            },
+        ];
+        let (_, _, body) = headless_event("https://key@sentry.example/42", &report).unwrap();
+        assert_eq!(body["level"], "error");
+        assert_eq!(body["exception"]["values"][0]["type"], "Os");
+        assert_eq!(body["exception"]["values"][1]["mechanism"]["handled"], true);
+        assert_eq!(body["tags"]["command"], "subtitle_save_failed");
+        assert_eq!(
+            body["contexts"]["failure"]["cause"],
+            "Could not save\ndisk full"
+        );
+        assert_eq!(body["fingerprint"], json!(report.fingerprint));
+    }
+
+    #[test]
+    fn reported_errors_carry_their_chain_innermost_first() {
+        let provider = std::io::Error::other(provider_text("Refused: a cat in /home/ana/cat.png"));
+        let error = Err::<(), _>(provider)
+            .map_err(crate::because("Could not make the image"))
+            .unwrap_err();
+        let errors = reported_errors(&error);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(errors[0].message, "«provider text»");
+        assert_eq!(errors[1].message, "Could not make the image");
+        assert_eq!(errors[1].kind, "std::io::Error");
+        assert_eq!(
+            error_kind(&rusqlite::Error::QueryReturnedNoRows),
+            "rusqlite::Error"
+        );
+    }
 
     #[test]
     fn failure_reports_leave_out_quoted_names_and_paths() {

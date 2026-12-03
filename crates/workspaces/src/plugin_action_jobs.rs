@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{MAX_PLUGIN_IO_BYTES, PluginActionScope, WorkspaceStore};
+use crate::{MAX_PLUGIN_IO_BYTES, PluginActionScope, WorkspaceStore, because};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,7 +49,7 @@ impl WorkspaceStore {
         let job_id: Uuid = request
             .id
             .parse()
-            .map_err(|_| io::Error::other("Invalid plugin job ID"))?;
+            .map_err(because("Invalid plugin job ID"))?;
         let id = job_id.to_string();
         let transaction = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)
             .map_err(job_error)?;
@@ -191,10 +191,26 @@ impl WorkspaceStore {
             return Ok(None);
         };
         let input = serde_json::from_str::<Value>(&input).map_err(job_error)?;
-        let (state, result) = match self.invoke_reviewed_plugin_action(&plugin, &action, &digest, workspace_id, &input) {
-                Ok(result) => ("completed", serde_json::to_string(&result).map_err(job_error)?),
-                Err(_) => ("failed", serde_json::json!({"error": "Plugin action could not run for the reviewed package"}).to_string()),
-            };
+        let (state, result) = match self.invoke_reviewed_plugin_action(
+            &plugin,
+            &action,
+            &digest,
+            workspace_id,
+            &input,
+        ) {
+            Ok(result) => (
+                "completed",
+                serde_json::to_string(&result).map_err(job_error)?,
+            ),
+            Err(error) => {
+                crate::report_error(
+                    "plugin_action",
+                    &error,
+                    &[("plugin", &plugin), ("action", &action)],
+                );
+                ("failed", serde_json::json!({"error": "Plugin action could not run for the reviewed package"}).to_string())
+            }
+        };
         self.0
             .execute(
                 "UPDATE plugin_action_jobs SET state = ?4, result = ?5, lease_until = NULL
@@ -218,7 +234,15 @@ fn read_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<PluginActionJob> {
         state: row.get(5)?,
         attempt: row.get(6)?,
         result: result
-            .map(|value| serde_json::from_str(&value).map_err(|_| rusqlite::Error::InvalidQuery))
+            .map(|value| {
+                serde_json::from_str(&value).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        error.into(),
+                    )
+                })
+            })
             .transpose()?,
     })
 }

@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use arrumo_workspaces::{AgentExecutableError, AgentPlugin, AgentSettings};
+use arrumo_workspaces::{
+    AgentExecutableError, AgentPlugin, AgentSettings, OrReport, store_unavailable,
+};
 use serde::Serialize;
 use tauri::State;
 
@@ -13,9 +15,9 @@ pub fn get_agent_settings(
 ) -> Result<AgentSettings, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .agent_settings(workspace_id)
-        .map_err(|_| "agent_settings_failed")
+        .or_report("agent_settings_failed")
 }
 
 #[tauri::command]
@@ -24,13 +26,13 @@ pub fn set_agent_provider(
     provider: Option<String>,
     store: State<'_, Store>,
 ) -> Result<AgentSettings, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     store
         .set_agent_provider(workspace_id, provider.as_deref())
-        .map_err(|_| "agent_settings_save_failed")?;
+        .or_report("agent_settings_save_failed")?;
     store
         .agent_settings(workspace_id)
-        .map_err(|_| "agent_settings_failed")
+        .or_report("agent_settings_failed")
 }
 
 /// Reads the PATH again, so an agent's CLI installed while Arrumo is open can be found.
@@ -78,7 +80,7 @@ pub fn agent_cli_location(
     provider: String,
     store: State<'_, Store>,
 ) -> Result<AgentCliLocation, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     Ok(location(&provider, &store))
 }
 
@@ -90,7 +92,7 @@ pub fn set_agent_cli_path(
     path: Option<String>,
     store: State<'_, Store>,
 ) -> Result<AgentCliLocation, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     store
         .set_agent_executable(&provider, path.as_deref().map(Path::new))
         .map_err(|error| match error {
@@ -107,7 +109,7 @@ pub async fn agent_login_status(
 ) -> Result<arrumo_workspaces::AgentLoginStatus, &'static str> {
     tauri::async_runtime::spawn_blocking(move || arrumo_workspaces::check_agent_login(&provider))
         .await
-        .map_err(|_| "agent_login_check_failed")
+        .or_report("agent_login_check_failed")
 }
 
 #[tauri::command]
@@ -117,7 +119,7 @@ pub fn open_agent_setup_guide(provider: String, app: tauri::AppHandle) -> Result
     let plugin = arrumo_workspaces::agent_plugin(&provider).ok_or("agent_plugin_unavailable")?;
     app.opener()
         .open_url(&plugin.setup_url, None::<&str>)
-        .map_err(|_| "agent_setup_guide_failed")
+        .or_report("agent_setup_guide_failed")
 }
 
 #[tauri::command]
@@ -126,7 +128,7 @@ pub fn list_agent_plugins(
 ) -> Result<Vec<&'static AgentPlugin>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .active_agent_plugins()
-        .map_err(|_| "agent_plugins_failed")
+        .or_report("agent_plugins_failed")
 }

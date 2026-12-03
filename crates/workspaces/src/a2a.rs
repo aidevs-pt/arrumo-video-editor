@@ -103,7 +103,10 @@ pub fn serve_a2a(
                                 Ok(mut store) => {
                                     (200, dispatch(&mut store, &path, version.as_deref(), &body))
                                 }
-                                Err(_) => (503, json!({"error": "Workspace store unavailable"})),
+                                Err(error) => {
+                                    crate::report_error("a2a", &error, &[]);
+                                    (503, json!({"error": "Workspace store unavailable"}))
+                                }
                             };
                             respond(request, status, response);
                         }));

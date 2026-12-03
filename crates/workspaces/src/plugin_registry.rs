@@ -512,8 +512,9 @@ impl WorkspaceStore {
         }
         let mut body = Vec::new();
         response.take(1024 * 1024).read_to_end(&mut body)?;
-        let release: GithubRelease = serde_json::from_slice(&body)
-            .map_err(|_| invalid_registry("Could not read the release from GitHub"))?;
+        let release: GithubRelease = serde_json::from_slice(&body).map_err(crate::caused(
+            invalid_registry("Could not read the release from GitHub"),
+        ))?;
         let asset = plugin_asset(&release.assets)?;
         if asset.size > 16 * 1024 * 1024 {
             return Err(invalid_registry("The plugin package is over 16 MiB").into());
@@ -523,8 +524,9 @@ impl WorkspaceStore {
             .as_deref()
             .and_then(|digest| digest.strip_prefix("sha256:"))
             .filter(|digest| valid_sha256(digest));
-        let url = reqwest::Url::parse(&asset.browser_download_url)
-            .map_err(|_| invalid_registry("Invalid plugin download address"))?;
+        let url = reqwest::Url::parse(&asset.browser_download_url).map_err(crate::caused(
+            invalid_registry("Invalid plugin download address"),
+        ))?;
         if url.host_str() != Some("github.com")
             || !url
                 .path()

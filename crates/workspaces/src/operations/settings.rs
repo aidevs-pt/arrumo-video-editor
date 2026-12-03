@@ -4,8 +4,8 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
 use crate::{
-    RegistryRelease, THIRD_PARTY_PLUGIN_NOTICE, WorkspaceStore, fetch_plugin_registry,
-    read_plugin_registry,
+    OrReport, RegistryRelease, THIRD_PARTY_PLUGIN_NOTICE, WorkspaceStore, fetch_plugin_registry,
+    read_plugin_registry, refused,
 };
 
 #[derive(Deserialize)]
@@ -258,54 +258,54 @@ pub(super) fn call(
             store
                 .plugin_settings(&args.plugin_id, args.workspace_id)
                 .map(|settings| json!({"settings": settings}))
-                .map_err(|_| "Could not read plugin settings")
+                .or_report("Could not read plugin settings")
         }),
         "set_plugin_setting" => parse(arguments).and_then(|args: ValueInput| {
             store
                 .set_plugin_setting(&args.plugin_id, &args.setting_id, args.workspace_id, Some(&args.value))
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save plugin setting. Check its declaration, scope and value type")
+                .or_report("Could not save plugin setting. Check its declaration, scope and value type")
         }),
         "clear_plugin_setting" => parse(arguments).and_then(|args: SettingInput| {
             store
                 .set_plugin_setting(&args.plugin_id, &args.setting_id, args.workspace_id, None)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not clear plugin setting")
+                .or_report("Could not clear plugin setting")
         }),
         "get_preview_settings" if arguments.is_empty() => store
             .preview_settings()
             .map(|settings| json!({"settings": settings}))
-            .map_err(|_| "Could not read preview settings"),
+            .or_report("Could not read preview settings"),
         "get_preview_settings" => Err("Unexpected preview settings arguments"),
         "set_preview_max_edge" => parse(arguments).and_then(|args: PreviewInput| {
             let max_edge = serde_json::from_value::<Option<u32>>(args.max_edge)
-                .map_err(|_| "Expected an integer preview edge or null")?;
+                .map_err(refused("Expected an integer preview edge or null"))?;
             store
                 .set_preview_max_edge(max_edge)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save preview edge. Use 144 to 2160 pixels or null")
+                .or_report("Could not save preview edge. Use 144 to 2160 pixels or null")
         }),
         "get_media_order_limits" if arguments.is_empty() => store
             .media_order_limits()
             .map(|limits| json!({"limits": limits}))
-            .map_err(|_| "Could not read media order limits"),
+            .or_report("Could not read media order limits"),
         "get_media_order_limits" => Err("This tool takes no arguments"),
         "set_media_order_limits" => parse(arguments).and_then(|args: MediaLimitsInput| {
             store
                 .set_media_order_limits(args.max_media, args.max_clips)
                 .map(|limits| json!({"limits": limits}))
-                .map_err(|_| "Could not save the limits. Use 0 to 50, with clips no more than pieces")
+                .or_report("Could not save the limits. Use 0 to 50, with clips no more than pieces")
         }),
         "get_storage_settings" if arguments.is_empty() => store
             .storage_settings()
             .map(|settings| json!({"settings": settings}))
-            .map_err(|_| "Could not read storage settings"),
+            .or_report("Could not read storage settings"),
         "get_storage_settings" => Err("This tool takes no arguments"),
         "set_storage_settings" => parse(arguments).and_then(|settings: crate::StorageSettings| {
             store
                 .apply_storage_settings(database, &settings)
                 .map(|settings| json!({"settings": settings}))
-                .map_err(|_| "Could not save storage settings")
+                .or_report("Could not save storage settings")
         }),
         "get_canvas_renderer" | "install_canvas_renderer" | "remove_canvas_renderer"
             if !arguments.is_empty() =>
@@ -315,19 +315,19 @@ pub(super) fn call(
         "get_canvas_renderer" => store
             .canvas_status()
             .map(|status| json!({"canvas": status}))
-            .map_err(|_| "Could not read the canvas renderer"),
+            .or_report("Could not read the canvas renderer"),
         "install_canvas_renderer" => store
             .install_canvas_browser()
             .map(|status| json!({"canvas": status}))
-            .map_err(|_| "Could not download the canvas browser. Check the connection and that a canvas renderer plugin is on"),
+            .or_report("Could not download the canvas browser. Check the connection and that a canvas renderer plugin is on"),
         "remove_canvas_renderer" => store
             .remove_canvas_browser()
             .map(|status| json!({"canvas": status}))
-            .map_err(|_| "Could not remove the canvas browser"),
+            .or_report("Could not remove the canvas browser"),
         "list_plugin_catalog" if arguments.is_empty() => store
             .plugin_catalog()
             .map(|plugins| json!({"plugins": plugins}))
-            .map_err(|_| "Could not list plugin catalog"),
+            .or_report("Could not list plugin catalog"),
         "list_plugin_catalog" => Err("Unexpected plugin catalog arguments"),
         "set_plugin_active" => parse(arguments).and_then(|args: ActivationInput| {
             store
@@ -339,49 +339,49 @@ pub(super) fn call(
                 })
         }),
         "get_provider_usage" => serde_json::from_value::<UsageInput>(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid usage arguments")
+            .map_err(refused("Invalid usage arguments"))
             .and_then(|args| {
                 store
                     .provider_usage(args.workspace_id)
                     .map(|usage| json!({"providers": usage}))
-                    .map_err(|_| "Could not read provider usage")
+                    .or_report("Could not read provider usage")
             }),
         "get_plugin_credential_status" => parse(arguments).and_then(|args: SettingInput| {
             store
                 .plugin_credential_status(&args.plugin_id, &args.setting_id, args.workspace_id)
                 .map(|status| json!({"status": status}))
-                .map_err(|_| "Could not check credential status")
+                .or_report("Could not check credential status")
         }),
         "clear_plugin_credential" => parse(arguments).and_then(|args: SettingInput| {
             store
                 .set_plugin_credential(&args.plugin_id, &args.setting_id, args.workspace_id, None)
                 .map(|()| json!({"cleared": true}))
-                .map_err(|_| "Could not clear plugin credential. Check the setting, scope and credential store")
+                .or_report("Could not clear plugin credential. Check the setting, scope and credential store")
         }),
         "list_plugin_context_requests" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .plugin_context_requests(args.workspace_id)
                 .map(|requests| json!({"requests": requests}))
-                .map_err(|_| "Could not list workspace context requests")
+                .or_report("Could not list workspace context requests")
         }),
         "apply_reviewed_plugin_context_grant" => parse(arguments).and_then(|args: ContextGrantInput| {
             store
                 .apply_reviewed_plugin_context_grant(&args.plugin_id, args.workspace_id, &args.package_sha256, args.allowed)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not change context grant. Check workspace, package digest and requested permission")
+                .or_report("Could not change context grant. Check workspace, package digest and requested permission")
         }),
         "install_plugin_zip" => parse(arguments).and_then(|args: PackageInput| {
             let archive = open_local_file(&args.source)?;
             store
                 .install_verified_plugin_zip(archive, &args.package_sha256)
                 .map(|plugin| json!({"plugin": plugin, "notice": THIRD_PARTY_PLUGIN_NOTICE}))
-                .map_err(|_| "Could not install plugin ZIP. Check the package and expected digest")
+                .or_report("Could not install plugin ZIP. Check the package and expected digest")
         }),
         "install_plugin_from_repository" => parse(arguments).and_then(|args: RepositoryInput| {
             store
                 .install_plugin_from_repository(&args.repository, Some(&args.package_sha256))
                 .map(|plugin| json!({"plugin": plugin, "notice": THIRD_PARTY_PLUGIN_NOTICE}))
-                .map_err(|_| "Could not install the plugin. Check the repository address, its latest release and the expected digest")
+                .or_report("Could not install the plugin. Check the repository address, its latest release and the expected digest")
         }),
         "install_plugin_release_from_snapshot" | "update_plugin_release_from_snapshot" => {
             parse(arguments).and_then(|args: RegistryPackageInput| {
@@ -394,18 +394,18 @@ pub(super) fn call(
                 };
                 result
                     .map(|plugin| json!({"plugin": plugin, "notice": THIRD_PARTY_PLUGIN_NOTICE}))
-                    .map_err(|_| "Could not register plugin release. Check the registry, version, and package")
+                    .or_report("Could not register plugin release. Check the registry, version, and package")
             })
         }
         "fetch_plugin_registry" => parse(arguments).and_then(|args: RegistryUrlInput| {
             fetch_plugin_registry(&args.catalog_url)
                 .map(|registry| json!({"registry": registry}))
-                .map_err(|_| "Could not fetch HTTPS plugin registry")
+                .or_report("Could not fetch HTTPS plugin registry")
         }),
         "read_plugin_registry_snapshot" => parse(arguments).and_then(|args: RegistryFileInput| {
             read_plugin_registry(open_local_file(&args.catalog)?)
                 .map(|registry| json!({"registry": registry}))
-                .map_err(|_| "Could not read plugin registry snapshot")
+                .or_report("Could not read plugin registry snapshot")
         }),
         "install_reviewed_plugin_release" | "update_reviewed_plugin_release" => {
             parse(arguments).and_then(|args: ReviewedReleaseInput| {
@@ -416,14 +416,14 @@ pub(super) fn call(
                 };
                 result
                     .map(|plugin| json!({"plugin": plugin, "notice": THIRD_PARTY_PLUGIN_NOTICE}))
-                    .map_err(|_| "Could not register reviewed release. Check the registry, repository, metadata and installed version")
+                    .or_report("Could not register reviewed release. Check the registry, repository, metadata and installed version")
             })
         }
         "remove_reviewed_plugin_package" => parse(arguments).and_then(|args: RemovePackageInput| {
             store
                 .remove_reviewed_plugin_package(&args.plugin_id, &args.package_sha256)
                 .map(|removed| json!({"removed": removed}))
-                .map_err(|_| "Could not remove plugin package")
+                .or_report("Could not remove plugin package")
         }),
         _ => return None,
     })
@@ -431,7 +431,7 @@ pub(super) fn call(
 
 fn parse<T: DeserializeOwned>(arguments: &Map<String, Value>) -> Result<T, &'static str> {
     serde_json::from_value(Value::Object(arguments.clone()))
-        .map_err(|_| "Invalid settings arguments")
+        .map_err(refused("Invalid settings arguments"))
 }
 
 fn open_local_file(source: &str) -> Result<File, &'static str> {
@@ -442,7 +442,7 @@ fn open_local_file(source: &str) -> Result<File, &'static str> {
     if !path.metadata().is_ok_and(|metadata| metadata.is_file()) {
         return Err("Source must be a regular file");
     }
-    File::open(path).map_err(|_| "Could not open local source")
+    File::open(path).or_report("Could not open local source")
 }
 
 #[derive(Deserialize)]

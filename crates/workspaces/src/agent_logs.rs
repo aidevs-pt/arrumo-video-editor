@@ -143,7 +143,7 @@ fn status(result: &Result<Value, AgentRunError>) -> &'static str {
         Ok(_) => "succeeded",
         Err(AgentRunError::TimedOut) => "timed_out",
         Err(AgentRunError::Unavailable | AgentRunError::Unsupported) => "unavailable",
-        Err(AgentRunError::Failed(_)) => "failed",
+        Err(AgentRunError::Failed(_) | AgentRunError::Broke(..)) => "failed",
     }
 }
 

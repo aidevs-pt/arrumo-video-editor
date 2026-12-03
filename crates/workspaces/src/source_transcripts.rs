@@ -8,7 +8,7 @@ use std::{error::Error, fs, io, path::Path, process::Stdio};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use crate::{TranscriptWord, WorkspaceStore, asset_path, asset_root};
+use crate::{TranscriptWord, WorkspaceStore, asset_path, asset_root, because};
 
 /// 15 minutes of 16 kHz mono PCM stays below the transcription upload limit.
 const CHUNK_SECONDS: f64 = 900.0;
@@ -317,7 +317,7 @@ pub(crate) fn media_duration(path: &Path) -> io::Result<f64> {
     let duration: f64 = String::from_utf8_lossy(&output.stdout)
         .trim()
         .parse()
-        .map_err(|_| io::Error::other("Could not read the clip duration"))?;
+        .map_err(because("Could not read the clip duration"))?;
     if !output.status.success() || !duration.is_finite() || duration < 0.0 {
         return Err(io::Error::other("Could not read the clip duration"));
     }

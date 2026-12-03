@@ -7,7 +7,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{PluginCode, PluginPackageInfo, PluginSetting, RegistryReleaseSource, WorkspaceStore};
+use crate::{
+    OrReport, PluginCode, PluginPackageInfo, PluginSetting, RegistryReleaseSource, WorkspaceStore,
+};
 
 pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 18] = [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
@@ -1060,25 +1062,25 @@ pub(crate) fn bundled_package(id: &str) -> Result<Option<BundledPackage>, &'stat
                     .map(|bytes| {
                         use crate::plugin_package::{package_sha256, read_package_manifest};
 
-                        let manifest = read_package_manifest(bytes)
-                            .map_err(|_| "Invalid bundled plugin ZIP")?;
+                        let manifest =
+                            read_package_manifest(bytes).or_report("Invalid bundled plugin ZIP")?;
                         let packaged: serde_json::Value = serde_json::from_slice(&manifest)
-                            .map_err(|_| "Invalid bundled package manifest")?;
+                            .or_report("Invalid bundled package manifest")?;
                         let checkout: serde_json::Value =
                             serde_json::from_slice(source.manifest)
-                                .map_err(|_| "Invalid bundled checkout manifest")?;
+                                .or_report("Invalid bundled checkout manifest")?;
                         if packaged != checkout {
                             return Err("Bundled package manifest differs from the checkout");
                         }
                         Ok(PluginPackageInfo {
                             sha256: package_sha256(bytes)
-                                .map_err(|_| "Could not hash bundled package")?,
+                                .or_report("Could not hash bundled package")?,
                             byte_length: bytes.len() as i64,
                             release: source
                                 .release
                                 .map(serde_json::from_str)
                                 .transpose()
-                                .map_err(|_| "Invalid bundled release provenance")?,
+                                .or_report("Invalid bundled release provenance")?,
                         })
                     })
                     .transpose()

@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs::File};
 
-use arrumo_workspaces::{CatalogPlugin, WorkspaceStore};
+use arrumo_workspaces::{CatalogPlugin, OrReport, WorkspaceStore, refused, store_unavailable};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -10,9 +10,9 @@ use crate::Store;
 pub fn list_plugin_catalog(store: State<'_, Store>) -> Result<Vec<CatalogPlugin>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_catalog()
-        .map_err(|_| "plugin_catalog_failed")
+        .or_report("plugin_catalog_failed")
 }
 
 /// Turns a plugin on or off for the whole app. Errors are codes the interface translates.
@@ -25,7 +25,7 @@ pub fn set_plugin_active(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_plugin_active(&plugin_id, active)
         .map_err(|error| {
             arrumo_workspaces::plugin_activation_refusal_code(error.as_ref())
@@ -56,9 +56,9 @@ pub fn pending_plugin_tour(
 ) -> Result<Vec<arrumo_workspaces::TourStop>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .pending_plugin_tour()
-        .map_err(|_| "plugin_tour_failed")
+        .or_report("plugin_tour_failed")
 }
 
 #[tauri::command]
@@ -68,18 +68,18 @@ pub fn plugin_tour(
 ) -> Result<Vec<arrumo_workspaces::TourStop>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_tour(&ids)
-        .map_err(|_| "plugin_tour_failed")
+        .or_report("plugin_tour_failed")
 }
 
 #[tauri::command]
 pub fn finish_plugin_tour(ids: Vec<String>, store: State<'_, Store>) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .mark_plugins_introduced(&ids)
-        .map_err(|_| "plugin_tour_failed")
+        .or_report("plugin_tour_failed")
 }
 
 #[tauri::command]
@@ -97,21 +97,21 @@ pub async fn import_plugin_package(
         else {
             return Ok(None);
         };
-        let source = source.into_path().map_err(|_| "plugin_import_failed")?;
-        let file = File::open(source).map_err(|_| "plugin_import_failed")?;
+        let source = source.into_path().or_report("plugin_import_failed")?;
+        let file = File::open(source).or_report("plugin_import_failed")?;
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .install_plugin_zip(file)
             .map(Some)
-            .map_err(|_| "plugin_import_failed")
+            .or_report("plugin_import_failed")
     })
     .await
-    .map_err(|_| "plugin_import_failed")?
+    .or_report("plugin_import_failed")?
 }
 
 #[tauri::command]
@@ -123,10 +123,10 @@ pub async fn install_plugin_repository(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable").map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable").map_err(str::to_owned)?
             .install_plugin_from_repository(&repository, None)
             .map_err(|error| match error.downcast_ref::<std::io::Error>() {
                 Some(error) if error.kind() == std::io::ErrorKind::InvalidData => error.to_string(),
@@ -134,16 +134,16 @@ pub async fn install_plugin_repository(
             })
     })
     .await
-    .map_err(|_| "plugin_import_failed".to_owned())?
+    .or_report("plugin_import_failed").map_err(str::to_owned)?
 }
 
 #[tauri::command]
 pub fn remove_plugin_package(id: String, store: State<'_, Store>) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .remove_installed_plugin_manifest(&id)
-        .map_err(|_| "plugin_remove_failed")
+        .or_report("plugin_remove_failed")
 }
 
 #[derive(serde::Serialize)]
@@ -161,13 +161,13 @@ pub async fn browse_plugin_registry(
 ) -> Result<RegistryListing, &'static str> {
     tauri::async_runtime::spawn_blocking(move || {
         let registry = arrumo_workspaces::fetch_plugin_registry(&catalog_url)
-            .map_err(|_| "plugin_registry_failed")?;
+            .or_report("plugin_registry_failed")?;
         let installed = app
             .state::<Store>()
             .lock()
-            .map_err(|_| "store_unavailable")?
+            .map_err(store_unavailable)?
             .plugin_catalog()
-            .map_err(|_| "plugin_catalog_failed")?;
+            .or_report("plugin_catalog_failed")?;
         let update_versions = installed
             .into_iter()
             .filter_map(|plugin| {
@@ -184,7 +184,7 @@ pub async fn browse_plugin_registry(
         })
     })
     .await
-    .map_err(|_| "plugin_registry_failed")?
+    .or_report("plugin_registry_failed")?
 }
 
 #[tauri::command]
@@ -200,9 +200,9 @@ pub async fn install_registry_plugin(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(database).or_report("store_unavailable")?;
         if update {
             store.update_reviewed_plugin_release(&catalog_url, &id, &repository, &release)
         } else {
@@ -214,10 +214,10 @@ pub async fn install_registry_plugin(
                 &release,
             )
         }
-        .map_err(|_| "plugin_registry_install_failed")
+        .or_report("plugin_registry_install_failed")
     })
     .await
-    .map_err(|_| "plugin_registry_install_failed")?
+    .or_report("plugin_registry_install_failed")?
 }
 
 /// Opens the help page an installed plugin declares for one of its settings. The address comes
@@ -233,9 +233,9 @@ pub fn open_plugin_setting_help(
 
     let url = store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_catalog()
-        .map_err(|_| "plugin_catalog_failed")?
+        .or_report("plugin_catalog_failed")?
         .into_iter()
         .find(|plugin| plugin.manifest.id == plugin_id)
         .and_then(|plugin| {
@@ -247,7 +247,7 @@ pub fn open_plugin_setting_help(
         .ok_or("plugin_setting_help_missing")?;
     app.opener()
         .open_url(url, None::<&str>)
-        .map_err(|_| "plugin_setting_help_failed")
+        .or_report("plugin_setting_help_failed")
 }
 
 /// Opens a web link from app content, such as Markdown, in the system browser.
@@ -255,7 +255,7 @@ pub fn open_plugin_setting_help(
 pub fn open_external_link(app: AppHandle, url: String) -> Result<(), &'static str> {
     use tauri_plugin_opener::OpenerExt;
 
-    let parsed = tauri::Url::parse(&url).map_err(|_| "external_link_invalid")?;
+    let parsed = tauri::Url::parse(&url).map_err(refused("external_link_invalid"))?;
     if !matches!(parsed.scheme(), "https" | "http")
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
@@ -266,17 +266,17 @@ pub fn open_external_link(app: AppHandle, url: String) -> Result<(), &'static st
     }
     app.opener()
         .open_url(parsed.as_str(), None::<&str>)
-        .map_err(|_| "external_link_failed")
+        .or_report("external_link_failed")
 }
 
 #[tauri::command]
 pub fn open_plugin_repository(app: AppHandle, url: String) -> Result<(), &'static str> {
     use tauri_plugin_opener::OpenerExt;
 
-    arrumo_workspaces::validate_registry_url(&url).map_err(|_| "plugin_repository_failed")?;
+    arrumo_workspaces::validate_registry_url(&url).or_report("plugin_repository_failed")?;
     app.opener()
         .open_url(url, None::<&str>)
-        .map_err(|_| "plugin_repository_failed")
+        .or_report("plugin_repository_failed")
 }
 
 #[derive(serde::Serialize)]
@@ -294,10 +294,10 @@ pub fn read_plugin_settings(
     workspace_id: Option<i64>,
     store: State<'_, Store>,
 ) -> Result<BTreeMap<String, EditablePluginSetting>, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     let settings = store
         .plugin_settings(&plugin_id, workspace_id)
-        .map_err(|_| "plugin_settings_load_failed")?;
+        .or_report("plugin_settings_load_failed")?;
     Ok(settings
         .into_iter()
         .map(|(key, state)| {
@@ -328,12 +328,12 @@ pub fn write_plugin_setting(
         .as_deref()
         .map(serde_json::from_str)
         .transpose()
-        .map_err(|_| "plugin_setting_invalid")?;
+        .map_err(refused("plugin_setting_invalid"))?;
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_plugin_setting(&plugin_id, &setting_id, workspace_id, value.as_ref())
-        .map_err(|_| "plugin_setting_save_failed")
+        .or_report("plugin_setting_save_failed")
 }
 
 #[tauri::command]
@@ -347,10 +347,10 @@ pub async fn read_plugin_credential_status(
         let store = open_app_workspace_store(&app)?;
         store
             .plugin_credential_status(&plugin_id, &setting_id, workspace_id)
-            .map_err(|_| "plugin_credential_status_failed")
+            .or_report("plugin_credential_status_failed")
     })
     .await
-    .map_err(|_| "plugin_credential_status_failed")?
+    .or_report("plugin_credential_status_failed")?
 }
 
 #[tauri::command]
@@ -366,22 +366,22 @@ pub async fn write_plugin_credential(
         let store = open_app_workspace_store(&app)?;
         store
             .set_plugin_credential(&plugin_id, &setting_id, workspace_id, secret)
-            .map_err(|_| "plugin_credential_save_failed")?;
+            .or_report("plugin_credential_save_failed")?;
         store
             .plugin_credential_status(&plugin_id, &setting_id, workspace_id)
-            .map_err(|_| "plugin_credential_status_failed")
+            .or_report("plugin_credential_status_failed")
     })
     .await
-    .map_err(|_| "plugin_credential_save_failed")?
+    .or_report("plugin_credential_save_failed")?
 }
 
 fn open_app_workspace_store(app: &AppHandle) -> Result<WorkspaceStore, &'static str> {
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
-    WorkspaceStore::open(database).map_err(|_| "store_unavailable")
+    WorkspaceStore::open(database).or_report("store_unavailable")
 }
 
 #[tauri::command]
@@ -391,9 +391,9 @@ pub fn list_provider_preferences(
 ) -> Result<BTreeMap<String, arrumo_workspaces::ProviderPreferences>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_provider_preferences(workspace_id)
-        .map_err(|_| "provider_preferences_failed")
+        .or_report("provider_preferences_failed")
 }
 
 /// Saves the order providers are tried in for one capability; `None` returns to the inherited order.
@@ -404,13 +404,13 @@ pub fn write_provider_preferences(
     order: Option<Vec<String>>,
     store: State<'_, Store>,
 ) -> Result<BTreeMap<String, arrumo_workspaces::ProviderPreferences>, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     store
         .set_provider_preferences(&capability, workspace_id, order.as_deref())
-        .map_err(|_| "provider_preferences_invalid")?;
+        .map_err(refused("provider_preferences_invalid"))?;
     store
         .list_provider_preferences(workspace_id)
-        .map_err(|_| "provider_preferences_failed")
+        .or_report("provider_preferences_failed")
 }
 
 #[tauri::command]
@@ -420,9 +420,9 @@ pub fn list_plugin_surfaces(
 ) -> Result<Vec<arrumo_workspaces::InstalledPluginSurface>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_surfaces(placement)
-        .map_err(|_| "plugin_surface_list_failed")
+        .or_report("plugin_surface_list_failed")
 }
 
 pub fn serve_plugin_surface(
@@ -482,9 +482,9 @@ pub fn list_plugin_context_requests(
 ) -> Result<Vec<arrumo_workspaces::PluginContextRequest>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_context_requests(workspace_id)
-        .map_err(|_| "plugin_grants_load_failed")
+        .or_report("plugin_grants_load_failed")
 }
 
 #[tauri::command]
@@ -497,9 +497,9 @@ pub fn apply_plugin_context_grant(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .apply_reviewed_plugin_context_grant(&plugin_id, workspace_id, &package_sha256, allowed)
-        .map_err(|_| "plugin_grant_write_failed")
+        .or_report("plugin_grant_write_failed")
 }
 
 #[tauri::command]
@@ -512,9 +512,9 @@ pub fn read_plugin_surface_context(
 ) -> Result<Option<String>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_surface_context(&plugin_id, &surface_id, &package_sha256, workspace_id)
-        .map_err(|_| "plugin_surface_context_unavailable")
+        .or_report("plugin_surface_context_unavailable")
 }
 
 #[tauri::command]
@@ -524,9 +524,9 @@ pub fn list_plugin_actions(
 ) -> Result<Vec<arrumo_workspaces::InstalledPluginAction>, &'static str> {
     let actions = store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .plugin_actions()
-        .map_err(|_| "plugin_action_list_failed")?;
+        .or_report("plugin_action_list_failed")?;
     let scope = if workspace_id.is_some() {
         arrumo_workspaces::PluginActionScope::Workspace
     } else {
@@ -550,7 +550,8 @@ pub async fn invoke_reviewed_plugin_action(
     if input_json.len() > arrumo_workspaces::MAX_PLUGIN_IO_BYTES {
         return Err("plugin_action_input_invalid");
     }
-    let input = serde_json::from_str(&input_json).map_err(|_| "plugin_action_input_invalid")?;
+    let input =
+        serde_json::from_str(&input_json).map_err(refused("plugin_action_input_invalid"))?;
     tauri::async_runtime::spawn_blocking(move || {
         let output = open_app_workspace_store(&app)?
             .invoke_reviewed_plugin_action(
@@ -560,11 +561,11 @@ pub async fn invoke_reviewed_plugin_action(
                 workspace_id,
                 &input,
             )
-            .map_err(|_| "plugin_action_failed")?;
-        serde_json::to_string_pretty(&output).map_err(|_| "plugin_action_failed")
+            .or_report("plugin_action_failed")?;
+        serde_json::to_string_pretty(&output).or_report("plugin_action_failed")
     })
     .await
-    .map_err(|_| "plugin_action_failed")?
+    .or_report("plugin_action_failed")?
 }
 
 #[derive(serde::Deserialize)]
@@ -593,16 +594,16 @@ pub async fn queue_plugin_action_job(
         action_id: request.action_id,
         package_sha256: request.package_sha256,
         input: serde_json::from_str(&request.input_json)
-            .map_err(|_| "plugin_action_input_invalid")?,
+            .map_err(refused("plugin_action_input_invalid"))?,
     };
     tauri::async_runtime::spawn_blocking(move || {
         open_app_workspace_store(&app)?
             .queue_plugin_action_job(&request)
             .map(|_| ())
-            .map_err(|_| "plugin_action_queue_failed")
+            .or_report("plugin_action_queue_failed")
     })
     .await
-    .map_err(|_| "plugin_action_queue_failed")?
+    .or_report("plugin_action_queue_failed")?
 }
 
 #[tauri::command]
@@ -613,13 +614,13 @@ pub async fn list_plugin_action_jobs(
     tauri::async_runtime::spawn_blocking(move || {
         open_app_workspace_store(&app)?
             .list_plugin_action_jobs(workspace_id)
-            .map_err(|_| "plugin_action_job_list_failed")?
+            .or_report("plugin_action_job_list_failed")?
             .into_iter()
             .map(desktop_job)
             .collect()
     })
     .await
-    .map_err(|_| "plugin_action_job_list_failed")?
+    .or_report("plugin_action_job_list_failed")?
 }
 
 #[tauri::command]
@@ -628,22 +629,22 @@ pub async fn process_plugin_action_job(
     workspace_id: Option<i64>,
     id: String,
 ) -> Result<serde_json::Value, &'static str> {
-    let id = id.parse().map_err(|_| "plugin_action_job_invalid")?;
+    let id = id.parse().map_err(refused("plugin_action_job_invalid"))?;
     tauri::async_runtime::spawn_blocking(move || {
         open_app_workspace_store(&app)?
             .process_plugin_action_job(workspace_id, id)
-            .map_err(|_| "plugin_action_job_failed")
+            .or_report("plugin_action_job_failed")
             .and_then(desktop_job)
     })
     .await
-    .map_err(|_| "plugin_action_job_failed")?
+    .or_report("plugin_action_job_failed")?
 }
 
 fn desktop_job(job: arrumo_workspaces::PluginActionJob) -> Result<serde_json::Value, &'static str> {
-    let mut value = serde_json::to_value(job).map_err(|_| "plugin_action_job_failed")?;
+    let mut value = serde_json::to_value(job).or_report("plugin_action_job_failed")?;
     if matches!(value["state"].as_str(), Some("completed" | "failed")) {
-        let serialized = serde_json::to_string_pretty(&value["result"])
-            .map_err(|_| "plugin_action_job_failed")?;
+        let serialized =
+            serde_json::to_string_pretty(&value["result"]).or_report("plugin_action_job_failed")?;
         value["result"] = serde_json::Value::String(serialized);
     }
     Ok(value)
@@ -655,9 +656,9 @@ pub fn get_canvas_renderer(
 ) -> Result<arrumo_workspaces::CanvasStatus, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .canvas_status()
-        .map_err(|_| "canvas_status_failed")
+        .or_report("canvas_status_failed")
 }
 
 /// Downloads or removes the canvas browser off the shared store, since a download takes minutes.
@@ -673,19 +674,19 @@ async fn change_canvas_renderer(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| failed)?
+        .or_report(failed)?
         .join("workspaces.sqlite");
     tauri::async_runtime::spawn_blocking(move || {
-        let store = WorkspaceStore::open(&database).map_err(|_| failed)?;
+        let store = WorkspaceStore::open(&database).or_report(failed)?;
         if install {
             store.install_canvas_browser()
         } else {
             store.remove_canvas_browser()
         }
-        .map_err(|_| failed)
+        .or_report(failed)
     })
     .await
-    .map_err(|_| failed)?
+    .or_report(failed)?
 }
 
 #[tauri::command]

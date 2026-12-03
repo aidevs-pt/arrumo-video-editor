@@ -2,6 +2,7 @@
 //! address on the provider's host, poll it with the credential, then download the finished file
 //! from its HTTPS address without the credential.
 
+use crate::because;
 use std::{
     io::{self, Read},
     time::{Duration, Instant},
@@ -92,11 +93,11 @@ pub(crate) fn read_json(response: reqwest::blocking::Response, what: &str) -> io
     response
         .take(MAX_STATUS_BYTES + 1)
         .read_to_end(&mut text)
-        .map_err(|_| io::Error::other(format!("Could not read the {what}")))?;
+        .map_err(because(format!("Could not read the {what}")))?;
     if text.len() as u64 > MAX_STATUS_BYTES {
         return Err(io::Error::other(format!("The {what} is too large")));
     }
-    serde_json::from_slice(&text).map_err(|_| io::Error::other(format!("The {what} is not JSON")))
+    serde_json::from_slice(&text).map_err(because(format!("The {what} is not JSON")))
 }
 
 /// Polls a submitted job until it completes, fails or times out, then downloads its output.
@@ -135,7 +136,7 @@ pub(crate) fn await_output(
                 .get(&status_url)
                 .header(credential.0.clone(), credential.1.clone())
                 .send()
-                .map_err(|_| io::Error::other(format!("The {what} status request failed")))?,
+                .map_err(because(format!("The {what} status request failed")))?,
             &format!("{what} status"),
         )?;
         let state = answer
@@ -170,10 +171,12 @@ pub(crate) fn await_output(
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(300))
         .build()
-        .map_err(|_| io::Error::other("Could not initialize the download transport"))?
+        .map_err(because("Could not initialize the download transport"))?
         .get(&output_url)
         .send()
-        .map_err(|_| io::Error::other(format!("The finished {what} could not be downloaded")))?;
+        .map_err(because(format!(
+            "The finished {what} could not be downloaded"
+        )))?;
     if !download.status().is_success() {
         return Err(io::Error::other(format!(
             "The {what} download returned HTTP {}",
@@ -184,7 +187,9 @@ pub(crate) fn await_output(
     download
         .take(max_bytes + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| io::Error::other(format!("The finished {what} could not be downloaded")))?;
+        .map_err(because(format!(
+            "The finished {what} could not be downloaded"
+        )))?;
     if bytes.is_empty() || bytes.len() as u64 > max_bytes {
         return Err(io::Error::other(format!("The {what} size is invalid")));
     }

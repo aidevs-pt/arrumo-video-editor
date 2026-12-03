@@ -3,7 +3,7 @@ use std::{borrow::Cow, path::Path};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::WorkspaceStore;
+use crate::{OrReport, WorkspaceStore};
 
 mod app_data;
 mod argument_check;
@@ -118,11 +118,11 @@ fn invoke_static(
         "list_workspaces" if arguments.is_empty() => store
             .list()
             .map(|workspaces| json!({"workspaces": workspaces}))
-            .map_err(|_| "Could not list workspaces"),
+            .or_report("Could not list workspaces"),
         "list_plugin_actions" if arguments.is_empty() => store
             .plugin_actions()
             .map(|actions| json!({"actions": actions}))
-            .map_err(|_| "Could not list plugin actions"),
+            .or_report("Could not list plugin actions"),
         "list_workspaces" | "list_plugin_actions" => Err("This tool takes no arguments"),
         "invoke_plugin_action" => {
             let arguments: ActionArguments = match serde_json::from_value(Value::Object(arguments))
@@ -137,7 +137,7 @@ fn invoke_static(
                 &arguments.plugin_id, &arguments.action_id, &arguments.package_sha256,
                 arguments.workspace_id, &arguments.input,
             ).map(|output| json!({"output": output}))
-             .map_err(|_| "Plugin action could not run. Check the installed revision, scope and permissions")
+             .or_report("Plugin action could not run. Check the installed revision, scope and permissions")
         }
         _ => assets::call(store, database, name, &arguments)
             .or_else(|| jobs::call(store, name, &arguments))

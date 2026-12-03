@@ -34,8 +34,12 @@ fn read_plugin_invocation_input() -> Result<serde_json::Value, Box<dyn Error>> {
             io::Error::new(io::ErrorKind::InvalidInput, "Plugin input exceeds 64 KiB").into(),
         );
     }
-    serde_json::from_slice(&input).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidInput, "Expected JSON plugin input").into()
+    serde_json::from_slice(&input).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            arrumo_workspaces::Failed::new("Expected JSON plugin input", error),
+        )
+        .into()
     })
 }
 
@@ -272,6 +276,13 @@ fn with_database(
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let result = run();
+    // A failure reported on the way out still needs to leave before the process ends.
+    arrumo_workspaces::flush_reports(std::time::Duration::from_secs(3));
+    result
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
     if env::var_os(arrumo_workspaces::AGENT_RUN_MARK).is_some() {
         return Err(
             "Arrumo's own agent runs can't drive Arrumo. Use the review screens in the app".into(),
@@ -290,6 +301,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         {
             *database = folder.join(name).into_os_string();
         }
+    }
+    if let Some(database) = arguments.first() {
+        arrumo_workspaces::start_headless_reports(Path::new(database));
     }
     // Runs only advance while the app runs: start it for commands that move one.
     if let [database, command, ..] = arguments.as_slice()
@@ -442,8 +456,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("{}", serde_json::to_string(&settings)?);
         }
         [database, command, id, scope, setting, value] if command == "set-plugin-setting" => {
-            let value = serde_json::from_str(utf8(value)?).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidInput, "Expected a JSON setting value")
+            let value = serde_json::from_str(utf8(value)?).map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    arrumo_workspaces::Failed::new("Expected a JSON setting value", error),
+                )
             })?;
             WorkspaceStore::open(Path::new(database))?.set_plugin_setting(
                 utf8(id)?,

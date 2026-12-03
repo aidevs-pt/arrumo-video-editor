@@ -1,3 +1,4 @@
+use arrumo_workspaces::poisoned;
 use std::{
     collections::HashMap,
     fs::File,
@@ -57,7 +58,7 @@ impl DeliveryStream {
         let mut server = self
             .0
             .lock()
-            .map_err(|_| io::Error::other("Media stream unavailable"))?;
+            .map_err(poisoned("Media stream unavailable"))?;
         if server.is_none() {
             *server = Some(StreamServer::start()?);
         }
@@ -65,7 +66,7 @@ impl DeliveryStream {
         let mut files = server
             .files
             .lock()
-            .map_err(|_| io::Error::other("Media stream unavailable"))?;
+            .map_err(poisoned("Media stream unavailable"))?;
         let media = StreamFile { path, content_type };
         let token = if let Some((token, _)) = files.iter().find(|(_, file)| **file == media) {
             token.clone()

@@ -199,8 +199,9 @@ impl crate::WorkspaceStore {
             rusqlite::params![workspace_id, run_id, result_id, index as i64],
             |row| row.get(0),
         )?;
-        let entry: Value =
-            serde_json::from_str(&entry).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let entry: Value = serde_json::from_str(&entry).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error.into())
+        })?;
         Ok(crate::MotionLibrarySettings {
             profile_id: None,
             kind: crate::MotionKind::Animation,

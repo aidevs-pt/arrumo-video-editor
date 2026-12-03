@@ -2,8 +2,8 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
 use crate::{
-    DeliveryOverrides, DimensionOverrides, OutputFormatSettings, SupplementalOutputs,
-    WorkspaceStore,
+    DeliveryOverrides, DimensionOverrides, OrReport, OutputFormatSettings, SupplementalOutputs,
+    WorkspaceStore, refused,
 };
 
 #[derive(Deserialize)]
@@ -342,61 +342,61 @@ pub(super) fn call(
             store
                 .create(&args.name)
                 .map(|workspace| json!({"workspace": workspace}))
-                .map_err(|_| "Could not create workspace")
+                .or_report("Could not create workspace")
         }),
         "rename_workspace" => parse(arguments).and_then(|args: WorkspaceRename| {
             store
                 .rename_workspace(args.workspace_id, &args.name)
                 .map(|workspace| json!({"workspace": workspace}))
-                .map_err(|_| "Could not rename workspace")
+                .or_report("Could not rename workspace")
         }),
         "set_workspace_appearance" => parse(arguments).and_then(|args: WorkspaceAppearance| {
             store
                 .set_workspace_appearance(args.workspace_id, &args.color, &args.icon, args.image_asset_id)
                 .map(|workspace| json!({"workspace": workspace}))
-                .map_err(|_| "Could not set the workspace appearance")
+                .or_report("Could not set the workspace appearance")
         }),
         "draft_profile" => parse(arguments).and_then(|args: ProfileDraftInput| {
             store
                 .draft_profile(args.workspace_id, &args.name, &args.about)
                 .map(|draft| json!({"draft": draft}))
-                .map_err(|_| "Could not draft the profile")
+                .or_report("Could not draft the profile")
         }),
         "get_workspace_context" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .workspace_context(args.workspace_id)
                 .map(|context| json!({"context": context}))
-                .map_err(|_| "Could not read workspace context")
+                .or_report("Could not read workspace context")
         }),
         "set_workspace_context" => parse(arguments).and_then(|args: ContextInput| {
             store
                 .set_workspace_context(args.workspace_id, &args.markdown)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save workspace context")
+                .or_report("Could not save workspace context")
         }),
         "list_context_sources" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .context_sources(args.workspace_id)
                 .map(|sources| json!({"sources": sources}))
-                .map_err(|_| "Could not read the context links")
+                .or_report("Could not read the context links")
         }),
         "forget_context_source" => parse(arguments).and_then(|args: SourceInput| {
             store
                 .forget_context_source(args.workspace_id, &args.source)
                 .map(|forgotten| json!({"forgotten": forgotten}))
-                .map_err(|_| "Could not forget the context link")
+                .or_report("Could not forget the context link")
         }),
         "draft_workspace_context" => parse(arguments).and_then(|args: ResearchInput| {
             store
                 .draft_workspace_context(args.workspace_id, &args.sources, &args.notes)
                 .map(|draft| json!(draft))
-                .map_err(|_| "Could not draft the workspace context. Check that the agent is installed and the links are public")
+                .or_report("Could not draft the workspace context. Check that the agent is installed and the links are public")
         }),
         "list_profiles" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .list_profiles(args.workspace_id)
                 .map(|profiles| json!({"profiles": profiles}))
-                .map_err(|_| "Could not list workspace profiles")
+                .or_report("Could not list workspace profiles")
         }),
         "create_profile" => parse(arguments).and_then(|args: CreateProfileInput| {
             store
@@ -407,7 +407,7 @@ pub(super) fn call(
                     args.color.as_deref(),
                 )
                 .map(|profile| json!({"profile": profile}))
-                .map_err(|_| "Could not create profile. Check the workspace, name and color")
+                .or_report("Could not create profile. Check the workspace, name and color")
         }),
         "update_profile" => parse(arguments).and_then(|args: UpdateProfileInput| {
             store
@@ -419,51 +419,49 @@ pub(super) fn call(
                     args.color.as_deref(),
                 )
                 .map(|profile| json!({"profile": profile}))
-                .map_err(
-                    |_| "Could not update profile. Check the workspace, profile, name and color",
-                )
+                .or_report("Could not update profile. Check the workspace, profile, name and color")
         }),
         "list_output_formats" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .list_output_formats(args.workspace_id)
                 .map(|formats| json!({"formats": formats}))
-                .map_err(|_| "Could not list output formats")
+                .or_report("Could not list output formats")
         }),
         "create_output_format" => parse(arguments).and_then(|args: CreateFormatInput| {
             store
                 .create_output_format(args.workspace_id, &args.settings)
                 .map(|format| json!({"format": format}))
-                .map_err(|_| "Could not create output format")
+                .or_report("Could not create output format")
         }),
         "update_output_format" => parse(arguments).and_then(|args: UpdateFormatInput| {
             store
                 .update_output_format(args.workspace_id, args.format_id, &args.settings)
                 .map(|format| json!({"format": format}))
-                .map_err(|_| "Could not update output format")
+                .or_report("Could not update output format")
         }),
         "remove_output_format" => parse(arguments).and_then(|args: FormatInput| {
             store
                 .remove_output_format(args.workspace_id, args.format_id)
                 .map(|removed| json!({"removed": removed}))
-                .map_err(|_| "Could not remove output format")
+                .or_report("Could not remove output format")
         }),
         "get_format_delivery" => parse(arguments).and_then(|args: FormatInput| {
             store
                 .format_delivery(args.workspace_id, args.format_id)
                 .map(|delivery| json!({"delivery": delivery}))
-                .map_err(|_| "Could not read format delivery settings")
+                .or_report("Could not read format delivery settings")
         }),
         "set_format_delivery" => parse(arguments).and_then(|args: DeliveryInput| {
             store
                 .set_format_delivery(args.workspace_id, args.format_id, &args.settings)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save format delivery settings")
+                .or_report("Could not save format delivery settings")
         }),
         "list_profile_formats" => parse(arguments).and_then(|args: ProfileInput| {
             store
                 .list_profile_formats(args.workspace_id, args.profile_id)
                 .map(|formats| json!({"formats": formats}))
-                .map_err(|_| "Could not list profile formats")
+                .or_report("Could not list profile formats")
         }),
         "set_profile_format_enabled" => parse(arguments).and_then(|args: ProfileFormatSwitchInput| {
             store
@@ -474,7 +472,7 @@ pub(super) fn call(
                     args.enabled,
                 )
                 .map(|formats| json!({"formats": formats}))
-                .map_err(|_| "Could not change the profile's formats. A profile keeps at least one")
+                .or_report("Could not change the profile's formats. A profile keeps at least one")
         }),
         "set_profile_format_overrides" => {
             parse(arguments).and_then(|args: ProfileOverridesInput<DimensionOverrides>| {
@@ -486,14 +484,14 @@ pub(super) fn call(
                         &args.overrides,
                     )
                     .map(|()| json!({"saved": true}))
-                    .map_err(|_| "Could not save dimension overrides")
+                    .or_report("Could not save dimension overrides")
             })
         }
         "get_profile_delivery" => parse(arguments).and_then(|args: ProfileFormatInput| {
             store
                 .profile_delivery(args.workspace_id, args.profile_id, args.format_id)
                 .map(|delivery| json!({"delivery": delivery}))
-                .map_err(|_| "Could not read profile delivery settings")
+                .or_report("Could not read profile delivery settings")
         }),
         "set_profile_delivery" => {
             parse(arguments).and_then(|args: ProfileOverridesInput<DeliveryOverrides>| {
@@ -505,14 +503,14 @@ pub(super) fn call(
                         &args.overrides,
                     )
                     .map(|()| json!({"saved": true}))
-                    .map_err(|_| "Could not save profile delivery settings")
+                    .or_report("Could not save profile delivery settings")
             })
         }
         "list_workspace_feedback" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .list_workspace_feedback(args.workspace_id)
                 .map(|feedback| json!({"feedback": feedback}))
-                .map_err(|_| "Could not list workspace feedback")
+                .or_report("Could not list workspace feedback")
         }),
         "add_workspace_feedback" => parse(arguments).and_then(|args: FeedbackInput| {
             feedback_text(&args.title, &args.markdown)?;
@@ -537,7 +535,7 @@ pub(super) fn call(
             store
                 .remove_workspace_feedback(args.workspace_id, args.feedback_id)
                 .map(|removed| json!({"removed": removed}))
-                .map_err(|_| "Could not remove workspace feedback")
+                .or_report("Could not remove workspace feedback")
         }),
         "get_brand_colors" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
@@ -546,19 +544,19 @@ pub(super) fn call(
                     let colors: Vec<&str> = palette.iter().map(|color| color.hex.as_str()).collect();
                     json!({"colors": colors, "palette": palette})
                 })
-                .map_err(|_| "Could not read brand colors")
+                .or_report("Could not read brand colors")
         }),
         "set_brand_colors" => parse(arguments).and_then(|args: BrandColorsInput| {
             store
                 .set_brand_colors(args.workspace_id, &args.colors)
                 .map(|colors| json!({"colors": colors}))
-                .map_err(|_| "Could not save brand colors")
+                .or_report("Could not save brand colors")
         }),
         "set_brand_color_details" => parse(arguments).and_then(|args: BrandColorInput| {
             store
                 .set_brand_color_details(args.workspace_id, &args.color, &args.name, args.for_videos)
                 .map(|palette| json!({"palette": palette}))
-                .map_err(|_| "Could not save the brand color")
+                .or_report("Could not save the brand color")
         }),
         _ => return None,
     })
@@ -590,5 +588,5 @@ fn feedback_error(error: &rusqlite::Error, fallback: &'static str) -> &'static s
 
 fn parse<T: DeserializeOwned>(arguments: &Map<String, Value>) -> Result<T, &'static str> {
     serde_json::from_value(Value::Object(arguments.clone()))
-        .map_err(|_| "Invalid workspace setup arguments")
+        .map_err(refused("Invalid workspace setup arguments"))
 }

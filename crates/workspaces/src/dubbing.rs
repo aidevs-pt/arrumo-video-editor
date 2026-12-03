@@ -3,6 +3,8 @@
 //! is stored as a new audio asset.
 
 use crate::IoStep;
+use crate::because;
+use crate::caused;
 use std::{
     collections::BTreeMap,
     io::{self, Read},
@@ -90,9 +92,9 @@ fn fill(template: &str, id: &str, language: &str) -> io::Result<Url> {
         .strip_prefix("https://")
         .and_then(|raw| raw.split_once('/'))
         .ok_or_else(invalid_adapter)?;
-    let mut url = Url::parse(&format!("https://{base}/")).map_err(|_| invalid_adapter())?;
+    let mut url = Url::parse(&format!("https://{base}/")).map_err(caused(invalid_adapter()))?;
     {
-        let mut segments = url.path_segments_mut().map_err(|_| invalid_adapter())?;
+        let mut segments = url.path_segments_mut().map_err(|()| invalid_adapter())?;
         segments.pop_if_empty();
         for part in rest.split('/') {
             segments.push(match part {
@@ -138,7 +140,8 @@ fn dubbing_adapter(plugin_id: &str) -> io::Result<Option<DubbingAdapter>> {
     let Some(bytes) = source.dubbing else {
         return Ok(None);
     };
-    let adapter: DubbingAdapter = serde_json::from_slice(bytes).map_err(|_| invalid_adapter())?;
+    let adapter: DubbingAdapter =
+        serde_json::from_slice(bytes).map_err(caused(invalid_adapter()))?;
     let has_secret = manifest.settings.iter().flatten().any(|setting| {
         setting.id == adapter.credential_setting
             && setting.kind == PluginSettingKind::Secret
@@ -191,7 +194,7 @@ fn authorize(
     secret: &[u8],
 ) -> io::Result<RequestBuilder> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| invalid_adapter())?;
+        .map_err(caused(invalid_adapter()))?;
     if matches!(
         header.as_str(),
         "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -200,8 +203,8 @@ fn authorize(
     }
     let mut bytes = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
     bytes.extend_from_slice(secret);
-    let mut value = HeaderValue::from_bytes(&bytes)
-        .map_err(|_| io::Error::other("Invalid credential format"))?;
+    let mut value =
+        HeaderValue::from_bytes(&bytes).map_err(because("Invalid credential format"))?;
     value.set_sensitive(true);
     Ok(request.header(header, value))
 }
@@ -209,7 +212,7 @@ fn authorize(
 fn send(request: RequestBuilder) -> io::Result<reqwest::blocking::Response> {
     let response = request
         .send()
-        .map_err(|_| io::Error::other("The request to the provider failed"))?;
+        .map_err(because("The request to the provider failed"))?;
     let status = response.status().as_u16();
     match status {
         200..=299 => Ok(response),
@@ -234,8 +237,8 @@ fn json(response: reqwest::blocking::Response) -> io::Result<Value> {
     response
         .take(1024 * 1024)
         .read_to_end(&mut body)
-        .map_err(|_| io::Error::other("Could not read the provider's answer"))?;
-    serde_json::from_slice(&body).map_err(|_| io::Error::other("The provider's answer is not JSON"))
+        .map_err(because("Could not read the provider's answer"))?;
+    serde_json::from_slice(&body).map_err(because("The provider's answer is not JSON"))
 }
 
 fn valid_job_id(id: &str) -> bool {
@@ -384,7 +387,7 @@ impl WorkspaceStore {
         let client: Client = speech_client_builder()
             .timeout(Duration::from_secs(600))
             .build()
-            .map_err(|_| io::Error::other("Could not initialize dubbing transport"))?;
+            .map_err(because("Could not initialize dubbing transport"))?;
         let mut form = reqwest::blocking::multipart::Form::new()
             .text(adapter.create.language_field.clone(), language.to_owned());
         for (key, value) in &adapter.create.fields {
@@ -395,11 +398,11 @@ impl WorkspaceStore {
             reqwest::blocking::multipart::Part::bytes(bytes)
                 .file_name("source.mp3")
                 .mime_str("audio/mpeg")
-                .map_err(|_| io::Error::other("Could not encode the sound"))?,
+                .map_err(because("Could not encode the sound"))?,
         );
         let created = json(send(authorize(
             client
-                .post(Url::parse(&adapter.create.endpoint).map_err(|_| invalid_adapter())?)
+                .post(Url::parse(&adapter.create.endpoint).map_err(caused(invalid_adapter()))?)
                 .multipart(form),
             &adapter,
             &secret,
@@ -449,7 +452,7 @@ impl WorkspaceStore {
         response
             .take(MAX_OUTPUT_BYTES + 1)
             .read_to_end(&mut output)
-            .map_err(|_| io::Error::other("Could not read the dub"))?;
+            .map_err(because("Could not read the dub"))?;
         if output.len() as u64 > MAX_OUTPUT_BYTES {
             return Err(io::Error::other("The dub is too large").into());
         }
@@ -477,7 +480,7 @@ impl WorkspaceStore {
         ));
         std::fs::write(&file, &output).io_step("Writing a file")?;
         crate::source_transcripts::media_duration(&file)
-            .map_err(|_| io::Error::other("The dub could not be read"))?;
+            .map_err(because("The dub could not be read"))?;
 
         let mut writer = WorkspaceStore::open(database)?;
         let asset = writer

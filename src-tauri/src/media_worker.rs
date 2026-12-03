@@ -1,4 +1,4 @@
-use arrumo_workspaces::{ProductionStage, WorkspaceStore};
+use arrumo_workspaces::{OrReport, ProductionStage, WorkspaceStore};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 
 #[tauri::command]
@@ -12,14 +12,14 @@ pub async fn process_desktop_media_stage(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         // Verifying before every format has its subtitles would fail the run; ask for them.
         if stage == ProductionStage::VerifyDelivery
             && !store
                 .delivery_files_missing(&database, workspace_id, run_id)
-                .map_err(|_| "media_stage_failed")?
+                .or_report("media_stage_failed")?
                 .is_empty()
         {
             return Err("delivery_files_missing");
@@ -27,10 +27,10 @@ pub async fn process_desktop_media_stage(
         store
             .process_media_stage_at(&database, workspace_id, run_id, stage)
             .map(|work| work.is_some())
-            .map_err(|_| "media_stage_failed")
+            .or_report("media_stage_failed")
     })
     .await
-    .map_err(|_| "media_stage_failed")?
+    .or_report("media_stage_failed")?
 }
 
 /// Whether a video queued now could generate its subtitles automatically.
@@ -44,15 +44,15 @@ pub async fn subtitle_provider_ready(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .subtitle_provider_ready(workspace_id, transcription_order)
-            .map_err(|_| "provider_check_failed")
+            .or_report("provider_check_failed")
     })
     .await
-    .map_err(|_| "provider_check_failed")?
+    .or_report("provider_check_failed")?
 }
 
 #[tauri::command]
@@ -66,15 +66,15 @@ pub async fn generate_delivery_subtitles(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .generate_delivery_subtitles(&database, workspace_id, run_id, format_id)
-            .map_err(|_| "subtitle_generation_failed")
+            .or_report("subtitle_generation_failed")
     })
     .await
-    .map_err(|_| "subtitle_generation_failed")?
+    .or_report("subtitle_generation_failed")?
 }
 
 #[tauri::command]
@@ -91,9 +91,9 @@ pub async fn import_delivery_subtitles(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         let Some(source) = app
             .dialog()
             .file()
@@ -103,14 +103,14 @@ pub async fn import_delivery_subtitles(
         else {
             return Ok(false);
         };
-        let source = source.into_path().map_err(|_| "subtitle_import_failed")?;
+        let source = source.into_path().or_report("subtitle_import_failed")?;
         store
             .import_delivery_subtitles(&database, workspace_id, run_id, format_id, &source)
-            .map_err(|_| "subtitle_import_failed")?;
+            .or_report("subtitle_import_failed")?;
         Ok(true)
     })
     .await
-    .map_err(|_| "subtitle_import_failed")?
+    .or_report("subtitle_import_failed")?
 }
 
 #[tauri::command]
@@ -124,16 +124,17 @@ pub async fn submit_desktop_motion_artifacts(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .publish_queued_motion_artifacts(&database, workspace_id, run_id, &artifacts)
             .map(|result| result.is_some())
-            .map_err(|_| "motion_artifacts_failed")
+            .map_err(|error| -> Box<dyn std::error::Error> { error })
+            .or_report("motion_artifacts_failed")
     })
     .await
-    .map_err(|_| "motion_artifacts_failed")?
+    .or_report("motion_artifacts_failed")?
 }
 
 pub(crate) fn desktop_motion_worker(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -165,10 +166,10 @@ pub async fn render_desktop_run_motion(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .render_run_motion_with_worker(
                 &database,
                 workspace_id,
@@ -177,8 +178,8 @@ pub async fn render_desktop_run_motion(
                 &digest,
                 &worker,
             )
-            .map_err(|_| "motion_renderer_failed")
+            .or_report("motion_renderer_failed")
     })
     .await
-    .map_err(|_| "motion_renderer_failed")?
+    .or_report("motion_renderer_failed")?
 }

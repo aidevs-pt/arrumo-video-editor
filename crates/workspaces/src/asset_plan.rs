@@ -149,7 +149,7 @@ fn asset_plan(
                 .collect();
             let (spec, values) = template.fill_leniently(&pairs);
             placed["values"] = Value::Object(values);
-            placed["spec"] = serde_json::to_value(&spec).map_err(|_| invalid)?;
+            placed["spec"] = serde_json::to_value(&spec).map_err(crate::refused(invalid))?;
         }
         plan.push(placed);
     }

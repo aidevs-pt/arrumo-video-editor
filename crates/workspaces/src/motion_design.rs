@@ -13,7 +13,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 
 use crate::{
-    MotionArtifact, WorkspaceStore, asset_path, asset_root,
+    MotionArtifact, WorkspaceStore, asset_path, asset_root, because,
     canvas_components::{
         COMPONENT_DESIGN_GUIDE, COMPONENTS_GUIDE, CanvasComponent, component_brief,
         component_schema, imports_component, rename_imports,
@@ -426,9 +426,9 @@ impl WorkspaceStore {
         [answer] = items;
         let component = if making_component {
             let mut component: CanvasComponent =
-                serde_json::from_value(answer["component"].clone()).map_err(|_| {
-                    io::Error::other("The agent's answer has no usable component; try again")
-                })?;
+                serde_json::from_value(answer["component"].clone()).map_err(because(
+                    "The agent's answer has no usable component; try again",
+                ))?;
             let slug = match &current_component {
                 Some(current) => current.slug.clone(),
                 None => self.free_component_slug(workspace_id, &component.slug, None)?,

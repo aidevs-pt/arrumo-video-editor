@@ -1,7 +1,7 @@
 //! Reference media for generation providers: workspace assets read by ID, checked by their bytes,
 //! and uploaded through a provider's presigned-upload flow described in its SDK descriptor.
 
-use crate::IoStep;
+use crate::{IoStep, because};
 use std::{
     io::{self, Read},
     path::Path,
@@ -166,7 +166,7 @@ impl UploadDescriptor {
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(300))
             .build()
-            .map_err(|_| io::Error::other("Could not initialize the upload transport"))?;
+            .map_err(because("Could not initialize the upload transport"))?;
         let body = fill_content_type(&self.request, media.mime);
         let answer = client
             .post(&self.endpoint)
@@ -174,10 +174,10 @@ impl UploadDescriptor {
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(
                 serde_json::to_vec(&body)
-                    .map_err(|_| io::Error::other("Could not encode the upload request"))?,
+                    .map_err(because("Could not encode the upload request"))?,
             )
             .send()
-            .map_err(|_| io::Error::other("The provider's upload request failed"))?;
+            .map_err(because("The provider's upload request failed"))?;
         if !answer.status().is_success() {
             return Err(io::Error::other(format!(
                 "The provider refused the upload with HTTP {}",
@@ -188,12 +188,12 @@ impl UploadDescriptor {
         answer
             .take(MAX_UPLOAD_ANSWER_BYTES + 1)
             .read_to_end(&mut text)
-            .map_err(|_| io::Error::other("Could not read the upload answer"))?;
+            .map_err(because("Could not read the upload answer"))?;
         if text.len() as u64 > MAX_UPLOAD_ANSWER_BYTES {
             return Err(io::Error::other("The upload answer is too large"));
         }
-        let answer: Value = serde_json::from_slice(&text)
-            .map_err(|_| io::Error::other("The upload answer is not JSON"))?;
+        let answer: Value =
+            serde_json::from_slice(&text).map_err(because("The upload answer is not JSON"))?;
         let string = |pointer: &str| answer.pointer(pointer).and_then(Value::as_str);
         let upload_url = string(&self.upload_url)
             .filter(|url| https_host(url).is_some())
@@ -213,7 +213,7 @@ impl UploadDescriptor {
             .headers(headers)
             .body(media.bytes.clone())
             .send()
-            .map_err(|_| io::Error::other("The reference file could not be uploaded"))?;
+            .map_err(because("The reference file could not be uploaded"))?;
         if !put.status().is_success() {
             return Err(io::Error::other(format!(
                 "The reference upload returned HTTP {}",
@@ -266,9 +266,8 @@ fn upload_headers(given: Option<&Value>, mime: &'static str) -> io::Result<Heade
                 .ok_or_else(|| io::Error::other("An upload header is invalid"))?;
             headers.insert(
                 HeaderName::from_bytes(name.as_bytes())
-                    .map_err(|_| io::Error::other("An upload header is invalid"))?,
-                HeaderValue::from_str(value)
-                    .map_err(|_| io::Error::other("An upload header is invalid"))?,
+                    .map_err(because("An upload header is invalid"))?,
+                HeaderValue::from_str(value).map_err(because("An upload header is invalid"))?,
             );
         }
     }

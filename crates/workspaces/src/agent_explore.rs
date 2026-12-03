@@ -586,8 +586,9 @@ impl WorkspaceStore {
                 scope, provider, prompt, schema, timeout, images, tick,
             );
         }
-        let folder = tempfile::tempdir()
-            .map_err(|_| AgentRunError::Failed("Could not prepare workspace material"))?;
+        let folder = tempfile::tempdir().map_err(crate::agent_run::broke(
+            "Could not prepare workspace material",
+        ))?;
         let ids: Vec<String> = catalogue.iter().map(|item| item.id.clone()).collect();
         let mut attached: Vec<PathBuf> = images.to_vec();
         let mut provided: Vec<Value> = Vec::new();
@@ -659,7 +660,11 @@ impl WorkspaceStore {
                 match attempt {
                     // The session could not be continued (gone, unreadable or stuck): start a
                     // new one below with the whole brief and all material so far.
-                    Err(AgentRunError::Failed(_) | AgentRunError::TimedOut) => {
+                    Err(
+                        AgentRunError::Failed(_)
+                        | AgentRunError::Broke(..)
+                        | AgentRunError::TimedOut,
+                    ) => {
                         session = if last {
                             AgentSession::Ephemeral
                         } else {
@@ -699,7 +704,7 @@ impl WorkspaceStore {
             let answer = match result {
                 Ok(answer) => answer,
                 // A provider that cannot take the wrapped schema still answers in one step.
-                Err(AgentRunError::Failed(_)) if !last => {
+                Err(AgentRunError::Failed(_) | AgentRunError::Broke(..)) if !last => {
                     return self.run_logged_agent_with_images(
                         scope, provider, prompt, schema, timeout, images, &mut tick,
                     );

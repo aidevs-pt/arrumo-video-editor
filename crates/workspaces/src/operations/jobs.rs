@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::{PluginActionJobRequest, WorkspaceStore};
+use crate::{OrReport, PluginActionJobRequest, WorkspaceStore, refused};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -50,36 +50,36 @@ pub(super) fn call(
 ) -> Option<Result<Value, &'static str>> {
     Some(match name {
         "list_plugin_action_jobs" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid plugin action job scope")
+            .map_err(refused("Invalid plugin action job scope"))
             .and_then(|scope: ListScope| {
                 store
                     .list_plugin_action_jobs(scope.workspace_id)
                     .map(|jobs| json!(jobs))
-                    .map_err(|_| "Could not list plugin jobs")
+                    .or_report("Could not list plugin jobs")
             }),
         "queue_plugin_action_job" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid plugin action job request")
+            .map_err(refused("Invalid plugin action job request"))
             .and_then(|request: PluginActionJobRequest| {
                 store
                     .queue_plugin_action_job(&request)
                     .map(|job| json!(job))
-                    .map_err(|_| "Could not queue the reviewed action job")
+                    .or_report("Could not queue the reviewed action job")
             }),
         "get_plugin_action_job" | "process_plugin_action_job" => {
             serde_json::from_value(Value::Object(arguments.clone()))
-                .map_err(|_| "Invalid plugin action job scope")
+                .map_err(refused("Invalid plugin action job scope"))
                 .and_then(|scope: JobScope| {
                     let id = scope
                         .id
                         .parse()
-                        .map_err(|_| "Invalid plugin action job UUID")?;
+                        .map_err(refused("Invalid plugin action job UUID"))?;
                     let job = if name == "get_plugin_action_job" {
                         store.plugin_action_job(scope.workspace_id, id)
                     } else {
                         store.process_plugin_action_job(scope.workspace_id, id)
                     };
                     job.map(|job| json!(job))
-                        .map_err(|_| "Plugin action job unavailable in this scope")
+                        .or_report("Plugin action job unavailable in this scope")
                 })
         }
         _ => return None,

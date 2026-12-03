@@ -302,7 +302,9 @@ pub(crate) fn read_agent_usage(plugin: &AgentPlugin) -> Option<std::io::Result<A
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000); // CREATE_NO_WINDOW
         }
-        let mut process = command.launch().map_err(|_| failed("it did not start"))?;
+        let mut process = command
+            .launch()
+            .map_err(crate::caused(failed("it did not start")))?;
         let stdout = process.stdout.take().ok_or_else(|| failed("no output"))?;
         let (sender, receiver) = std::sync::mpsc::channel();
         let wanted = run.response_id.clone();
@@ -331,7 +333,7 @@ pub(crate) fn read_agent_usage(plugin: &AgentPlugin) -> Option<std::io::Result<A
         drop(stdin);
         let _ = process.kill();
         let _ = process.wait();
-        let reply = reply.map_err(|_| failed("no answer in time"))?;
+        let reply = reply.map_err(crate::caused(failed("no answer in time")))?;
         let number = |pointer: &str| reply.pointer(pointer).and_then(serde_json::Value::as_f64);
         run.windows
             .iter()
@@ -376,7 +378,9 @@ fn read_usage_text(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
-    let mut process = command.launch().map_err(|_| failed("it did not start"))?;
+    let mut process = command
+        .launch()
+        .map_err(crate::caused(failed("it did not start")))?;
     let mut stdout = process.stdout.take().ok_or_else(|| failed("no output"))?;
     let (sender, receiver) = std::sync::mpsc::channel();
     thread::spawn(move || {
@@ -387,7 +391,7 @@ fn read_usage_text(
     let output = receiver.recv_timeout(Duration::from_secs(20));
     let _ = process.kill();
     let _ = process.wait();
-    let output = output.map_err(|_| failed("no answer in time"))?;
+    let output = output.map_err(crate::caused(failed("no answer in time")))?;
     text.read(&String::from_utf8_lossy(&output), chrono::Local::now())
         .into_iter()
         .map(|(_, usage)| usage)

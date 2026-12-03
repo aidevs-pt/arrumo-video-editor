@@ -4,7 +4,8 @@ use serde::Serialize;
 use zeroize::Zeroizing;
 
 use crate::{
-    PluginSettingKind, PluginSettingScope, WorkspaceStore, plugin_catalog::bundled_manifests,
+    PluginSettingKind, PluginSettingScope, WorkspaceStore, because,
+    plugin_catalog::bundled_manifests,
 };
 
 pub const MAX_PLUGIN_SECRET_BYTES: usize = 2048;
@@ -121,7 +122,7 @@ impl WorkspaceStore {
         if let Some(id) = workspace_id {
             self.0
                 .query_row("SELECT id FROM workspaces WHERE id = ?1", [id], |_| Ok(()))
-                .map_err(|_| invalid_credential("Unknown workspace"))?;
+                .map_err(crate::caused(invalid_credential("Unknown workspace")))?;
         }
         let namespace: String = self
             .0
@@ -130,7 +131,7 @@ impl WorkspaceStore {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|_| io::Error::other("Credential namespace unavailable"))?;
+            .map_err(because("Credential namespace unavailable"))?;
         let base = format!("{namespace}/{plugin_id}/{setting_id}");
         let workspace = workspace_id.filter(|_| setting.scope == PluginSettingScope::Workspace);
         Ok(CredentialKeys {
@@ -152,7 +153,7 @@ fn invalid_credential(message: &str) -> io::Error {
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn credential_entry(key: &str) -> io::Result<keyring::Entry> {
     keyring::Entry::new("pt.aidevs.arrumo.plugin-credentials", key)
-        .map_err(|_| io::Error::other("System credential store unavailable"))
+        .map_err(because("System credential store unavailable"))
 }
 
 fn credential_exists(key: &str) -> io::Result<bool> {
@@ -164,7 +165,10 @@ fn read_credential(key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
     match credential_entry(key)?.get_secret() {
         Ok(secret) => Ok(Some(Zeroizing::new(secret)).filter(|value| !value.is_empty())),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(io::Error::other("Could not access system credential store")),
+        Err(error) => Err(io::Error::other(crate::Failed::new(
+            "Could not access system credential store",
+            error,
+        ))),
     }
 }
 
@@ -179,7 +183,7 @@ fn save_credential(key: &str, secret: Option<&[u8]>) -> io::Result<()> {
             result => result,
         }
     };
-    result.map_err(|_| io::Error::other("Could not update system credential store"))
+    result.map_err(because("Could not update system credential store"))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]

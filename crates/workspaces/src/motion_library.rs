@@ -1,7 +1,9 @@
 use rusqlite::{OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{GenerationPlan, ProductionStage, WorkspaceStore, format_deliveries::read_settings};
+use crate::{
+    GenerationPlan, ProductionStage, WorkspaceStore, format_deliveries::read_settings, refused,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -170,7 +172,7 @@ impl WorkspaceStore {
         }) {
             return Err(rusqlite::Error::InvalidQuery);
         }
-        let position = usize::try_from(index).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let position = usize::try_from(index).map_err(refused(rusqlite::Error::InvalidQuery))?;
         let settings = result
             .get("motion_items")
             .and_then(|items| items.get(position))

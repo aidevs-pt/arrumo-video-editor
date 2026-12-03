@@ -628,7 +628,8 @@ impl MotionSpec {
         filled: bool,
     ) -> Result<Self, &'static str> {
         let invalid = "The agent's animation did not follow the expected structure";
-        let mut spec: MotionSpec = serde_json::from_value(answer.clone()).map_err(|_| invalid)?;
+        let mut spec: MotionSpec =
+            serde_json::from_value(answer.clone()).map_err(crate::refused(invalid))?;
         spec.title = clean_text(&spec.title, 80);
         spec.usage = clean_text(&spec.usage, 600);
         if spec.title.is_empty() {

@@ -246,7 +246,7 @@ impl WorkspaceStore {
         if let Some(id) = workspace_id {
             self.0
                 .query_row("SELECT id FROM workspaces WHERE id = ?1", [id], |_| Ok(()))
-                .map_err(|_| invalid_preference("Workspace not found"))?;
+                .map_err(crate::caused(invalid_preference("Workspace not found")))?;
         }
         Ok(())
     }

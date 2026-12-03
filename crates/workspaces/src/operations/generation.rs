@@ -4,8 +4,8 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::{
-    DraftSettings, GenerationRun, PreviewFormatDecision, ProductionStage, ReplayMode,
-    ReviewDecision, RunControl, RunOptions, SupplementalReview, WorkspaceStore,
+    DraftSettings, GenerationRun, OrReport, PreviewFormatDecision, ProductionStage, ReplayMode,
+    ReviewDecision, RunControl, RunOptions, SupplementalReview, WorkspaceStore, refused,
 };
 
 #[derive(Deserialize)]
@@ -493,25 +493,25 @@ pub(super) fn call(
             store
                 .create_video_draft(args.workspace_id, args.settings)
                 .map(|draft| json!({"draft": draft}))
-                .map_err(|_| "Could not create draft. Check title, brief, profile and sources")
+                .or_report("Could not create draft. Check title, brief, profile and sources")
         }),
         "update_video_draft" => parse(arguments).and_then(|args: UpdateDraftInput| {
             store
                 .update_video_draft(args.workspace_id, args.draft_id, args.settings)
                 .map(|draft| json!({"draft": draft}))
-                .map_err(|_| "Could not update draft. Check the draft, workspace and settings")
+                .or_report("Could not update draft. Check the draft, workspace and settings")
         }),
         "delete_video_draft" => parse(arguments).and_then(|args: DeleteDraftInput| {
             store
                 .delete_video_draft(args.workspace_id, args.draft_id, &args.confirmed_title)
                 .map(|deleted| json!({"deleted": deleted}))
-                .map_err(|_| "Could not delete video draft")
+                .or_report("Could not delete video draft")
         }),
         "list_video_drafts" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .list_video_drafts(args.workspace_id)
                 .map(|drafts| json!({"drafts": drafts}))
-                .map_err(|_| "Could not list drafts")
+                .or_report("Could not list drafts")
         }),
         "list_generation_runs" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
@@ -520,12 +520,12 @@ pub(super) fn call(
                     let summaries: Vec<_> = runs.iter().map(run_summary).collect();
                     json!({"runs": summaries})
                 })
-                .map_err(|_| "Could not list generation runs")
+                .or_report("Could not list generation runs")
         }),
         "get_generation_run" => parse(arguments).and_then(|args: RunInput| {
             store
                 .generation_run(args.workspace_id, args.run_id)
-                .map_err(|_| "Could not read generation run")?
+                .or_report("Could not read generation run")?
                 .map(|run| json!({"run": run}))
                 .ok_or("Generation run not found")
         }),
@@ -541,7 +541,7 @@ pub(super) fn call(
                     }
                     answer
                 })
-                .map_err(|_| "Could not read production progress")
+                .or_report("Could not read production progress")
         }),
         "wait_for_run" => parse(arguments).and_then(|args: WaitInput| {
             wait_for_run(store, args.workspace_id, args.run_id, args.timeout_seconds)
@@ -555,7 +555,7 @@ pub(super) fn call(
                     &args.options,
                 )
                 .map(|run| json!({"run": run_summary(&run), "next": AFTER_SUBMIT}))
-                .map_err(|_| "Could not enqueue draft. Check scope, request key and options")
+                .or_report("Could not enqueue draft. Check scope, request key and options")
         }),
         "control_generation" => parse(arguments).and_then(|args: ControlInput| {
             match (args.action, args.stage_index) {
@@ -566,43 +566,43 @@ pub(super) fn call(
                 (action, None) => store.control_generation(args.workspace_id, args.run_id, action),
             }
             .map(|run| json!({"run": run_summary(&run)}))
-                .map_err(|_| "Could not change this run in its current state or workspace")
+                .or_report("Could not change this run in its current state or workspace")
         }),
         "process_script_stage" => parse(arguments).and_then(|args: RunInput| {
             store
                 .process_script_stage(database, args.workspace_id, args.run_id)
                 .map(|result_id| json!({"resultId": result_id}))
-                .map_err(|_| "The script could not be written. Check the run activity for the reason")
+                .or_report("The script could not be written. Check the run activity for the reason")
         }),
         "process_supplemental_writing" => parse(arguments).and_then(|args: RunInput| {
             store
                 .process_supplemental_writing(database, args.workspace_id, args.run_id)
                 .map(|result_id| json!({"resultId": result_id}))
-                .map_err(|_| "The titles and descriptions could not be written. Check the run activity for the reason")
+                .or_report("The titles and descriptions could not be written. Check the run activity for the reason")
         }),
         "process_preview_edit" => parse(arguments).and_then(|args: RunInput| {
             store
                 .process_preview_edit(database, args.workspace_id, args.run_id)
                 .map(|result_id| json!({"resultId": result_id}))
-                .map_err(|_| "The first cut could not be made. Check the run activity for the reason")
+                .or_report("The first cut could not be made. Check the run activity for the reason")
         }),
         "process_asset_plan" => parse(arguments).and_then(|args: RunInput| {
             store
                 .process_asset_plan(database, args.workspace_id, args.run_id)
                 .map(|result_id| json!({"resultId": result_id}))
-                .map_err(|_| "The asset plan could not be made. Check the run activity for the reason")
+                .or_report("The asset plan could not be made. Check the run activity for the reason")
         }),
         "process_media_stage" => parse(arguments).and_then(|args: MediaStageInput| {
             store
                 .process_media_stage(database, args.workspace_id, args.run_id, args.preview_edit.as_ref())
                 .map(|work| json!({"work": work}))
-                .map_err(|_| "Media processing failed. Check the edit and run activity")
+                .or_report("Media processing failed. Check the edit and run activity")
         }),
         "generate_delivery_subtitles" => parse(arguments).and_then(|args: GenerateSubtitlesInput| {
             store
                 .generate_delivery_subtitles(database, args.workspace_id, args.run_id, args.format_id)
                 .map(|cues| json!({"cues": cues}))
-                .map_err(|_| "Could not generate delivery subtitles. Check the run, output, and timed transcription provider")
+                .or_report("Could not generate delivery subtitles. Check the run, output, and timed transcription provider")
         }),
         "import_delivery_subtitles" => parse(arguments).and_then(|args: SubtitleInput| {
             let source = Path::new(&args.source);
@@ -612,13 +612,13 @@ pub(super) fn call(
             store
                 .import_delivery_subtitles(database, args.workspace_id, args.run_id, args.format_id, source)
                 .map(|cues| json!({"cues": cues}))
-                .map_err(|_| "Could not import subtitles. Check the rendered format and SRT file")
+                .or_report("Could not import subtitles. Check the rendered format and SRT file")
         }),
         "verify_generation_delivery" => parse(arguments).and_then(|args: VerifyDeliveryInput| {
             store
                 .verify_generation_delivery(database, args.workspace_id, args.run_id, args.attempt)
                 .map(|run| json!({"run": run_summary(&run)}))
-                .map_err(|_| "Could not verify delivery. Check the current lease and required media files")
+                .or_report("Could not verify delivery. Check the current lease and required media files")
         }),
         "export_generation_delivery" => parse(arguments).and_then(|args: ExportDeliveryInput| {
             let destination = Path::new(&args.destination);
@@ -628,7 +628,7 @@ pub(super) fn call(
             store
                 .export_generation_delivery(database, args.workspace_id, args.run_id, destination)
                 .map(|()| json!({"destination": args.destination}))
-                .map_err(|_| "Could not export delivery. Check the verified files and choose a new destination")
+                .or_report("Could not export delivery. Check the verified files and choose a new destination")
         }),
         "export_captioned_output" => parse(arguments).and_then(|args: ExportCaptionedInput| {
             let destination = Path::new(&args.destination);
@@ -638,117 +638,117 @@ pub(super) fn call(
             store
                 .export_captioned_output(database, args.workspace_id, args.run_id, args.format_id, destination)
                 .map(|()| json!({"destination": args.destination}))
-                .map_err(|_| "Could not save the captioned video. Check that the format asks for captions in the picture and choose a new destination")
+                .or_report("Could not save the captioned video. Check that the format asks for captions in the picture and choose a new destination")
         }),
         "rename_completed_video" => parse(arguments).and_then(|args: RenameCompletedInput| {
             store
                 .rename_completed_video(args.workspace_id, args.run_id, &args.title)
                 .map(|title| json!({"title": title}))
-                .map_err(|_| "Could not rename completed video. Check the workspace, run and title")
+                .or_report("Could not rename completed video. Check the workspace, run and title")
         }),
         "add_completed_video_feedback" => parse(arguments).and_then(|args: CompletedFeedbackInput| {
             store
                 .add_completed_video_feedback(args.workspace_id, args.run_id, args.result_id, &args.markdown)
                 .map(|feedback| json!({"feedback": feedback}))
-                .map_err(|_| "Could not save feedback. Check the completed run, result and Markdown")
+                .or_report("Could not save feedback. Check the completed run, result and Markdown")
         }),
         "recover_delivery_cleanup" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .recover_delivery_cleanup(database, args.workspace_id)
                 .map(|report| json!({"cleanup": report}))
-                .map_err(|_| "Could not recover delivery cleanup")
+                .or_report("Could not recover delivery cleanup")
         }),
         "set_output_schedule" => parse(arguments).and_then(|args: ScheduleInput| {
             store
                 .set_output_schedule(args.workspace_id, args.run_id, args.format_id, args.date.as_deref())
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save schedule. Check the workspace, verified output and calendar date")
+                .or_report("Could not save schedule. Check the workspace, verified output and calendar date")
         }),
         "list_scheduled_outputs" => parse(arguments).and_then(|args: CalendarInput| {
             store
                 .scheduled_outputs(args.workspace_id, args.profile_id, &args.start, &args.end)
                 .map(|outputs| json!({"outputs": outputs}))
-                .map_err(|_| "Could not list scheduled outputs. Check the date range")
+                .or_report("Could not list scheduled outputs. Check the date range")
         }),
         "delete_generation" => parse(arguments).and_then(|args: DeleteRunInput| {
             store
                 .delete_generation(database, args.workspace_id, args.run_id, &args.confirmed_title)
                 .map(|deleted| json!({"deleted": deleted}))
-                .map_err(|_| "Could not finish run deletion. Retry with the same IDs and title")
+                .or_report("Could not finish run deletion. Retry with the same IDs and title")
         }),
         "delete_completed_video" => parse(arguments).and_then(|args: DeleteRunInput| {
             store
                 .delete_completed_generation(database, args.workspace_id, args.run_id, &args.confirmed_title)
                 .map(|deleted| json!({"deleted": deleted}))
-                .map_err(|_| "Could not finish completed video deletion. Retry with the same IDs and title")
+                .or_report("Could not finish completed video deletion. Retry with the same IDs and title")
         }),
         "get_completed_video" => parse(arguments).and_then(|args: RunInput| {
             store
                 .completed_video(args.workspace_id, args.run_id)
                 .map(|video| json!({"video": video}))
-                .map_err(|_| "Could not read completed video")
+                .or_report("Could not read completed video")
         }),
         "list_generation_notifications" => parse(arguments).and_then(|args: NotificationInput| {
-            let cursor = i64::try_from(args.after_id).map_err(|_| "Invalid notification cursor")?;
+            let cursor = i64::try_from(args.after_id).map_err(refused("Invalid notification cursor"))?;
             store
                 .generation_notifications(args.workspace_id, cursor)
                 .map(|notifications| json!({"notifications": notifications}))
-                .map_err(|_| "Could not read generation notifications")
+                .or_report("Could not read generation notifications")
         }),
         "read_completion_notification" => parse(arguments).and_then(|args: RunInput| {
             store
                 .read_completion_notification(args.workspace_id, args.run_id)
                 .map(|changed| json!({"changed": changed}))
-                .map_err(|_| "Could not acknowledge completion notification")
+                .or_report("Could not acknowledge completion notification")
         }),
         "read_all_completion_notifications" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .read_all_completion_notifications(args.workspace_id)
                 .map(|changed| json!({"changed": changed}))
-                .map_err(|_| "Could not mark notifications as read")
+                .or_report("Could not mark notifications as read")
         }),
         "get_generation_plan" => parse(arguments).and_then(|args: RunInput| {
             store
                 .generation_plan(args.workspace_id, args.run_id)
                 .map(|plan| json!({"plan": plan}))
-                .map_err(|_| "Could not read generation plan")
+                .or_report("Could not read generation plan")
         }),
         "replay_generation" => parse(arguments).and_then(|args: ReplayInput| {
             store
                 .replay_generation(args.workspace_id, args.run_id, &args.request_key, args.mode)
                 .map(|run| json!({"run": run_summary(&run)}))
-                .map_err(|_| "Could not replay run. Check the completed run, workspace and request key")
+                .or_report("Could not replay run. Check the completed run, workspace and request key")
         }),
         "fail_generation" => parse(arguments).and_then(|args: FailureInput| {
             store
                 .fail_generation(args.workspace_id, args.run_id, args.attempt, &args.detail)
                 .map(|run| json!({"run": run_summary(&run)}))
-                .map_err(|_| "Could not record failure. Check the workspace, current lease and diagnostic")
+                .or_report("Could not record failure. Check the workspace, current lease and diagnostic")
         }),
         "get_generation_activity" => parse(arguments).and_then(|args: RunInput| {
             store
                 .generation_activity(args.workspace_id, args.run_id)
                 .map(|events| json!({"events": events}))
-                .map_err(|_| "Could not read generation activity")
+                .or_report("Could not read generation activity")
         }),
         "list_agent_logs" => parse(arguments).and_then(|args: AgentLogsInput| {
             store
                 .agent_logs(args.workspace_id, args.run_id, args.limit.unwrap_or(100))
                 .map(|logs| json!({"logs": logs}))
-                .map_err(|_| "Could not read agent logs")
+                .or_report("Could not read agent logs")
         }),
         "get_agent_log" => parse(arguments).and_then(|args: AgentLogInput| {
             match store.agent_log(args.workspace_id, args.log_id) {
                 Ok(Some(log)) => Ok(json!({"log": log})),
                 Ok(None) => Err("No such agent log in this workspace"),
-                Err(_) => Err("Could not read the agent log"),
+                Err(error) => Err(error).or_report("Could not read the agent log"),
             }
         }),
         "claim_generation" => parse(arguments).and_then(|args: WorkspaceInput| {
             store
                 .claim_generation(args.workspace_id)
                 .map(|claim| json!({"claim": claim}))
-                .map_err(|_| "Could not claim generation")
+                .or_report("Could not claim generation")
         }),
         "checkpoint_generation" => parse(arguments).and_then(|args: CheckpointInput| {
             store
@@ -759,7 +759,7 @@ pub(super) fn call(
                     &args.checkpoint,
                 )
                 .map(|lease_until| json!({"leaseUntil": lease_until}))
-                .map_err(|_| "Could not save checkpoint. Check the workspace and current lease")
+                .or_report("Could not save checkpoint. Check the workspace and current lease")
         }),
         "submit_production_result" => parse(arguments).and_then(|args: StageResultInput| {
             store
@@ -771,19 +771,17 @@ pub(super) fn call(
                     &args.result,
                 )
                 .map(|id| json!({"resultId": id}))
-                .map_err(
-                    |_| "Could not submit result. Check the workspace, current lease and stage",
-                )
+                .or_report("Could not submit result. Check the workspace, current lease and stage")
         }),
         "review_preview_formats" => parse(arguments).and_then(|args: PreviewReviewInput| {
             store.review_preview_formats(args.workspace_id, args.run_id, args.result_id, &args.decisions, &args.notes)
                 .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
-                .map_err(|_| "Could not review previews. Check the pending result and provide a decision for each format")
+                .or_report("Could not review previews. Check the pending result and provide a decision for each format")
         }),
         "review_supplemental_items" => parse(arguments).and_then(|args: SupplementalReviewInput| {
             store.review_supplemental_items(args.workspace_id, args.run_id, args.result_id, &args.review, &args.notes)
                 .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
-                .map_err(|_| "Could not review supplemental items. Check the pending result and provide a decision for each item")
+                .or_report("Could not review supplemental items. Check the pending result and provide a decision for each item")
         }),
         "review_production_result" => parse(arguments).and_then(|args: ReviewInput| {
             store
@@ -796,14 +794,14 @@ pub(super) fn call(
                     args.save_motion_indexes.as_deref(),
                 )
                 .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
-                .map_err(|_| "Could not review this result. Check the workspace and pending review")
+                .or_report("Could not review this result. Check the workspace and pending review")
         }),
         _ => return None,
     })
 }
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, &'static str> {
-    serde_json::from_value(arguments).map_err(|_| "Invalid generation tool arguments")
+    serde_json::from_value(arguments).map_err(refused("Invalid generation tool arguments"))
 }
 
 /// Told to the agent whenever it hands a run back to Arrumo, so it knows to wait for the next review.
@@ -843,7 +841,7 @@ fn wait_for_run(
     loop {
         let run = store
             .generation_run(workspace_id, run_id)
-            .map_err(|_| "Could not read generation run")?
+            .or_report("Could not read generation run")?
             .ok_or("Generation run not found")?;
         let stage = run
             .progress

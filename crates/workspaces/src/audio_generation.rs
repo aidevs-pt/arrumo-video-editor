@@ -1,6 +1,8 @@
 //! Music and sound effects generated from a written prompt by a trusted provider plugin's
 //! `audio-generation.json` descriptor, saved as workspace audio assets.
 
+use crate::because;
+use crate::caused;
 use std::{collections::BTreeMap, io, path::Path};
 
 use reqwest::{
@@ -95,7 +97,7 @@ fn audio_adapter(plugin_id: &str, kind: AudioKind) -> io::Result<(AudioAdapter, 
     let bytes = source
         .audio_generation
         .ok_or_else(|| io::Error::other("Plugin has no trusted audio adapter"))?;
-    let adapter: AudioAdapter = serde_json::from_slice(bytes).map_err(|_| invalid_adapter())?;
+    let adapter: AudioAdapter = serde_json::from_slice(bytes).map_err(caused(invalid_adapter()))?;
     let key = match kind {
         AudioKind::Music => "music",
         AudioKind::SoundEffect => "sound-effect",
@@ -214,7 +216,7 @@ fn audio_request(
     secret: &[u8],
 ) -> io::Result<Request> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| invalid_adapter())?;
+        .map_err(caused(invalid_adapter()))?;
     if matches!(
         header.as_str(),
         "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -223,10 +225,10 @@ fn audio_request(
     }
     let mut bytes = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
     bytes.extend_from_slice(secret);
-    let mut value = HeaderValue::from_bytes(&bytes)
-        .map_err(|_| io::Error::other("Invalid audio credential format"))?;
+    let mut value =
+        HeaderValue::from_bytes(&bytes).map_err(because("Invalid audio credential format"))?;
     value.set_sensitive(true);
-    let mut endpoint = Url::parse(&entry.endpoint).map_err(|_| invalid_adapter())?;
+    let mut endpoint = Url::parse(&entry.endpoint).map_err(caused(invalid_adapter()))?;
     if !entry.query.is_empty() {
         endpoint.query_pairs_mut().extend_pairs(&entry.query);
     }
@@ -234,9 +236,9 @@ fn audio_request(
         .post(endpoint)
         .header(header, value)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(serde_json::to_vec(body).map_err(|_| io::Error::other("Could not encode prompt"))?)
+        .body(serde_json::to_vec(body).map_err(because("Could not encode prompt"))?)
         .build()
-        .map_err(|_| io::Error::other("Could not build audio request"))
+        .map_err(because("Could not build audio request"))
 }
 
 impl WorkspaceStore {
@@ -353,7 +355,7 @@ impl WorkspaceStore {
         let client = speech_client_builder()
             .timeout(std::time::Duration::from_secs(600))
             .build()
-            .map_err(|_| io::Error::other("Could not initialize audio transport"))?;
+            .map_err(because("Could not initialize audio transport"))?;
         let request = audio_request(&client, &adapter, entry, &body, &secret)?;
         let pending = NamedTempFile::new_in(scratch.path())?;
         execute_speech(&client, request, &adapter.response_format, pending, &file)?;
