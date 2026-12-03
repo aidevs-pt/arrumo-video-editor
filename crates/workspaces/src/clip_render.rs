@@ -435,6 +435,46 @@ fn loudness_pass(report: &str, limiter: &str) -> Option<String> {
     ))
 }
 
+/// What one stretch of a rendered video is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PartKind {
+    /// Cut `n` of an edit of recorded footage.
+    Cut(usize),
+    /// An animation played full frame before cut `before_cut` (after the last cut when it equals
+    /// the number of cuts).
+    Insert { before_cut: usize },
+    /// Scene `n` of a storyboard.
+    Scene(usize),
+}
+
+/// One stretch of a rendered video, in seconds on its timeline, as measured from its file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RenderedPart {
+    pub kind: PartKind,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Where each cut of a rendered edit of recorded footage comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CutSource {
+    pub asset_id: i64,
+    /// Seconds into the source where the cut starts.
+    pub start: f64,
+    /// The library audio the cut plays instead of the clip's own sound, if any.
+    pub sound_id: Option<i64>,
+}
+
+/// An accepted edit rendered again for a derivative, with what was measured on it.
+pub(crate) struct AcceptedRender {
+    pub video: PathBuf,
+    pub check: RenderCheck,
+    /// Each cut's source, by cut number; empty for storyboards.
+    pub sources: Vec<CutSource>,
+    /// The accepted edit that was rendered.
+    pub edit: Value,
+}
+
 /// What the host measured on one rendered format, kept with the stage result.
 #[derive(Debug, PartialEq)]
 pub(crate) struct RenderCheck {
@@ -442,6 +482,8 @@ pub(crate) struct RenderCheck {
     pub expected_seconds: f64,
     /// Where one part ends and the next begins, in seconds on the rendered timeline.
     pub joins: Vec<f64>,
+    /// Every part in playing order.
+    pub parts: Vec<RenderedPart>,
 }
 
 impl RenderCheck {
@@ -451,6 +493,16 @@ impl RenderCheck {
             "seconds": round(self.seconds),
             "expected_seconds": round(self.expected_seconds),
             "joins": self.joins.iter().map(|&at| round(at)).collect::<Vec<_>>(),
+            "parts": self.parts.iter().map(|part| {
+                let mut entry = match part.kind {
+                    PartKind::Cut(cut) => json!({"kind": "cut", "cut": cut}),
+                    PartKind::Insert { before_cut } => json!({"kind": "insert", "before_cut": before_cut}),
+                    PartKind::Scene(scene) => json!({"kind": "scene", "scene": scene}),
+                };
+                entry["start"] = json!(round(part.start));
+                entry["end"] = json!(round(part.end));
+                entry
+            }).collect::<Vec<_>>(),
         })
     }
 }
@@ -1014,7 +1066,7 @@ impl WorkspaceStore {
         (width, height): (u32, u32),
         directory: &Path,
         default_framing: Option<Framing>,
-    ) -> Result<PathBuf, Box<dyn Error>> {
+    ) -> Result<AcceptedRender, Box<dyn Error>> {
         let (snapshot, plan): (String, GenerationPlan) = self.0.query_row(
             "SELECT snapshot_json, plan_json FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
@@ -1040,7 +1092,7 @@ impl WorkspaceStore {
             let narration = narration_tracks(database, workspace_id, run_id, &edit, scenes.len())?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let changes = self.edit_music_changes(&root, workspace_id, &edit)?;
-            renderer.render_scenes(
+            let check = renderer.render_scenes(
                 &root,
                 directory,
                 &scenes,
@@ -1052,6 +1104,12 @@ impl WorkspaceStore {
                     featured: edit["music_level"] == "featured",
                 },
             )?;
+            Ok(AcceptedRender {
+                video: directory.join("0.mp4"),
+                check,
+                sources: Vec::new(),
+                edit,
+            })
         } else {
             let source_ids = &inputs.draft.source_ids;
             let cuts = preview_cuts(&edit, source_ids)?;
@@ -1064,7 +1122,7 @@ impl WorkspaceStore {
             let motion = self.edit_motion(workspace_id, &edit)?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
-            renderer.render_format(
+            let check = renderer.render_format(
                 &root,
                 directory,
                 &clips,
@@ -1074,8 +1132,24 @@ impl WorkspaceStore {
                 &cues,
                 default_framing,
             )?;
+            let sources = clips
+                .iter()
+                .map(|clip| CutSource {
+                    asset_id: clip.asset_id,
+                    start: clip
+                        .cut
+                        .as_ref()
+                        .map_or(0.0, |cut| f64::from(cut.start_ms) / 1000.0),
+                    sound_id: footage_audio(&edit).get(&clip.asset_id).copied(),
+                })
+                .collect();
+            Ok(AcceptedRender {
+                video: directory.join("0.mp4"),
+                check,
+                sources,
+                edit,
+            })
         }
-        Ok(directory.join("0.mp4"))
     }
 
     /// The animations an edit of recorded footage places, validated against the workspace.
@@ -1342,6 +1416,7 @@ impl ActiveRender<'_> {
         let mut check = || self.keep_lease(&mut renewed);
         let mut manifest = String::new();
         let mut parts = Vec::with_capacity(scenes.len());
+        let mut kinds = Vec::with_capacity(scenes.len());
         for (index, scene) in scenes.iter().enumerate() {
             let name = format!("scene-{index}.mov");
             render_spec_with_audio(
@@ -1355,6 +1430,7 @@ impl ActiveRender<'_> {
                 &mut check,
             )?;
             parts.push(probe_duration(&directory.join(&name))?);
+            kinds.push(PartKind::Scene(index));
             manifest.push_str(&format!("file {name}\n"));
         }
         fs::write(directory.join("scenes.ffconcat"), manifest).io_step("Writing a file")?;
@@ -1473,7 +1549,7 @@ impl ActiveRender<'_> {
             .collect();
         let voiced = narration.iter().any(|(audio, _)| audio.is_some());
         self.add_soundtrack(&output, &staged, &finished, &tracks, music.featured, voiced)?;
-        self.check_render(&finished, &parts)
+        self.check_render(&finished, &parts, &kinds)
     }
 
     /// Masters the joined scenes' audio with their music into `finished`. `master_audio` uses up
@@ -1784,9 +1860,11 @@ impl ActiveRender<'_> {
         let mut renewed = Instant::now();
         let mut check = || self.keep_lease(&mut renewed);
         let mut parts = Vec::new();
+        let mut kinds = Vec::new();
         let mut insert = |cut: usize,
                           manifest: &mut String,
-                          parts: &mut Vec<f64>|
+                          parts: &mut Vec<f64>,
+                          kinds: &mut Vec<PartKind>|
          -> Result<(), Box<dyn Error>> {
             for (number, spec) in motion.inserts_before(cut).enumerate() {
                 let name = format!("insert-{id}-{cut}-{number}.mov");
@@ -1800,13 +1878,14 @@ impl ActiveRender<'_> {
                     &mut check,
                 )?;
                 parts.push(probe_duration(&scratch.join(&name))?);
+                kinds.push(PartKind::Insert { before_cut: cut });
                 manifest.push_str(&format!("file {name}\n"));
             }
             Ok(())
         };
         let mut spans = Vec::with_capacity(clips.len());
         for (index, clip) in clips.iter().enumerate() {
-            insert(index, &mut manifest, &mut parts)?;
+            insert(index, &mut manifest, &mut parts, &mut kinds)?;
             let start: f64 = parts.iter().sum();
             let filename = format!("clip-{id}-{index}.mov");
             let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
@@ -1968,9 +2047,10 @@ impl ActiveRender<'_> {
             let length = probe_duration(&scratch.join(&filename))?;
             spans.push((start, length));
             parts.push(length);
+            kinds.push(PartKind::Cut(index));
             manifest.push_str(&format!("file {filename}\n"));
         }
-        insert(clips.len(), &mut manifest, &mut parts)?;
+        insert(clips.len(), &mut manifest, &mut parts, &mut kinds)?;
         let list = scratch.join(format!("{id}.ffconcat"));
         fs::write(&list, manifest).io_step("Writing a file")?;
         let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
@@ -2019,7 +2099,7 @@ impl ActiveRender<'_> {
             }
             None => self.master_audio(&joined, &output)?,
         }
-        self.check_render(&output, &parts)
+        self.check_render(&output, &parts, &kinds)
     }
 
     /// Lays voice-over lines and sound effects, each at its start in seconds, over `input`'s audio.
@@ -2239,7 +2319,12 @@ impl ActiveRender<'_> {
     }
 
     /// Compares the finished video's duration with the parts it was joined from.
-    fn check_render(&self, video: &Path, parts: &[f64]) -> Result<RenderCheck, Box<dyn Error>> {
+    fn check_render(
+        &self,
+        video: &Path,
+        parts: &[f64],
+        kinds: &[PartKind],
+    ) -> Result<RenderCheck, Box<dyn Error>> {
         let seconds = probe_duration(video)?;
         let expected_seconds = parts.iter().sum();
         if !duration_matches(seconds, parts) {
@@ -2256,10 +2341,25 @@ impl ActiveRender<'_> {
             })
             .take(parts.len().saturating_sub(1))
             .collect();
+        let mut at = 0.0;
+        let parts = kinds
+            .iter()
+            .zip(parts)
+            .map(|(&kind, &length)| {
+                let start = at;
+                at += length;
+                RenderedPart {
+                    kind,
+                    start,
+                    end: at,
+                }
+            })
+            .collect();
         Ok(RenderCheck {
             seconds,
             expected_seconds,
             joins,
+            parts,
         })
     }
 }

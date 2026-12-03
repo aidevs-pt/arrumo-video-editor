@@ -103,11 +103,12 @@ fn draw_strip(
             "error",
             "-ss",
             &format!("{start:.3}"),
-            "-t",
-            &format!("{span:.3}"),
             "-i",
         ])
         .arg(video)
+        // After the input, the length limits what is written; before it, a span starting on a
+        // keyframe could run past its end.
+        .args(["-t", &format!("{span:.3}")])
         .args([
             "-filter_complex",
             &graph,
