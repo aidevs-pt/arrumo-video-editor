@@ -1147,7 +1147,7 @@ impl WorkspaceStore {
                 result.stage_index == progress.stage_index && result.result.get("cuts").is_some()
             })
             .map(|result| {
-                json!({
+                let mut earlier = json!({
                     "cuts": result.result["cuts"],
                     "animations": result.result["animations"],
                     "inserts": result.result["motion_inserts"]
@@ -1163,7 +1163,14 @@ impl WorkspaceStore {
                     "decision": result.decision,
                     "notes": result.review_notes,
                     "perFormat": result.preview_review,
-                })
+                });
+                if let (Some(earlier), Value::Object(joins)) = (
+                    earlier.as_object_mut(),
+                    crate::part_transitions::for_agent(&result.result),
+                ) {
+                    earlier.extend(joins);
+                }
+                earlier
             })
             .collect();
         let ordered = self.order_revision_media(
@@ -1239,6 +1246,7 @@ impl WorkspaceStore {
         if !tracks.is_empty() || !sounds.is_empty() {
             prompt.push_str(crate::soundtrack::guide(crate::soundtrack::Parts::Footage));
         }
+        prompt.push_str(crate::part_transitions::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1358,6 +1366,7 @@ impl WorkspaceStore {
             &placeable(&track_ids, &sound_ids),
             crate::soundtrack::Parts::Footage,
         );
+        schema = crate::part_transitions::with_schema(schema);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1446,6 +1455,7 @@ impl WorkspaceStore {
         let origins: Vec<usize> =
             serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
         let inserts = place_motion(&mut edit, &answer, &animations);
+        crate::part_transitions::place(&mut edit, &answer, &origins, &inserts);
         crate::soundtrack::place(
             &mut edit,
             &answer,
