@@ -138,10 +138,37 @@ impl<T, E: Into<Box<dyn Error>>> OrReport<T> for Result<T, E> {
     fn or_report(self, code: &'static str) -> Result<T, &'static str> {
         let at = Location::caller();
         self.map_err(|error| {
-            report_code(code, &*error.into(), at);
+            let error = error.into();
+            if crate::telemetry::is_disk_full(&*error) {
+                return DISK_FULL;
+            }
+            report_code(code, &*error, at);
             code
         })
     }
+}
+
+/// What a command answers, in place of its own code, when the disk it writes to is full.
+pub const DISK_FULL: &str = "The disk is full. Free up some space, then try again.";
+
+/// The code a command that runs the workspace's agent answers with: the agent's own problem, a
+/// full disk, or `code`. Only failures nobody should hit are reported.
+#[track_caller]
+pub fn agent_failure(code: &'static str, error: &(dyn Error + 'static)) -> &'static str {
+    use crate::agent_run::AgentRunError;
+    if crate::telemetry::is_disk_full(error) {
+        return DISK_FULL;
+    }
+    let agent = crate::quiet_process::error_sources(error)
+        .find_map(|error| error.downcast_ref::<AgentRunError>());
+    let answer = match agent {
+        Some(AgentRunError::Unavailable) => return "agent_unavailable",
+        Some(AgentRunError::TimedOut) => "agent_timed_out",
+        Some(_) => "agent_failed",
+        None => code,
+    };
+    report_code(answer, error, Location::caller());
+    answer
 }
 
 /// For `map_err` where the caller answers with something other than a code, such as a protocol
@@ -159,7 +186,10 @@ pub fn report_as<E: Into<Box<dyn Error>>, A>(code: &'static str, answer: A) -> i
 static REPORTED: LazyLock<Mutex<HashSet<(String, String)>>> = LazyLock::new(Default::default);
 
 fn report_code(code: &str, error: &(dyn Error + 'static), at: &Location<'_>) {
-    if expected(error) || crate::telemetry::is_needs_setup(error) {
+    if expected(error)
+        || crate::telemetry::is_needs_setup(error)
+        || crate::telemetry::is_disk_full(error)
+    {
         return;
     }
     let cause = crate::telemetry::report_pattern(&crate::telemetry::root_cause(error));
@@ -266,5 +296,47 @@ mod tests {
             None,
         );
         assert!(expected(&taken));
+    }
+
+    #[test]
+    fn a_full_disk_is_named_and_agent_problems_keep_their_codes() {
+        // As a temporary folder on a full disk fails: the system error under a path.
+        let full = io::Error::new(
+            io::ErrorKind::StorageFull,
+            Failed::new(
+                "No space left on device (os error 28) at path \"/tmp/x\"",
+                "full",
+            ),
+        );
+        assert!(crate::telemetry::is_disk_full(&full));
+        assert_eq!(
+            Err::<(), _>(full).or_report("asset_description_failed"),
+            Err(DISK_FULL)
+        );
+        let copied: Box<dyn Error> = io::Error::other(Failed::new(
+            "Could not save the frame",
+            copied(io::Error::other("No space left on device").into()),
+        ))
+        .into();
+        assert_eq!(
+            agent_failure("asset_description_failed", &*copied),
+            DISK_FULL
+        );
+        let missing: Box<dyn Error> = crate::agent_run::AgentRunError::Unavailable.into();
+        assert_eq!(
+            agent_failure("asset_description_failed", &*missing),
+            "agent_unavailable"
+        );
+        let refused: Box<dyn Error> = io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Choose 1 to 60 assets at a time",
+        )
+        .into();
+        assert!(expected(&*refused));
+        assert_eq!(
+            agent_failure("asset_description_failed", &*refused),
+            "asset_description_failed"
+        );
+        assert!(!crate::telemetry::is_disk_full(&*refused));
     }
 }

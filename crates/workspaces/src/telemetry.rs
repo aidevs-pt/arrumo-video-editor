@@ -225,7 +225,7 @@ pub fn report_error(
     error: &(dyn std::error::Error + 'static),
     details: &[(&str, &str)],
 ) {
-    if already_handled(error) {
+    if already_handled(error) || is_disk_full(error) {
         return;
     }
     let cause = error_chain(error);
@@ -516,6 +516,17 @@ pub(crate) fn is_needs_setup(error: &(dyn Error + 'static)) -> bool {
                 .downcast_ref::<std::io::Error>()
                 .and_then(std::io::Error::get_ref)
                 .is_some_and(|inner| inner.is::<NeedsSetup>())
+    })
+}
+
+/// Whether the error, or one it wraps, is a full disk: the creator's to fix by freeing space,
+/// not a fault in the app.
+pub fn is_disk_full(error: &(dyn Error + 'static)) -> bool {
+    std::iter::successors(Some(error), |&error| error.source()).any(|error| {
+        error
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| error.kind() == std::io::ErrorKind::StorageFull)
+            || error.to_string().contains("No space left on device")
     })
 }
 

@@ -25,6 +25,10 @@ import { type AssetRemoval, describeUses } from "./asset-removal";
 import { AssetThumbnail, libraryFit } from "./asset-thumbnail";
 
 const kinds = ["image", "audio", "video"] as const;
+/** The most assets one description request takes, as the backend allows. */
+const DESCRIBE_AT_ONCE = 60;
+/** What a command answers when the disk is full, as `arrumo_workspaces::DISK_FULL` reads. */
+const DISK_FULL = "The disk is full. Free up some space, then try again.";
 export type MediaKind = typeof kinds[number];
 export type Asset = { id: number; name: string; kind: MediaKind; notes: string };
 export type AssetOrganization = { group: string | null; labels: string[] };
@@ -70,15 +74,23 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
         return;
       }
       setDescription({ phase: "running", label: plan.eligible.length === 1 ? named(plan.eligible[0]) : plan.eligible.length, omitted: plan.omitted });
-      const result = await invoke<DescribedAssets>("describe_assets", { workspaceId, assetIds: plan.eligible });
-      const changes = new Map(result.assets.map((asset) => [asset.id, asset]));
-      setAssets((rows) => rows?.map((row) => changes.get(row.id) ?? row));
-      setOrganizations((current) => ({ ...current, ...result.organization }));
-      setRevision((value) => value + 1);
-      setDescription({ phase: "done", label: result.assets.length === 1 ? result.assets[0].name : result.assets.length,
-        omitted: [...plan.omitted, ...result.omitted.filter((entry) => !plan.omitted.some(({ assetId }) => assetId === entry.assetId))] });
+      const described: Asset[] = [];
+      const omitted = [...plan.omitted];
+      // The agent describes up to DESCRIBE_AT_ONCE assets per request; each batch is saved as it ends.
+      for (let start = 0; start < plan.eligible.length; start += DESCRIBE_AT_ONCE) {
+        const result = await invoke<DescribedAssets>("describe_assets",
+          { workspaceId, assetIds: plan.eligible.slice(start, start + DESCRIBE_AT_ONCE) });
+        const changes = new Map(result.assets.map((asset) => [asset.id, asset]));
+        setAssets((rows) => rows?.map((row) => changes.get(row.id) ?? row));
+        setOrganizations((current) => ({ ...current, ...result.organization }));
+        setRevision((value) => value + 1);
+        described.push(...result.assets);
+        omitted.push(...result.omitted.filter((entry) => !omitted.some(({ assetId }) => assetId === entry.assetId)));
+      }
+      setDescription({ phase: "done", label: described.length === 1 ? described[0].name : described.length, omitted });
     } catch (error) {
-      setDescription((current) => ({ phase: error === "agent_unavailable" ? "unavailable" : "error", omitted: current?.omitted ?? [] }));
+      const phase = error === "agent_unavailable" ? "unavailable" : error === DISK_FULL ? "diskFull" : "error";
+      setDescription((current) => ({ phase, omitted: current?.omitted ?? [] }));
     }
   }
 

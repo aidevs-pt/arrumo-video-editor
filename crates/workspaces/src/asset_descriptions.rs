@@ -111,7 +111,11 @@ impl WorkspaceStore {
         asset_ids: &[i64],
     ) -> Result<DescribedAssets, Box<dyn Error>> {
         if asset_ids.is_empty() || asset_ids.len() > MAX_ASSETS {
-            return Err(io::Error::other("Choose up to 60 assets").into());
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Choose 1 to 60 assets at a time",
+            )
+            .into());
         }
         let provider = self.description_agent(workspace_id)?;
         if !agent_ready(provider) {

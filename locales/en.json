@@ -1733,6 +1733,7 @@
     "describeSkipped": "Left out: {list}.",
     "describeNone": "None of these can be described: {list}.",
     "describeError": "The agent could not describe them. Try again, or check the agent in Settings.",
+    "describeDiskFull": "Your disk is full, so the agent could not look at them. Free up some space, then try again.",
     "describeUnavailable": "Your agent is not ready. Check it in Settings › Agent.",
     "skipReason": {
       "agent_cannot_see": "your agent can’t look at images",

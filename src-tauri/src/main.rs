@@ -674,14 +674,7 @@ async fn describe_assets(
             .map_err(str::to_owned)?
             .describe_assets(&database, workspace_id, &asset_ids)
             .map_err(|error| {
-                arrumo_workspaces::report_failure("asset_descriptions", &error);
-                match error.downcast_ref::<arrumo_workspaces::AgentRunError>() {
-                    Some(arrumo_workspaces::AgentRunError::Unavailable) => "agent_unavailable",
-                    Some(arrumo_workspaces::AgentRunError::TimedOut) => "agent_timed_out",
-                    Some(_) => "agent_failed",
-                    None => "asset_description_failed",
-                }
-                .to_owned()
+                arrumo_workspaces::agent_failure("asset_description_failed", &*error).to_owned()
             })
     })
     .await
@@ -1318,14 +1311,7 @@ async fn generate_motion_library_item(
             .map_err(str::to_owned)?
             .generate_motion_library_item(&database, workspace_id, profile_id, &request, based_on)
             .map_err(|error| {
-                arrumo_workspaces::report_failure("motion_library", &error);
-                match error.downcast_ref::<arrumo_workspaces::AgentRunError>() {
-                    Some(arrumo_workspaces::AgentRunError::Unavailable) => "agent_unavailable",
-                    Some(arrumo_workspaces::AgentRunError::TimedOut) => "agent_timed_out",
-                    Some(_) => "agent_failed",
-                    None => "motion_generation_failed",
-                }
-                .to_owned()
+                arrumo_workspaces::agent_failure("motion_generation_failed", &*error).to_owned()
             })
     })
     .await
@@ -1352,14 +1338,7 @@ async fn generate_canvas_component(
             .map_err(str::to_owned)?
             .generate_canvas_component(&database, workspace_id, profile_id, &request)
             .map_err(|error| {
-                arrumo_workspaces::report_failure("motion_library", &error);
-                match error.downcast_ref::<arrumo_workspaces::AgentRunError>() {
-                    Some(arrumo_workspaces::AgentRunError::Unavailable) => "agent_unavailable",
-                    Some(arrumo_workspaces::AgentRunError::TimedOut) => "agent_timed_out",
-                    Some(_) => "agent_failed",
-                    None => "motion_generation_failed",
-                }
-                .to_owned()
+                arrumo_workspaces::agent_failure("motion_generation_failed", &*error).to_owned()
             })
     })
     .await
