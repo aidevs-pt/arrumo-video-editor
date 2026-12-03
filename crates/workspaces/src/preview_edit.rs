@@ -1470,6 +1470,8 @@ impl WorkspaceStore {
         }
         schema = crate::video_overlays::with_schema(schema, &image_ids);
         prompt.push_str(crate::video_overlays::GUIDE);
+        schema = crate::room_tone::with_schema(schema);
+        prompt.push_str(crate::room_tone::GUIDE);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1527,6 +1529,7 @@ impl WorkspaceStore {
             );
             crate::video_overlays::place(&mut edit, answer, &image_ids, &origins, &inserts);
             place_music(&mut edit, answer, &track_ids);
+            crate::room_tone::place(&mut edit, answer);
             Ok(edit)
         };
         // A draft leaves out new animations, new voice lines and voices not cleaned yet, which

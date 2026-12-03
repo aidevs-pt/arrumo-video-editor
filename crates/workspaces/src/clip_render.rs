@@ -826,6 +826,8 @@ struct EditTimeline {
     overlays: crate::video_overlays::VideoOverlays,
     /// Each main cut's custom effect (see `custom_filter`).
     customs: Vec<Option<crate::custom_filter::Custom>>,
+    /// Whether the footage's room sound plays under inserted animations (see `room_tone`).
+    room_tone: bool,
 }
 
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
@@ -1482,6 +1484,7 @@ impl WorkspaceStore {
             layers: crate::cut_layers::read(edit),
             overlays: crate::video_overlays::read(edit),
             customs: crate::custom_filter::read(edit),
+            room_tone: crate::room_tone::read(edit),
         })
     }
 
@@ -2735,6 +2738,12 @@ impl ActiveRender<'_> {
             self.lay_cues(&joined, &placed, &cued)?;
             joined = cued;
         }
+        if sounds.room_tone {
+            let toned = scratch.join(format!("{id}-toned.mp4"));
+            if self.lay_room_tone(scratch, &joined, (&parts, &kinds), clips, &toned)? {
+                joined = toned;
+            }
+        }
         // With every cut muted the music and placed sounds are the video's sound, so they are
         // mastered with it instead of laid under silence mastered first.
         let silent = kinds
@@ -2890,6 +2899,113 @@ impl ActiveRender<'_> {
         let list = scratch.join(format!("{id}-sound.ffconcat"));
         fs::write(&list, manifest).io_step("Writing a file")?;
         Ok(list)
+    }
+
+    /// Lays the footage's room tone under each inserted animation of `video` into `output`.
+    /// Returns false, writing nothing, when there is no insert or no pause long enough to loop.
+    fn lay_room_tone(
+        &self,
+        scratch: &Path,
+        video: &Path,
+        (parts, kinds): (&[f64], &[PartKind]),
+        clips: &[RenderClip],
+        output: &Path,
+    ) -> Result<bool, Box<dyn Error>> {
+        let mut at = 0.0;
+        let mut gaps = Vec::new();
+        for (kind, length) in kinds.iter().zip(parts) {
+            if matches!(kind, PartKind::Insert { .. }) && *length > 0.1 {
+                gaps.push((at, *length));
+            }
+            at += length;
+        }
+        if gaps.is_empty() {
+            return Ok(false);
+        }
+        let mut renewed = Instant::now();
+        let mut stretch = None;
+        for clip in clips {
+            let source = match (&clip.audio, clip.has_audio) {
+                (Some(audio), _) => audio,
+                (None, true) => &clip.path,
+                (None, false) => continue,
+            };
+            let mut keep_alive = || {
+                self.keep_lease(&mut renewed)
+                    .map_err(|error| io::Error::other(error.to_string()))
+            };
+            if let Some(found) = crate::room_tone::quietest_stretch(source, &mut keep_alive)? {
+                stretch = Some((source.clone(), found));
+                break;
+            }
+        }
+        let Some((source, stretch)) = stretch else {
+            return Ok(false);
+        };
+        let tone = scratch.join("room-tone.wav");
+        self.run(
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
+                .args(["-ss", &format!("{:.3}", stretch.start), "-t"])
+                .arg(format!("{:.3}", stretch.end - stretch.start))
+                .arg("-i")
+                .arg(&source)
+                .args(["-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", "-y"])
+                .arg(&tone),
+            "taking the room tone",
+        )?;
+        let fade = 0.05;
+        let mut graph = format!("[1:a]asplit={}", gaps.len());
+        for index in 0..gaps.len() {
+            graph.push_str(&format!("[r{index}]"));
+        }
+        graph.push(';');
+        for (index, (start, length)) in gaps.iter().enumerate() {
+            graph.push_str(&format!(
+                "[r{index}]atrim=duration={length:.6},afade=t=in:d={fade},afade=t=out:st={:.6}:d={fade},\
+                 adelay=delays={}:all=1[t{index}];",
+                (length - fade).max(0.0),
+                (start * 1000.0).round(),
+            ));
+        }
+        graph.push_str("[0:a]");
+        for index in 0..gaps.len() {
+            graph.push_str(&format!("[t{index}]"));
+        }
+        graph.push_str(&format!(
+            "amix=inputs={}:duration=first:normalize=0[sound]",
+            gaps.len() + 1
+        ));
+        self.run(
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args([
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-i",
+                ])
+                .arg(video)
+                .args(["-stream_loop", "-1", "-i"])
+                .arg(&tone)
+                .args(["-filter_complex", &graph])
+                .args(["-map", "0:v:0", "-map", "[sound]", "-c:v", "copy"])
+                .args([
+                    "-c:a",
+                    "aac",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "2",
+                    "-movflags",
+                    "+faststart",
+                    "-y",
+                ])
+                .arg(output),
+            "laying the room tone",
+        )?;
+        Ok(true)
     }
 
     /// Fades `video`'s sound in over its first `fade_in` seconds and out over its last `fade_out`,
@@ -6039,5 +6155,59 @@ mod tests {
         );
         assert!(!duration_matches(10.5, &[4.0, 6.0]));
         assert!(!duration_matches(8.0, &[4.0, 6.0]));
+    }
+
+    #[test]
+    fn room_tone_carries_the_footage_sound_under_animations() {
+        use serde_json::json;
+        if without_ffmpeg("room tone") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("talk.mp4");
+        // A quiet 1 kHz hum throughout, under a loud 300 Hz voice that pauses from 2.5 s to 4.5 s.
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=gray:s=320x180:r=30:d=6",
+                "-f",
+                "lavfi",
+                "-i",
+                "aevalsrc='0.006*sin(2*PI*1000*t)+0.4*sin(2*PI*300*t)*not(between(t,2.5,4.5))':s=48000:d=6",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-y",
+            ],
+        ));
+        let edit = |tone: bool| {
+            move |ids: &[i64]| {
+                json!({
+                    "summary": "Cut",
+                    "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 2000},
+                             {"asset_id": ids[0], "start_ms": 4500, "end_ms": 6000}],
+                    "animations": [card(1.5, "#203040")],
+                    "motion_inserts": [{"before_cut": 1, "animation": 0}],
+                    "motion_overlays": [],
+                    "room_tone": tone,
+                })
+            }
+        };
+        let silent = render_footage_edit(&dir.path().join("silent"), &[&footage], edit(false));
+        let toned = render_footage_edit(&dir.path().join("toned"), &[&footage], edit(true));
+        let hum = |video: &std::path::Path, at: f64| band_level(video, at, 1000);
+        assert!(hum(&silent, 2.6) < -80.0, "{}", hum(&silent, 2.6));
+        assert!(hum(&toned, 2.6) > -70.0, "{}", hum(&toned, 2.6));
+        // The cuts keep their own sound, and the video its length.
+        assert!((hum(&toned, 1.0) - hum(&silent, 1.0)).abs() < 3.0);
+        let seconds = crate::source_transcripts::media_duration(&toned).unwrap();
+        assert!((seconds - 5.0).abs() < 0.15, "{seconds}");
     }
 }

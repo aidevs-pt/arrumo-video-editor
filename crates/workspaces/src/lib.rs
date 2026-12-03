@@ -74,6 +74,7 @@ pub use image_generation::ASSET_ASPECT_RATIOS;
 mod mcp;
 mod media_analysis;
 mod media_tools;
+mod room_tone;
 pub use media_tools::{MediaToolsStatus, media_tools_status};
 mod media_worker;
 mod motion_artifacts;
