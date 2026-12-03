@@ -94,6 +94,18 @@ fn preview_edit(
             kept_cut["grade"] = json!(grade);
         }
         kept_cut["framing"] = json!(framing(cut.get("framing")));
+        if let Some(db) = cut
+            .get("volumeDb")
+            .and_then(Value::as_f64)
+            .filter(|db| db.is_finite())
+            .map(|db| db.round().clamp(-40.0, 10.0) as i64)
+            .filter(|db| *db != 0)
+        {
+            kept_cut["volume_db"] = json!(db);
+        }
+        if cut.get("mute") == Some(&json!(true)) {
+            kept_cut["muted"] = json!(true);
+        }
         kept.push(kept_cut);
         origins.push(origin);
         let purpose: String = cut
@@ -347,6 +359,41 @@ fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
     }
 }
 
+/// Moves each music change from the agent's scene number to the kept scene's, or to the next
+/// kept scene when its own was left out, dropping a change that would start after the last. When
+/// two land on one scene the later track wins, since it is the one written for that scene.
+fn renumber_music_changes(edit: &mut Value, scenes: &[Option<usize>]) {
+    let Some(changes) = edit.get_mut("music_changes").and_then(Value::as_array_mut) else {
+        return;
+    };
+    changes.retain_mut(|change| {
+        let Some(scene) = change["scene"].as_u64().map(|scene| scene as usize) else {
+            return false;
+        };
+        let kept = scenes.iter().skip(scene).find_map(|kept| *kept);
+        if let Some(kept) = kept {
+            change["scene"] = json!(kept);
+        }
+        kept.is_some_and(|kept| kept > 0)
+    });
+    let mut scenes_seen = std::collections::HashSet::new();
+    let mut later_first: Vec<Value> = std::mem::take(changes).into_iter().rev().collect();
+    later_first.retain(|change| scenes_seen.insert(change["scene"].as_u64()));
+    changes.extend(later_first.into_iter().rev());
+    if changes.is_empty() {
+        edit.as_object_mut()
+            .map(|edit| edit.remove("music_changes"));
+    }
+}
+
+/// The audio an agent may place on the timeline: the music tracks it was offered, then the sound
+/// effects.
+fn placeable(tracks: &[i64], sounds: &[i64]) -> Vec<i64> {
+    let mut audio = tracks.to_vec();
+    audio.extend(sounds.iter().filter(|id| !tracks.contains(id)));
+    audio
+}
+
 /// Workspace videos the approved asset plan names, in plan order.
 fn planned_clips(approved: Option<&Value>) -> Vec<i64> {
     let mut clips = Vec::new();
@@ -476,14 +523,18 @@ fn add_to_summary(edit: &mut Value, sentence: &str) {
 
 /// Adds the agent's animation placements to `edit`, renumbering cuts it dropped. Placements on
 /// dropped cuts or unknown animations are skipped.
-fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
+/// Records the animations the agent placed, and returns the edit's number for each of the
+/// agent's inserts, `None` for one left out.
+fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) -> Vec<Option<usize>> {
     let origins: Vec<usize> = edit
         .as_object_mut()
         .and_then(|edit| edit.remove("cut_origins"))
         .and_then(|origins| serde_json::from_value(origins).ok())
         .unwrap_or_default();
+    let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
+    let unplaced = vec![None; list("inserts").len()];
     if animations.is_empty() {
-        return;
+        return unplaced;
     }
     let kept = |cut: usize| origins.iter().position(|&origin| origin == cut);
     let valid = |entry: &Value| {
@@ -492,18 +543,26 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
             .map(|index| index as usize)
             .filter(|&index| index < animations.len())
     };
-    let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
+    let mut numbers: Vec<Option<usize>> = Vec::new();
+    let mut kept_count = 0;
     let inserts: Vec<Value> = list("inserts")
         .iter()
         .filter_map(|entry| {
-            let animation = valid(entry)?;
-            let before = entry["beforeCut"].as_u64()? as usize;
-            // Inserts before a dropped cut move to the next kept one.
-            let before_cut = origins
-                .iter()
-                .position(|&origin| origin >= before)
-                .unwrap_or(origins.len());
-            Some(json!({"before_cut": before_cut, "animation": animation}))
+            let placed = (|| {
+                let animation = valid(entry)?;
+                let before = entry["beforeCut"].as_u64()? as usize;
+                // Inserts before a dropped cut move to the next kept one.
+                let before_cut = origins
+                    .iter()
+                    .position(|&origin| origin >= before)
+                    .unwrap_or(origins.len());
+                Some(json!({"before_cut": before_cut, "animation": animation}))
+            })();
+            numbers.push(placed.is_some().then(|| {
+                kept_count += 1;
+                kept_count - 1
+            }));
+            placed
         })
         .collect();
     let overlays: Vec<Value> = list("overlays")
@@ -519,11 +578,12 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) {
         })
         .collect();
     if inserts.is_empty() && overlays.is_empty() {
-        return;
+        return unplaced;
     }
     edit["animations"] = json!(animations);
     edit["motion_inserts"] = json!(inserts);
     edit["motion_overlays"] = json!(overlays);
+    numbers
 }
 
 /// Turns the agent's storyboard into a preview edit of validated scenes.
@@ -547,30 +607,40 @@ fn storyboard(
     clips: &[i64],
     sounds: &[i64],
     agent: &str,
-) -> Result<Value, &'static str> {
+) -> Result<(Value, Vec<Option<usize>>), &'static str> {
+    // The kept number of each of the agent's scenes; one that cannot be drawn is left out.
+    let mut kept: Vec<Option<usize>> = Vec::new();
+    let mut count = 0;
     let (scenes, narration): (Vec<crate::motion_spec::MotionSpec>, Vec<String>) = answer
         .get("scenes")
         .and_then(Value::as_array)
         .ok_or("The agent's storyboard did not follow the expected structure")?
         .iter()
         .filter_map(|scene| {
-            let spec = crate::motion_spec::MotionSpec::from_answer_with_media(
-                scene,
-                |id| images.contains(&id),
-                |id| clips.contains(&id),
-                |id| sounds.contains(&id),
-            )
-            .ok()?;
-            let words: String = scene["narration"]
-                .as_str()
-                .unwrap_or("")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .chars()
-                .take(MAX_NARRATION)
-                .collect();
-            Some((spec, words))
+            let drawn = (|| {
+                let spec = crate::motion_spec::MotionSpec::from_answer_with_media(
+                    scene,
+                    |id| images.contains(&id),
+                    |id| clips.contains(&id),
+                    |id| sounds.contains(&id),
+                )
+                .ok()?;
+                let words: String = scene["narration"]
+                    .as_str()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(MAX_NARRATION)
+                    .collect();
+                Some((spec, words))
+            })();
+            kept.push(drawn.is_some().then(|| {
+                count += 1;
+                count - 1
+            }));
+            drawn
         })
         .unzip();
     if scenes.is_empty() {
@@ -581,12 +651,15 @@ fn storyboard(
         .and_then(Value::as_str)
         .unwrap_or("")
         .trim();
-    Ok(json!({
-        "summary": if summary.is_empty() { "The storyboard is ready to watch." } else { summary },
-        "scenes": scenes,
-        "narration": narration,
-        "agent": agent,
-    }))
+    Ok((
+        json!({
+            "summary": if summary.is_empty() { "The storyboard is ready to watch." } else { summary },
+            "scenes": scenes,
+            "narration": narration,
+            "agent": agent,
+        }),
+        kept,
+    ))
 }
 
 fn preview_prompt(
@@ -775,6 +848,7 @@ impl WorkspaceStore {
             .map(|result| {
                 json!({
                     "scenes": result.result["scenes"],
+                    "soundtrack": crate::soundtrack::for_agent(&result.result),
                     "decision": result.decision,
                     "notes": result.review_notes,
                     "perFormat": result.preview_review,
@@ -878,7 +952,7 @@ impl WorkspaceStore {
              Each scene is an animation: {guide}{clip_guide}{sound_guide}\n\
              {revision}\
              {made}\
-             {music}\
+             {music}{placing}\
              The summary is one sentence to the creator about this storyboard, in the first person.\n\n\
              {guides}BRIEF (JSON):\n{brief}",
             guides = crate::editing_guides::guide_section_for(
@@ -909,6 +983,14 @@ impl WorkspaceStore {
                             .collect::<Vec<_>>()
                     )
                     .unwrap_or_default()
+                )
+            },
+            placing = if track_ids.is_empty() && sound_ids.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "{}\n",
+                    crate::soundtrack::guide(crate::soundtrack::Parts::Storyboard).trim_start()
                 )
             },
             guide = crate::canvas_components::run_spec_guide(snapshot),
@@ -956,7 +1038,11 @@ impl WorkspaceStore {
             scope,
             provider,
             &prompt,
-            &with_music_schema(schema, &track_ids, true),
+            &crate::soundtrack::with_schema(
+                with_music_schema(schema, &track_ids, true),
+                &placeable(&track_ids, &sound_ids),
+                crate::soundtrack::Parts::Storyboard,
+            ),
             AGENT_TIMEOUT,
             &[],
             || {
@@ -999,10 +1085,20 @@ impl WorkspaceStore {
             )
             .step("Rendering and reviewing the scenes")?;
         }
-        let mut edit = storyboard(&answer, &image_ids, &clip_ids, &sound_ids, &provider.id)
-            .map_err(io::Error::other)
-            .step("Reading the storyboard")?;
+        let (mut edit, scenes) =
+            storyboard(&answer, &image_ids, &clip_ids, &sound_ids, &provider.id)
+                .map_err(io::Error::other)
+                .step("Reading the storyboard")?;
         place_music(&mut edit, &answer, &track_ids);
+        renumber_music_changes(&mut edit, &scenes);
+        crate::soundtrack::place(
+            &mut edit,
+            &answer,
+            &placeable(&track_ids, &sound_ids),
+            &[],
+            &[],
+            &scenes,
+        );
         if let Some(problem) = &ordered.problem {
             add_to_summary(&mut edit, problem);
         }
@@ -1104,14 +1200,31 @@ impl WorkspaceStore {
                 result.stage_index == progress.stage_index && result.result.get("cuts").is_some()
             })
             .map(|result| {
-                json!({
+                let mut earlier = json!({
                     "cuts": result.result["cuts"],
                     "animations": result.result["animations"],
+                    "inserts": result.result["motion_inserts"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|insert| json!({
+                            "animation": insert["animation"], "beforeCut": insert["before_cut"],
+                        }))
+                        .collect::<Vec<_>>(),
+                    "soundtrack": crate::soundtrack::for_agent(&result.result),
+                    "soundShifts": crate::sound_joins::for_agent(&result.result),
                     "footageAudio": result.result["footage_audio"],
                     "decision": result.decision,
                     "notes": result.review_notes,
                     "perFormat": result.preview_review,
-                })
+                });
+                if let (Some(earlier), Value::Object(joins)) = (
+                    earlier.as_object_mut(),
+                    crate::part_transitions::for_agent(&result.result),
+                ) {
+                    earlier.extend(joins);
+                }
+                earlier
             })
             .collect();
         let ordered = self.order_revision_media(
@@ -1184,6 +1297,11 @@ impl WorkspaceStore {
                 serde_json::to_string_pretty(&summaries).unwrap_or_default()
             ));
         }
+        if !tracks.is_empty() || !sounds.is_empty() {
+            prompt.push_str(crate::soundtrack::guide(crate::soundtrack::Parts::Footage));
+        }
+        prompt.push_str(crate::part_transitions::GUIDE);
+        prompt.push_str(crate::sound_joins::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1298,6 +1416,13 @@ impl WorkspaceStore {
             &sound_ids,
             voice.is_some(),
         );
+        schema = crate::soundtrack::with_schema(
+            schema,
+            &placeable(&track_ids, &sound_ids),
+            crate::soundtrack::Parts::Footage,
+        );
+        schema = crate::part_transitions::with_schema(schema);
+        schema = crate::sound_joins::with_schema(schema);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1383,7 +1508,29 @@ impl WorkspaceStore {
         let mut edit =
             preview_edit(&answer, &clips, &spoken, &provider.id).map_err(io::Error::other)?;
         place_cues(&mut edit, &answer, &sound_ids);
-        place_motion(&mut edit, &answer, &animations);
+        let origins: Vec<usize> =
+            serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
+        let inserts = place_motion(&mut edit, &answer, &animations);
+        crate::part_transitions::place(&mut edit, &answer, &origins, &inserts);
+        let durations = clips
+            .iter()
+            .map(|(id, seconds, _)| (*id, *seconds))
+            .collect();
+        crate::sound_joins::place(
+            &mut edit,
+            &answer,
+            (&origins, &inserts),
+            &spoken,
+            &durations,
+        );
+        crate::soundtrack::place(
+            &mut edit,
+            &answer,
+            &placeable(&track_ids, &sound_ids),
+            &origins,
+            &inserts,
+            &[],
+        );
         place_music(&mut edit, &answer, &track_ids);
         let sound = self.choose_footage_audio(
             database,
@@ -1528,6 +1675,28 @@ mod tests {
         super::place_music(&mut edit, &answer, &[20, 21, 22]);
         assert_eq!(edit["music"], json!({"asset_id": 20}));
         assert_eq!(edit["music_changes"], json!([{"asset_id": 21, "scene": 4}]));
+        // Scene 1 could not be drawn: scene 4 is now the fourth, and a change at the dropped
+        // last scene goes with it.
+        let mut renumbered = edit.clone();
+        renumber_music_changes(&mut renumbered, &[Some(0), None, Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            renumbered["music_changes"],
+            json!([{"asset_id": 21, "scene": 3}])
+        );
+        renumber_music_changes(&mut renumbered, &[Some(0), Some(1), Some(2), None]);
+        assert!(renumbered.get("music_changes").is_none());
+        // Changes at a dropped scene and the next meet there, and the later wins; one that
+        // falls back to the first scene is dropped, as the main track starts there.
+        let mut met = json!({"music_changes": [
+            {"asset_id": 21, "scene": 1}, {"asset_id": 22, "scene": 2}, {"asset_id": 23, "scene": 4}]});
+        renumber_music_changes(&mut met, &[Some(0), None, Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            met["music_changes"],
+            json!([{"asset_id": 22, "scene": 1}, {"asset_id": 23, "scene": 3}])
+        );
+        let mut first = json!({"music_changes": [{"asset_id": 21, "scene": 1}]});
+        renumber_music_changes(&mut first, &[None, None, Some(0)]);
+        assert!(first.get("music_changes").is_none());
         assert!(edit.get("music_level").is_none());
         let mut featured = json!({});
         super::place_music(
@@ -1737,11 +1906,13 @@ mod tests {
         "inserts": [{"animation": 0, "beforeCut": 0}, {"animation": 0, "beforeCut": 1}, {"animation": 5, "beforeCut": 0}],
         "overlays": [{"animation": 1, "cut": 2, "atSeconds": 0.5}, {"animation": 1, "cut": 1, "atSeconds": 0}]});
         let mut edit = preview_edit(&answer, &clips, &Default::default(), "codex").unwrap();
-        place_motion(
+        let numbers = place_motion(
             &mut edit,
             &answer,
             &[json!({"title": "Title"}), json!({"title": "Lower third"})],
         );
+        // The insert before the dropped cut moves to the next kept cut and keeps its number.
+        assert_eq!(numbers, [Some(0), Some(1), None]);
         assert!(edit.get("cut_origins").is_none());
         assert_eq!(
             edit["motion_inserts"],
