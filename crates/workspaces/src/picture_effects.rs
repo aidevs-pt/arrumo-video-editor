@@ -609,6 +609,7 @@ pub(crate) fn cuts_for_agent(edit: &Value) -> Value {
             cut["effects"] = for_agent(&effects);
         }
     }
+    crate::cut_timing::add_for_agent(&mut cuts);
     cuts
 }
 

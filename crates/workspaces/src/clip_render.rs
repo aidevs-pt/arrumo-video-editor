@@ -786,6 +786,8 @@ struct EditTimeline {
     levels: Vec<crate::sound_joins::CutLevel>,
     /// Each main cut's picture effects.
     effects: Vec<crate::picture_effects::Effects>,
+    /// Each main cut's timing (see `cut_timing`).
+    timings: Vec<crate::cut_timing::Timing>,
 }
 
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
@@ -1195,6 +1197,7 @@ impl WorkspaceStore {
             let sounds = EditTimeline {
                 joins: Default::default(),
                 shifts: Vec::new(),
+                timings: Vec::new(),
                 ..self.edit_timeline(&root, workspace_id, &edit)?
             };
             let check = renderer.render_format(
@@ -1375,6 +1378,7 @@ impl WorkspaceStore {
             shifts: crate::sound_joins::read_shifts(edit)?,
             levels: crate::sound_joins::read_levels(edit),
             effects: crate::picture_effects::read(edit),
+            timings: crate::cut_timing::read(edit),
         })
     }
 
@@ -2000,6 +2004,8 @@ impl ActiveRender<'_> {
             .collect();
         // Transitions are planned on the parts' expected lengths, to know before rendering which
         // parts are joined again; their placement uses the lengths rendered.
+        let looks = crate::picture_effects::for_clips(&sounds.cuts, &sounds.effects, &footage);
+        let timings = crate::cut_timing::for_clips(&sounds.cuts, &sounds.timings, &footage);
         let plan = if sounds.joins.is_empty() {
             None
         } else {
@@ -2007,7 +2013,7 @@ impl ActiveRender<'_> {
             for (kind, _) in &jobs {
                 let seconds = match *kind {
                     PartKind::Cut(index) => match clips[index].cut {
-                        Some(cut) => f64::from(cut.end_ms - cut.start_ms) / 1000.0,
+                        Some(cut) => timings[index].played_seconds(cut.start_ms, cut.end_ms),
                         None => probe_duration(&clips[index].path)?,
                     },
                     PartKind::Insert { before_cut } => {
@@ -2029,7 +2035,6 @@ impl ActiveRender<'_> {
                 &footage,
             ))
         };
-        let looks = crate::picture_effects::for_clips(&sounds.cuts, &sounds.effects, &footage);
         let groups = plan.as_ref().map(|plan| plan.groups()).unwrap_or_default();
         let joined_again = |job: usize| groups.iter().any(|group| group.contains(&job));
         let render_cut = |index: usize, check: crate::parallel_render::Check<'_>| {
@@ -2138,8 +2143,13 @@ impl ActiveRender<'_> {
                 args
             };
             let effects = &looks[index];
+            let timing = clip
+                .cut
+                .map(|cut| (cut.start_ms, cut.end_ms))
+                .filter(|_| !timings[index].is_plain());
+            let framed = if timing.is_some() { "framed" } else { "base" };
             let mut graph = if effects.is_plain() {
-                format!("[0:v]{grade}{filter}[base];")
+                format!("[0:v]{grade}{filter}[{framed}];")
             } else {
                 let cut = clip
                     .cut
@@ -2150,7 +2160,7 @@ impl ActiveRender<'_> {
                     offset: f64::from(cut.0) / 1000.0,
                 };
                 format!(
-                    "[0:v]{}[base];",
+                    "[0:v]{}[{framed}];",
                     crate::picture_effects::graph(
                         effects,
                         &grade,
@@ -2162,27 +2172,49 @@ impl ActiveRender<'_> {
                     )
                 )
             };
+            // A retimed cut's sound is retimed with its picture, in the same graph.
+            if let Some(range) = timing {
+                graph.push_str(&timings[index].graph(
+                    range,
+                    ("framed", audio_source),
+                    ("base", "timed"),
+                    &format!("t{index}"),
+                ));
+                graph.push(';');
+                let played = (timings[index].played_seconds(range.0, range.1) * 1000.0).round();
+                graph.push_str(&format!(
+                    "[timed]{}[audio];",
+                    cut_audio_filter(played as u32)
+                ));
+            }
             let mut inputs = Vec::new();
             let first_input = if audio_source == "0:a:0" { 1 } else { 2 };
             let video = draw(&runs[0], first_input, &mut graph, &mut inputs)?;
             graph.push_str(&format!("[{video}]null[video]"));
             command.args(&inputs).current_dir(scratch);
             if let Some(cut) = &clip.cut {
-                command.args(["-t", &format!("{}ms", cut.end_ms - cut.start_ms)]);
+                let played = timings[index].played_seconds(cut.start_ms, cut.end_ms);
+                command.args(["-t", &format!("{}ms", (played * 1000.0).round())]);
             }
             let audio_filter = clip.cut.as_ref().map_or_else(
                 || "apad".to_owned(),
                 |cut| cut_audio_filter(cut.end_ms - cut.start_ms),
             );
+            let (audio_map, audio_filter): (&str, &[&str]) = if timing.is_some() {
+                ("[audio]", &[])
+            } else {
+                (audio_source, &["-af", &audio_filter])
+            };
             let graph = crate::motion_spec::graph_argument(
                 scratch,
                 &format!("clip-{id}-{index}-0"),
                 graph,
             )?;
             command
-                .args(["-map", "[video]", "-map", audio_source])
+                .args(["-map", "[video]", "-map", audio_map])
                 .args(&graph)
-                .args(["-af", &audio_filter, "-shortest"])
+                .args(audio_filter)
+                .arg("-shortest")
                 .args(encoding(count == 1))
                 .arg(scratch.join(run_name(0)));
             run_command(&mut command, "normalizing a source clip", &mut *check)?;
@@ -2297,9 +2329,11 @@ impl ActiveRender<'_> {
                 match *kind {
                     PartKind::Cut(index) => {
                         render_cut(index, &mut *check)?;
+                        // A retimed cut holds its first and last frames through a transition: the
+                        // source around it plays at another speed or the other way.
                         let (into, out) = plan
                             .as_ref()
-                            .filter(|_| joined_again(job))
+                            .filter(|_| joined_again(job) && timings[index].is_plain())
                             .map_or((0.0, 0.0), |plan| plan.around(job));
                         let (start_ms, end_ms) = clips[index]
                             .cut
@@ -2370,7 +2404,7 @@ impl ActiveRender<'_> {
         }
         let list = scratch.join(format!("{id}.ffconcat"));
         fs::write(&list, manifest).io_step("Writing a file")?;
-        let shifts = crate::sound_joins::plan(
+        let mut shifts = crate::sound_joins::plan(
             &sounds.shifts,
             &kinds
                 .iter()
@@ -2381,6 +2415,13 @@ impl ActiveRender<'_> {
             &sounds.cuts,
             &footage,
         );
+        // A retimed cut's sound no longer lines up with its source, so its joins stay straight.
+        let retimed = |part: usize| matches!(kinds.get(part), Some(PartKind::Cut(index)) if !timings[*index].is_plain());
+        for (join, shift) in shifts.iter_mut().enumerate() {
+            if retimed(join) || retimed(join + 1) {
+                *shift = 0.0;
+            }
+        }
         let heard = crate::sound_joins::heard(
             &kinds,
             &shifts,
@@ -3764,6 +3805,94 @@ mod tests {
                 .stdout
         };
         assert_eq!(sound(&styled), sound(&plain));
+    }
+
+    #[test]
+    fn retimed_cuts_play_slow_frozen_backwards_and_keep_their_sound_in_step() {
+        use serde_json::json;
+        if without_ffmpeg("timing") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // Brightness tells the source moment: 20 levels a second, from black. A steady tone plays.
+        let footage = dir.path().join("clock.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=360x640:r=30:d=10",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=10:sample_rate=48000",
+                "-vf",
+                "geq=lum='16+20*T':cb=128:cr=128",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "1",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        let edit = |ids: &[i64]| {
+            json!({
+                "summary": "Cut",
+                "cuts": [
+                    {"asset_id": ids[0], "start_ms": 1000, "end_ms": 5000,
+                     "timing": {"speeds": [{"from_ms": 2000, "percent": 50}],
+                                "freezes": [{"at_ms": 4000, "hold_ms": 1000}]}},
+                    {"asset_id": ids[0], "start_ms": 6000, "end_ms": 8000,
+                     "timing": {"reverse": true}},
+                    {"asset_id": ids[0], "start_ms": 8000, "end_ms": 9000,
+                     "timing": {"speeds": [{"from_ms": 8000, "percent": 25}]}},
+                ],
+                "animations": [], "motion_inserts": [], "motion_overlays": [],
+                "transitions": [{"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": 300}],
+            })
+        };
+        let video = render_footage_edit(&dir.path().join("timed"), &[&footage], edit);
+        // 1 s as recorded, 2 s of source at half speed, a 1 s hold, 1 s more at half speed; 2 s
+        // backwards; 1 s at a quarter speed.
+        let length = crate::source_transcripts::media_duration(&video).unwrap();
+        assert!((length - 14.0).abs() < 0.1, "{length}");
+        let moment = |at: f64| {
+            let found = pixel(&video, at);
+            f64::from(found[0]) * 219.0 / 255.0 / 20.0
+        };
+        for (at, source) in [
+            (0.5, 1.5),
+            (3.0, 3.0),
+            (5.5, 4.0),
+            (5.9, 4.0),
+            (7.0, 4.5),
+            (8.8, 7.2),
+            (9.5, 6.5),
+            (12.0, 8.5),
+        ] {
+            assert!(
+                (moment(at) - source).abs() < 0.15,
+                "at {at} s the source should be at {source} s, found {}",
+                moment(at)
+            );
+        }
+        // The tone keeps its pitch at half speed and is silent while frozen, backwards and at
+        // a quarter speed.
+        let loud = band_level(&video, 0.4, 440);
+        assert!(loud > -20.0, "{loud}");
+        assert!((band_level(&video, 3.0, 440) - loud).abs() < 3.0);
+        assert!(band_level(&video, 3.0, 220) < loud - 20.0);
+        for at in [5.4, 9.0, 12.0] {
+            assert!(
+                band_level(&video, at, 440) < loud - 30.0,
+                "silent at {at} s"
+            );
+        }
     }
 
     #[test]
