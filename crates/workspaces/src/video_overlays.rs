@@ -420,10 +420,10 @@ pub(crate) const GUIDE: &str = "\n\nvideoOverlays run across the whole video. lo
     count down whole seconds from a point, such as before a reveal. Leave logo and progressBar \
     null and countdowns empty unless the creator or the profile asks for them. Titles, lower \
     thirds naming a speaker and callouts are animations: place them over a cut. An end screen \
-    for YouTube is a full-frame animation of 5 to 20 seconds at the end; in a 16:9 frame keep \
-    the left and right thirds of the middle band (from 25% to 75% of the height) and the centre \
-    bottom clear of text and faces, where YouTube places its video and subscribe elements, and \
-    put the call to action above them.";
+    for YouTube is a full-frame animation in the last 5 to 20 seconds of a video of at least 25 \
+    seconds; YouTube lays up to four elements (videos, playlists, subscribe, links) over it where \
+    the creator places them, so keep its text to one short call to action and leave most of the \
+    frame as calm background for those elements.";
 
 #[cfg(test)]
 mod tests {
@@ -577,5 +577,125 @@ mod tests {
             "{graph}"
         );
         assert!(graph.ends_with("[count0]null[video]"), "{graph}");
+    }
+
+    #[test]
+    fn every_overlay_option_makes_a_graph_ffmpeg_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let font = crate::quiet_command("fc-match")
+            .args(["-f", "%{file}", "sans-serif:weight=bold"])
+            .output()
+            .ok()
+            .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+            .filter(|path| std::path::Path::new(path).is_file());
+        let Some(font) = font else {
+            eprintln!("No font was found; skipping the overlay graph check");
+            return;
+        };
+        std::fs::copy(&font, dir.path().join("font-heading-bold")).unwrap();
+        let runs = |graph: &str, frame: (u32, u32)| {
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-f", "lavfi", "-i"])
+                .arg(format!(
+                    "testsrc2=s=1280x720:r=30:d=4,scale={}:{}",
+                    frame.0, frame.1
+                ))
+                .args(["-f", "lavfi", "-i", "testsrc=s=333x111:r=30:d=1"])
+                .args(["-filter_complex", graph])
+                .args(["-map", "[video]", "-f", "null", "-"])
+                .current_dir(dir.path())
+                .output()
+                .map(|output| {
+                    (
+                        output.status.success(),
+                        String::from_utf8_lossy(&output.stderr).into_owned(),
+                    )
+                })
+        };
+        if runs("[0:v]null[video]", (64, 64)).is_err() {
+            eprintln!("FFmpeg is unavailable; skipping the overlay graph check");
+            return;
+        }
+        let parts = [
+            RenderedPart {
+                kind: PartKind::Insert { before_cut: 0 },
+                start: 0.0,
+                end: 1.0,
+            },
+            RenderedPart {
+                kind: PartKind::Cut(0),
+                start: 1.0,
+                end: 2.5,
+            },
+            RenderedPart {
+                kind: PartKind::Cut(1),
+                start: 2.5,
+                end: 4.0,
+            },
+        ];
+        let cuts = [(1, 0, 1_500), (1, 3_000, 4_500)];
+        let layout = Layout {
+            parts: &parts,
+            inserts: &[0],
+            cuts: &cuts,
+            clips: &cuts,
+        };
+        let point = |of, index, edge, offset_ms| Anchor {
+            of,
+            index,
+            edge,
+            offset_ms,
+        };
+        for frame in [(360, 640), (641, 361), (1920, 1080)] {
+            for (number, (_, spot)) in SPOTS.iter().enumerate() {
+                let over = number % 2 == 0;
+                let overlays = VideoOverlays {
+                    logo: Some(Logo {
+                        asset_id: 1,
+                        spot: *spot,
+                        size: if over {
+                            *LOGO_SIZE.start()
+                        } else {
+                            *LOGO_SIZE.end()
+                        },
+                        opacity: 50,
+                        from: Some(point(Of::Insert, 0, AnchorEdge::End, 0)),
+                        to: Some(point(Of::Cut, 1, AnchorEdge::End, -500)),
+                        over_inserts: over,
+                    }),
+                    progress: Some(Progress {
+                        edge: if over { Edge::Top } else { Edge::Bottom },
+                        color: over.then(|| "#123456".to_owned()),
+                        thickness: if over {
+                            *BAR_THICKNESS.start()
+                        } else {
+                            *BAR_THICKNESS.end()
+                        },
+                        over_inserts: over,
+                    }),
+                    countdowns: (0..MAX_COUNTDOWNS)
+                        .map(|count| Countdown {
+                            at: point(Of::Cut, count % 2, AnchorEdge::Start, -1000),
+                            seconds: 1 + count as u16,
+                            spot: *spot,
+                            size: if over {
+                                *COUNT_SIZE.start()
+                            } else {
+                                *COUNT_SIZE.end()
+                            },
+                            color: (count == 1).then(|| "#FFD23F".to_owned()),
+                        })
+                        .collect(),
+                };
+                let drawing = Drawing {
+                    logo: Some((1, (333, 111))),
+                    font: "font-heading-bold",
+                    brand_color: None,
+                };
+                let graph = graph(&overlays, &layout, frame, &drawing);
+                let (ok, errors) = runs(&graph, frame).unwrap();
+                assert!(ok, "{graph}\n{errors}");
+            }
+        }
     }
 }
