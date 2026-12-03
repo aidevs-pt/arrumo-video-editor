@@ -68,6 +68,7 @@ mod generation_plan;
 mod generation_queue;
 mod generation_worker;
 mod image_generation;
+mod video_overlays;
 pub use image_generation::ASSET_ASPECT_RATIOS;
 mod mcp;
 mod media_tools;

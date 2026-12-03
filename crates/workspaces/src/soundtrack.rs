@@ -170,6 +170,10 @@ impl Layout<'_> {
             .parts
             .iter()
             .find(|part| part.kind == PartKind::Cut(clip))?;
+        // The edit's own cut spans its whole part, however fast it plays.
+        if clip == index && self.clips.get(index) == self.cuts.get(index) {
+            return Some((part.start, part.end));
+        }
         Some((
             part.start + f64::from(start - from) / 1000.0,
             (part.start + f64::from(end.saturating_sub(from)) / 1000.0).min(part.end),
@@ -379,16 +383,13 @@ pub(crate) enum Parts {
     Storyboard,
 }
 
-/// Adds `soundtrack` to an agent's answer schema, offering `audio` by assetId.
-pub(crate) fn with_schema(mut schema: Value, audio: &[i64], parts: Parts) -> Value {
-    if audio.is_empty() {
-        return schema;
-    }
+/// The schema of a point on the timeline as the agent names it.
+pub(crate) fn anchor_schema(parts: Parts) -> Value {
     let of = match parts {
         Parts::Footage => json!(["video", "cut", "animation"]),
         Parts::Storyboard => json!(["video", "scene"]),
     };
-    let anchor = json!({
+    json!({
         "type": "object", "additionalProperties": false,
         "required": ["of", "index", "edge", "offsetSeconds"],
         "properties": {
@@ -397,7 +398,61 @@ pub(crate) fn with_schema(mut schema: Value, audio: &[i64], parts: Parts) -> Val
             "edge": {"enum": ["start", "end"]},
             "offsetSeconds": {"type": "number", "minimum": -3600, "maximum": 3600},
         },
-    });
+    })
+}
+
+/// A point the agent named, in the edit's numbers: `cuts` maps the agent's cut numbers to the
+/// edit's (dropped cuts are missing), and `inserts` and `scenes` its insert and scene numbers.
+pub(crate) fn anchor_from_answer(
+    value: &Value,
+    cuts: &[usize],
+    inserts: &[Option<usize>],
+    scenes: &[Option<usize>],
+) -> Option<Value> {
+    let index = value["index"].as_u64().map(|index| index as usize);
+    let (of, index) = match value["of"].as_str()? {
+        "video" => ("video", 0),
+        "cut" => (
+            "cut",
+            cuts.iter().position(|&origin| Some(origin) == index)?,
+        ),
+        "animation" => ("insert", (*inserts.get(index?)?)?),
+        "scene" => ("scene", (*scenes.get(index?)?)?),
+        _ => return None,
+    };
+    let edge = value["edge"]
+        .as_str()
+        .filter(|edge| ["start", "end"].contains(edge))?;
+    let offset = value["offsetSeconds"]
+        .as_f64()
+        .filter(|offset| offset.is_finite())?
+        .clamp(-3600.0, 3600.0);
+    Some(json!({"of": of, "index": index, "edge": edge,
+                "offset_ms": (offset * 1000.0).round() as i64}))
+}
+
+/// A point on the timeline as the agent writes it.
+pub(crate) fn anchor_for_agent(anchor: &Anchor) -> Value {
+    let of = match anchor.of {
+        Of::Video => "video",
+        Of::Cut => "cut",
+        Of::Insert => "animation",
+        Of::Scene => "scene",
+    };
+    let edge = match anchor.edge {
+        Edge::Start => "start",
+        Edge::End => "end",
+    };
+    json!({"of": of, "index": (anchor.of != Of::Video).then_some(anchor.index),
+           "edge": edge, "offsetSeconds": anchor.offset_ms as f64 / 1000.0})
+}
+
+/// Adds `soundtrack` to an agent's answer schema, offering `audio` by assetId.
+pub(crate) fn with_schema(mut schema: Value, audio: &[i64], parts: Parts) -> Value {
+    if audio.is_empty() {
+        return schema;
+    }
+    let anchor = anchor_schema(parts);
     let mut until = anchor.clone();
     until["type"] = json!(["object", "null"]);
     schema["properties"]["soundtrack"] = json!({"type": "array", "items": {
@@ -474,28 +529,7 @@ pub(crate) fn place(
     inserts: &[Option<usize>],
     scenes: &[Option<usize>],
 ) {
-    let anchor = |value: &Value| -> Option<Value> {
-        let index = value["index"].as_u64().map(|index| index as usize);
-        let (of, index) = match value["of"].as_str()? {
-            "video" => ("video", 0),
-            "cut" => (
-                "cut",
-                cuts.iter().position(|&origin| Some(origin) == index)?,
-            ),
-            "animation" => ("insert", (*inserts.get(index?)?)?),
-            "scene" => ("scene", (*scenes.get(index?)?)?),
-            _ => return None,
-        };
-        let edge = value["edge"]
-            .as_str()
-            .filter(|edge| ["start", "end"].contains(edge))?;
-        let offset = value["offsetSeconds"]
-            .as_f64()
-            .filter(|offset| offset.is_finite())?
-            .clamp(-3600.0, 3600.0);
-        Some(json!({"of": of, "index": index, "edge": edge,
-                    "offset_ms": (offset * 1000.0).round() as i64}))
-    };
+    let anchor = |value: &Value| anchor_from_answer(value, cuts, inserts, scenes);
     let fade = |value: &Value| {
         value
             .as_f64()
@@ -558,20 +592,7 @@ pub(crate) fn place(
 
 /// An edit's placed sounds as the agent writes them, to show in a revision's earlier cuts.
 pub(crate) fn for_agent(edit: &Value) -> Value {
-    let anchor = |anchor: &Anchor| {
-        let of = match anchor.of {
-            Of::Video => "video",
-            Of::Cut => "cut",
-            Of::Insert => "animation",
-            Of::Scene => "scene",
-        };
-        let edge = match anchor.edge {
-            Edge::Start => "start",
-            Edge::End => "end",
-        };
-        json!({"of": of, "index": (anchor.of != Of::Video).then_some(anchor.index),
-               "edge": edge, "offsetSeconds": anchor.offset_ms as f64 / 1000.0})
-    };
+    let anchor = anchor_for_agent;
     let seconds = |ms: Option<u32>| ms.map(|ms| f64::from(ms) / 1000.0);
     let sounds = read(edit).unwrap_or_default();
     json!(
