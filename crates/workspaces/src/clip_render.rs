@@ -3041,6 +3041,70 @@ mod tests {
             .is_ok_and(|status| status.success())
     }
 
+    #[test]
+    fn placed_music_follows_its_level_and_ducking() {
+        let dir = tempfile::tempdir().unwrap();
+        let speech = dir.path().join("speech.wav");
+        let music = dir.path().join("music.wav");
+        assert!(make_media(
+            &speech,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=1000:d=3,apad=whole_dur=9",
+                "-y"
+            ]
+        ));
+        assert!(make_media(
+            &music,
+            &["-f", "lavfi", "-i", "sine=f=300:d=9", "-y"]
+        ));
+        let mix = |duck: bool, volume_db: f64, levels: Vec<(f64, f64)>| {
+            let laid = crate::soundtrack::Laid {
+                path: music.clone(),
+                role: crate::soundtrack::Role::BackgroundMusic,
+                start: 0.0,
+                end: Some(9.0),
+                fade_in: 0.0,
+                fade_out: 0.0,
+                volume_db,
+                duck,
+                levels,
+            };
+            let output = dir.path().join(format!("mix-{duck}-{volume_db}.wav"));
+            let status = crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-nostdin", "-v", "error", "-i"])
+                .arg(&speech)
+                .arg("-i")
+                .arg(&music)
+                .arg("-filter_complex")
+                .arg(crate::soundtrack::mix_graph(&[laid]))
+                .args(["-map", "[audio]", "-y"])
+                .arg(&output)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            output
+        };
+        let ducked = mix(true, 0.0, vec![(5.0, 0.0), (6.0, -20.0)]);
+        let steady = mix(false, 0.0, vec![(5.0, 0.0), (6.0, -20.0)]);
+        let louder = mix(true, 6.0, Vec::new());
+        let under = |file: &std::path::Path, at: f64| band_level(file, at, 300);
+        assert!(
+            under(&ducked, 2.0) < under(&ducked, 4.2) - 3.0,
+            "gives way under speech"
+        );
+        assert!(
+            (under(&steady, 2.0) - under(&steady, 4.2)).abs() < 1.5,
+            "holds its level"
+        );
+        let dip = under(&steady, 4.2) - under(&steady, 7.5);
+        assert!((dip - 20.0).abs() < 2.0, "dips 20 dB, not {dip}");
+        let raised = under(&louder, 7.5) - under(&ducked, 4.2);
+        assert!((raised - 6.0).abs() < 2.0, "raised 6 dB, not {raised}");
+    }
+
     /// A footage card animation of `seconds` on `background`.
     fn card(seconds: f64, background: &str) -> serde_json::Value {
         serde_json::json!({"title": "Card", "kind": "animation", "usage": "Card",
@@ -3621,6 +3685,9 @@ mod tests {
                     to: Some(scene(3, crate::soundtrack::Edge::End)),
                     fade_in_ms: Some(0),
                     fade_out_ms: Some(0),
+                    volume_db: None,
+                    duck: None,
+                    levels: Vec::new(),
                 },
                 tone,
             )],
