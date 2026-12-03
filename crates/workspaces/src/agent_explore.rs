@@ -926,9 +926,9 @@ impl WorkspaceStore {
             for request in &questions {
                 let mut stopped = false;
                 let found = answer_question(&videos[request.video], request, &mut || {
-                    tick().map_err(|_| {
+                    tick().map_err(|error| {
                         stopped = true;
-                        io::Error::other("The run was stopped")
+                        io::Error::other(error.to_string())
                     })
                 });
                 if stopped {

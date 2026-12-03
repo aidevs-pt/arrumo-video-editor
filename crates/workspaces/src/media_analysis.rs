@@ -89,7 +89,7 @@ fn measure(command: &mut Command, keep_alive: KeepAlive<'_>) -> io::Result<(Vec<
     };
     let bytes = out
         .join()
-        .map_err(|_| io::Error::other("The output was lost"))??;
+        .map_err(|_panic| io::Error::other("The output was lost"))??;
     let text = err.join().unwrap_or_default();
     if !status?.success() {
         return Err(io::Error::other("The media could not be read"));
