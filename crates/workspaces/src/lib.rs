@@ -125,6 +125,7 @@ mod provider_preferences;
 mod provider_usage;
 mod scene_transitions;
 mod script_stage;
+mod soundtrack;
 pub(crate) mod source_pages;
 mod source_transcripts;
 mod speech_synthesis;

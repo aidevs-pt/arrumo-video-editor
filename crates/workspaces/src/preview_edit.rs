@@ -347,6 +347,14 @@ fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
     }
 }
 
+/// The audio an agent may place on the timeline: the music tracks it was offered, then the sound
+/// effects.
+fn placeable(tracks: &[i64], sounds: &[i64]) -> Vec<i64> {
+    let mut audio = tracks.to_vec();
+    audio.extend(sounds.iter().filter(|id| !tracks.contains(id)));
+    audio
+}
+
 /// Workspace videos the approved asset plan names, in plan order.
 fn planned_clips(approved: Option<&Value>) -> Vec<i64> {
     let mut clips = Vec::new();
@@ -878,7 +886,7 @@ impl WorkspaceStore {
              Each scene is an animation: {guide}{clip_guide}{sound_guide}\n\
              {revision}\
              {made}\
-             {music}\
+             {music}{placing}\
              The summary is one sentence to the creator about this storyboard, in the first person.\n\n\
              {guides}BRIEF (JSON):\n{brief}",
             guides = crate::editing_guides::guide_section_for(
@@ -910,6 +918,11 @@ impl WorkspaceStore {
                     )
                     .unwrap_or_default()
                 )
+            },
+            placing = if track_ids.is_empty() && sound_ids.is_empty() {
+                ""
+            } else {
+                crate::soundtrack::guide(crate::soundtrack::Parts::Storyboard).trim_start()
             },
             guide = crate::canvas_components::run_spec_guide(snapshot),
             sound_guide = if sounds.is_empty() {
@@ -956,7 +969,11 @@ impl WorkspaceStore {
             scope,
             provider,
             &prompt,
-            &with_music_schema(schema, &track_ids, true),
+            &crate::soundtrack::with_schema(
+                with_music_schema(schema, &track_ids, true),
+                &placeable(&track_ids, &sound_ids),
+                crate::soundtrack::Parts::Storyboard,
+            ),
             AGENT_TIMEOUT,
             &[],
             || {
@@ -1003,6 +1020,15 @@ impl WorkspaceStore {
             .map_err(io::Error::other)
             .step("Reading the storyboard")?;
         place_music(&mut edit, &answer, &track_ids);
+        let scenes = edit["scenes"].as_array().map_or(0, Vec::len);
+        crate::soundtrack::place(
+            &mut edit,
+            &answer,
+            &placeable(&track_ids, &sound_ids),
+            &[],
+            &[],
+            scenes,
+        );
         if let Some(problem) = &ordered.problem {
             add_to_summary(&mut edit, problem);
         }
@@ -1184,6 +1210,9 @@ impl WorkspaceStore {
                 serde_json::to_string_pretty(&summaries).unwrap_or_default()
             ));
         }
+        if !tracks.is_empty() || !sounds.is_empty() {
+            prompt.push_str(crate::soundtrack::guide(crate::soundtrack::Parts::Footage));
+        }
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1298,6 +1327,11 @@ impl WorkspaceStore {
             &sound_ids,
             voice.is_some(),
         );
+        schema = crate::soundtrack::with_schema(
+            schema,
+            &placeable(&track_ids, &sound_ids),
+            crate::soundtrack::Parts::Footage,
+        );
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1383,6 +1417,16 @@ impl WorkspaceStore {
         let mut edit =
             preview_edit(&answer, &clips, &spoken, &provider.id).map_err(io::Error::other)?;
         place_cues(&mut edit, &answer, &sound_ids);
+        let origins: Vec<usize> =
+            serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
+        crate::soundtrack::place(
+            &mut edit,
+            &answer,
+            &placeable(&track_ids, &sound_ids),
+            &origins,
+            &crate::soundtrack::kept_inserts(&answer, animations.len()),
+            0,
+        );
         place_motion(&mut edit, &answer, &animations);
         place_music(&mut edit, &answer, &track_ids);
         let sound = self.choose_footage_audio(
