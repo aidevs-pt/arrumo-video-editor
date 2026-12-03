@@ -65,7 +65,7 @@ pub struct Transcript {
     pub words: Vec<TranscriptWord>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct TranscriptWord {
     pub text: String,
     pub start: f64,

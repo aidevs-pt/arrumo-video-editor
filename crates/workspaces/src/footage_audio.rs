@@ -133,6 +133,63 @@ pub(crate) fn footage_audio_guide(current: &FootageAudio, audio: &[Value], clean
     )
 }
 
+/// Applies the agent's `footageAudio` to what the previous cut played; `clean` handles each
+/// clip whose voice it asks to clean.
+fn apply_footage_audio(
+    answer: &Value,
+    previous: FootageAudio,
+    clips: &[(i64, f64, String)],
+    audio: &[i64],
+    mut clean: impl FnMut(&mut FootageAudio, (i64, f64, &str)) -> Result<(), Box<dyn Error>>,
+) -> Result<FootageAudio, Box<dyn Error>> {
+    let mut chosen = previous;
+    chosen.problems.clear();
+    chosen
+        .audio
+        .retain(|clip, _| clips.iter().any(|(id, _, _)| id == clip));
+    for entry in answer["footageAudio"].as_array().into_iter().flatten() {
+        let Some(&(clip, seconds, ref name)) = entry["clipId"]
+            .as_i64()
+            .and_then(|clip| clips.iter().find(|(id, _, _)| *id == clip))
+        else {
+            continue;
+        };
+        match entry["sound"].as_str() {
+            Some("original") => {
+                chosen.audio.remove(&clip);
+            }
+            Some("asset") => {
+                if let Some(id) = entry["audioAssetId"]
+                    .as_i64()
+                    .filter(|id| audio.contains(id))
+                {
+                    chosen.audio.insert(clip, id);
+                }
+            }
+            Some("cleanVoice") => clean(&mut chosen, (clip, seconds, name))?,
+            _ => {}
+        }
+    }
+    Ok(chosen)
+}
+
+/// `footageAudio` for a draft: voices already cleaned are used, and no new cleaning is paid for.
+pub(crate) fn draft_footage_audio(
+    answer: &Value,
+    previous: FootageAudio,
+    clips: &[(i64, f64, String)],
+    audio: &[i64],
+    cleaned: impl Fn(i64) -> bool,
+) -> FootageAudio {
+    apply_footage_audio(answer, previous, clips, audio, |chosen, (clip, _, _)| {
+        if let Some(id) = chosen.cleaned.get(&clip).copied().filter(|id| cleaned(*id)) {
+            chosen.audio.insert(clip, id);
+        }
+        Ok(())
+    })
+    .unwrap_or_default()
+}
+
 impl WorkspaceStore {
     /// Applies the agent's `footageAudio` to what the previous cut played, cleaning voices it
     /// asks for. Saved per revision round, so a retried revision doesn't pay for them again.
@@ -151,77 +208,57 @@ impl WorkspaceStore {
             return Ok(saved);
         }
         let root = asset_root(database);
-        let mut chosen = previous;
-        chosen.problems.clear();
-        chosen
-            .audio
-            .retain(|clip, _| clips.iter().any(|(id, _, _)| id == clip));
-        for entry in answer["footageAudio"].as_array().into_iter().flatten() {
-            let Some(&(clip, seconds, ref name)) = entry["clipId"]
-                .as_i64()
-                .and_then(|clip| clips.iter().find(|(id, _, _)| *id == clip))
-            else {
-                continue;
-            };
-            match entry["sound"].as_str() {
-                Some("original") => {
-                    chosen.audio.remove(&clip);
-                }
-                Some("asset") => {
-                    if let Some(id) = entry["audioAssetId"]
-                        .as_i64()
-                        .filter(|id| audio.contains(id))
-                    {
+        let chosen = apply_footage_audio(
+            answer,
+            previous,
+            clips,
+            audio,
+            |chosen, (clip, seconds, name)| {
+                let reused = chosen
+                    .cleaned
+                    .get(&clip)
+                    .copied()
+                    .filter(|id| asset_path(&root, workspace_id, *id).is_file());
+                let made = match reused {
+                    Some(id) => Ok(id),
+                    None => {
+                        let keeper = crate::lease_keeper::LeaseKeeper::start(
+                            database,
+                            workspace_id,
+                            run_id,
+                            attempt,
+                        );
+                        let made = self.clean_voice(database, workspace_id, clip, seconds);
+                        if !keeper.finish() {
+                            return Err(std::io::Error::other(
+                                "The run stopped while a voice was being cleaned",
+                            )
+                            .into());
+                        }
+                        made
+                    }
+                };
+                match made {
+                    Ok(id) => {
+                        chosen.cleaned.insert(clip, id);
                         chosen.audio.insert(clip, id);
                     }
-                }
-                Some("cleanVoice") => {
-                    let reused = chosen
-                        .cleaned
-                        .get(&clip)
-                        .copied()
-                        .filter(|id| asset_path(&root, workspace_id, *id).is_file());
-                    let made = match reused {
-                        Some(id) => Ok(id),
-                        None => {
-                            let keeper = crate::lease_keeper::LeaseKeeper::start(
-                                database,
-                                workspace_id,
-                                run_id,
-                                attempt,
+                    Err(error) => {
+                        if !crate::telemetry::is_needs_setup(&*error) {
+                            crate::report_failure_with(
+                                "footage_audio",
+                                &"A clip's voice could not be cleaned",
+                                &[("cause", &crate::error_chain(&*error))],
                             );
-                            let made = self.clean_voice(database, workspace_id, clip, seconds);
-                            if !keeper.finish() {
-                                return Err(std::io::Error::other(
-                                    "The run stopped while a voice was being cleaned",
-                                )
-                                .into());
-                            }
-                            made
                         }
-                    };
-                    match made {
-                        Ok(id) => {
-                            chosen.cleaned.insert(clip, id);
-                            chosen.audio.insert(clip, id);
-                        }
-                        Err(error) => {
-                            if !crate::telemetry::is_needs_setup(&*error) {
-                                crate::report_failure_with(
-                                    "footage_audio",
-                                    &"A clip's voice could not be cleaned",
-                                    &[("cause", &crate::error_chain(&*error))],
-                                );
-                            }
-                            chosen.problems.push(format!(
-                                "I could not clean the voice in {name} ({error}), so it keeps its sound."
-                            ));
-                        }
+                        chosen.problems.push(format!(
+                        "I could not clean the voice in {name} ({error}), so it keeps its sound."
+                    ));
                     }
                 }
-                _ => {}
-            }
-        }
+                Ok(())
+            },
+        )?;
         self.save_order(
             workspace_id,
             run_id,

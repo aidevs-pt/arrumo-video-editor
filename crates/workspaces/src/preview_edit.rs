@@ -408,6 +408,22 @@ fn placeable(tracks: &[i64], sounds: &[i64]) -> Vec<i64> {
     audio
 }
 
+/// How to cut on the music's beat with the questions and drafts the agent can ask for.
+const CUT_ON_BEAT: &str = "\n\nTO CUT ON THE BEAT, when the notes or the video's style call for it: ask `beats` \
+     about the music you choose (its `music:` id), then set each cut's length so the joins land on \
+     beat times, counting inserts, speed changes and transitions. Never end a cut inside a word: \
+     when a beat falls mid-word, use the beat before or after. To check, send your answer with a \
+     `sceneChanges` question on the draft; its changes are your joins. Stretches with no speech \
+     keep the footage's own room sound; mute only when the notes ask for silence.";
+
+/// The music tracks' ids and names, for the agent to ask about.
+fn music_names(tracks: &[(i64, Value)]) -> Vec<(i64, String)> {
+    tracks
+        .iter()
+        .map(|(id, track)| (*id, track["name"].as_str().unwrap_or("Music").to_owned()))
+        .collect()
+}
+
 /// Workspace videos the approved asset plan names, in plan order.
 fn planned_clips(approved: Option<&Value>) -> Vec<i64> {
     let mut clips = Vec::new();
@@ -1059,6 +1075,10 @@ impl WorkspaceStore {
             ),
             AGENT_TIMEOUT,
             &[],
+            crate::agent_explore::Extras {
+                draft: None,
+                music: music_names(&tracks),
+            },
             || {
                 self.renew_generation_lease(workspace_id, run_id, attempt)
                     .map(|_| ())
@@ -1289,6 +1309,7 @@ impl WorkspaceStore {
             ));
         }
         if !tracks.is_empty() {
+            prompt.push_str(CUT_ON_BEAT);
             let summaries: Vec<&Value> = tracks.iter().map(|(_, summary)| summary).collect();
             prompt.push_str(&format!(
                 "\n\nThese audio tracks are in the creator's library, approved ones first. If one is meant as \
@@ -1318,6 +1339,7 @@ impl WorkspaceStore {
         prompt.push_str(crate::part_transitions::GUIDE);
         prompt.push_str(crate::sound_joins::GUIDE);
         prompt.push_str(crate::cut_timing::GUIDE);
+        prompt.push_str(crate::custom_filter::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1440,6 +1462,7 @@ impl WorkspaceStore {
         schema = crate::part_transitions::with_schema(schema);
         schema = crate::sound_joins::with_schema(schema);
         schema = crate::cut_timing::with_schema(schema);
+        schema = crate::custom_filter::with_schema(schema);
         let layer_clips: Vec<i64> = sources.iter().chain(&clip_ids).copied().collect();
         schema = crate::cut_layers::with_schema(schema, &layer_clips, &image_ids);
         if !layer_clips.is_empty() || !image_ids.is_empty() {
@@ -1447,6 +1470,8 @@ impl WorkspaceStore {
         }
         schema = crate::video_overlays::with_schema(schema, &image_ids);
         prompt.push_str(crate::video_overlays::GUIDE);
+        schema = crate::room_tone::with_schema(schema);
+        prompt.push_str(crate::room_tone::GUIDE);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1476,6 +1501,56 @@ impl WorkspaceStore {
             stage: "preview",
             attempt: Some(attempt),
         };
+        let durations: std::collections::BTreeMap<i64, f64> = clips
+            .iter()
+            .map(|(id, seconds, _)| (*id, *seconds))
+            .collect();
+        // Turns an answer into the edit it describes, short of its footage sound and voice lines.
+        let place_answer = |answer: &Value, animations: &[Value]| -> Result<Value, io::Error> {
+            let mut edit =
+                preview_edit(answer, &clips, &spoken, &provider.id).map_err(io::Error::other)?;
+            place_cues(&mut edit, answer, &sound_ids);
+            crate::cut_layers::place(&mut edit, answer, &layer_clips, &image_ids);
+            let origins: Vec<usize> =
+                serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
+            for problem in crate::custom_filter::place(&mut edit, answer, &origins, (640, 360)) {
+                add_to_summary(&mut edit, &problem);
+            }
+            let inserts = place_motion(&mut edit, answer, animations);
+            crate::part_transitions::place(&mut edit, answer, &origins, &inserts);
+            crate::sound_joins::place(&mut edit, answer, (&origins, &inserts), &spoken, &durations);
+            crate::soundtrack::place(
+                &mut edit,
+                answer,
+                &placeable(&track_ids, &sound_ids),
+                &origins,
+                &inserts,
+                &[],
+            );
+            crate::video_overlays::place(&mut edit, answer, &image_ids, &origins, &inserts);
+            place_music(&mut edit, answer, &track_ids);
+            crate::room_tone::place(&mut edit, answer);
+            Ok(edit)
+        };
+        // A draft leaves out new animations, new voice lines and voices not cleaned yet, which
+        // cost time or money; everything else renders as it would.
+        let mut draft = |answer: &Value,
+                         folder: &std::path::Path|
+         -> Result<(std::path::PathBuf, f64), Box<dyn std::error::Error>> {
+            let mut answer = answer.clone();
+            let designed = answer["newAnimations"].as_array().map_or(0, Vec::len);
+            renumber_new_animations(&mut answer, approved_count, &vec![None; designed]);
+            let mut edit = place_answer(&answer, &animations)?;
+            crate::footage_audio::draft_footage_audio(
+                &answer,
+                playing.clone(),
+                &clips,
+                &audio_ids,
+                |id| asset_path(&root, workspace_id, id).is_file(),
+            )
+            .write_to(&mut edit);
+            self.render_draft_edit(database, (workspace_id, run_id, attempt), &edit, folder)
+        };
         let mut answer = self.run_exploring_agent(
             database,
             scope,
@@ -1484,6 +1559,10 @@ impl WorkspaceStore {
             &schema,
             AGENT_TIMEOUT,
             &images,
+            crate::agent_explore::Extras {
+                draft: Some(&mut draft),
+                music: music_names(&tracks),
+            },
             || {
                 self.renew_generation_lease(workspace_id, run_id, attempt)
                     .map(|_| ())
@@ -1533,35 +1612,7 @@ impl WorkspaceStore {
             }));
         }
         renumber_new_animations(&mut answer, approved_count, &kept);
-        let mut edit =
-            preview_edit(&answer, &clips, &spoken, &provider.id).map_err(io::Error::other)?;
-        place_cues(&mut edit, &answer, &sound_ids);
-        crate::cut_layers::place(&mut edit, &answer, &layer_clips, &image_ids);
-        let origins: Vec<usize> =
-            serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
-        let inserts = place_motion(&mut edit, &answer, &animations);
-        crate::part_transitions::place(&mut edit, &answer, &origins, &inserts);
-        let durations = clips
-            .iter()
-            .map(|(id, seconds, _)| (*id, *seconds))
-            .collect();
-        crate::sound_joins::place(
-            &mut edit,
-            &answer,
-            (&origins, &inserts),
-            &spoken,
-            &durations,
-        );
-        crate::soundtrack::place(
-            &mut edit,
-            &answer,
-            &placeable(&track_ids, &sound_ids),
-            &origins,
-            &inserts,
-            &[],
-        );
-        crate::video_overlays::place(&mut edit, &answer, &image_ids, &origins, &inserts);
-        place_music(&mut edit, &answer, &track_ids);
+        let mut edit = place_answer(&answer, &animations)?;
         let sound = self.choose_footage_audio(
             database,
             (workspace_id, run_id, attempt),
