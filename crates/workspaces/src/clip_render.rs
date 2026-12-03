@@ -42,7 +42,7 @@ struct RenderOutput {
     format: Dimensions,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Dimensions {
     id: i64,
     width: u32,
@@ -343,6 +343,8 @@ fn narration_tracks(
 
 /// Delivered loudness: -14 LUFS integrated with -1.5 dBTP peaks, where social platforms
 /// normalize playback.
+/// The longer side of a draft the agent checks before it answers.
+const DRAFT_MAX_EDGE: u32 = 480;
 const MASTER_LOUDNESS: &str = "I=-14:TP=-1.5:LRA=11";
 const MASTER_TARGET_LUFS: f64 = -14.0;
 /// Audio quieter than this is room tone or near silence; raising it to the target would mostly
@@ -1151,6 +1153,67 @@ impl WorkspaceStore {
         )?;
         let inputs: RenderInputs = serde_json::from_str(&snapshot)?;
         let edit = self.accepted_preview(run_id, &plan)?;
+        let format = Dimensions {
+            id: 0,
+            width,
+            height,
+        };
+        self.render_edit(
+            database,
+            (workspace_id, run_id, attempt),
+            (&inputs, edit, format),
+            directory,
+            (default_framing, false),
+        )
+    }
+
+    /// Renders `edit`, a candidate cut of the running run, whole and small into
+    /// `<directory>/0.mp4` for the agent to check before it answers. Nothing is kept: no result,
+    /// delivery file or saved order. Returns the video and its length in seconds.
+    pub(crate) fn render_draft_edit(
+        &self,
+        database: &Path,
+        (workspace_id, run_id, attempt): (i64, i64, i64),
+        edit: &Value,
+        directory: &Path,
+    ) -> Result<(PathBuf, f64), Box<dyn Error>> {
+        let snapshot: String = self.0.query_row(
+            "SELECT snapshot_json FROM generation_runs
+             WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
+             AND state = 'running' AND lease_until > unixepoch()",
+            params![workspace_id, run_id, attempt],
+            |row| row.get(0),
+        )?;
+        let inputs: RenderInputs = serde_json::from_str(&snapshot)?;
+        let mut format = inputs
+            .formats
+            .first()
+            .map(|output| output.format.clone())
+            .ok_or_else(|| io::Error::other("The run has no output format"))?;
+        format.scale_preview(DRAFT_MAX_EDGE);
+        validate_preview_edit(edit, &inputs.draft.source_ids, &[format.id])?;
+        format.id = 0;
+        let rendered = self.render_edit(
+            database,
+            (workspace_id, run_id, attempt),
+            (&inputs, edit.clone(), format),
+            directory,
+            (None, true),
+        )?;
+        let seconds = probe_duration(&rendered.video)?;
+        Ok((rendered.video, seconds))
+    }
+
+    /// Renders `edit` at `format`'s size into `<directory>/0.mp4`. A `whole` video keeps its
+    /// joins, timings and overlays; otherwise it is cut into pieces later and must not.
+    fn render_edit(
+        &self,
+        database: &Path,
+        (workspace_id, run_id, attempt): (i64, i64, i64),
+        (inputs, edit, format): (&RenderInputs, Value, Dimensions),
+        directory: &Path,
+        (default_framing, whole): (Option<Framing>, bool),
+    ) -> Result<AcceptedRender, Box<dyn Error>> {
         let renderer = ActiveRender {
             store: self,
             workspace_id,
@@ -1158,11 +1221,6 @@ impl WorkspaceStore {
             attempt,
         };
         let root = asset_root(database);
-        let format = Dimensions {
-            id: 0,
-            width,
-            height,
-        };
         if let Some(scenes) = self.storyboard_scenes(workspace_id, &edit)? {
             let narration = narration_tracks(database, workspace_id, run_id, &edit, scenes.len())?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
@@ -1200,12 +1258,17 @@ impl WorkspaceStore {
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
             // Pieces of this video become portrait cuts, which must never open mid-transition
             // nor carry another cut's sound, nor the whole video's logo or progress bar.
-            let sounds = EditTimeline {
-                joins: Default::default(),
-                shifts: Vec::new(),
-                timings: Vec::new(),
-                overlays: Default::default(),
-                ..self.edit_timeline(&root, workspace_id, &edit)?
+            let timeline = self.edit_timeline(&root, workspace_id, &edit)?;
+            let sounds = if whole {
+                timeline
+            } else {
+                EditTimeline {
+                    joins: Default::default(),
+                    shifts: Vec::new(),
+                    timings: Vec::new(),
+                    overlays: Default::default(),
+                    ..timeline
+                }
             };
             let check = renderer.render_format(
                 &root,
@@ -3745,6 +3808,28 @@ mod tests {
         media: &[&std::path::Path],
         edit: impl Fn(&[i64]) -> serde_json::Value,
     ) -> std::path::PathBuf {
+        let (database, store, (workspace, run, attempt), ids) = footage_run_at_preview(dir, media);
+        store
+            .render_preview_videos(&database, workspace, run, attempt, &edit(&ids))
+            .unwrap();
+        let delivery = crate::delivery_directory(&database, workspace, run);
+        std::fs::read_dir(&delivery)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|extension| extension == "mp4"))
+            .unwrap()
+    }
+
+    /// A run of `media` claimed at its preview stage: its database, store, ids and the assets.
+    fn footage_run_at_preview(
+        dir: &std::path::Path,
+        media: &[&std::path::Path],
+    ) -> (
+        std::path::PathBuf,
+        crate::WorkspaceStore,
+        (i64, i64, i64),
+        Vec<i64>,
+    ) {
         use crate::{DraftSettings, RunOptions, WorkspaceStore, generation_plan::ProductionStage};
         use serde_json::json;
         std::fs::create_dir_all(dir).unwrap();
@@ -3804,15 +3889,101 @@ mod tests {
                 .unwrap();
         }
         let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
-        store
-            .render_preview_videos(&database, workspace, run, attempt, &edit(&ids))
+        (database, store, (workspace, run, attempt), ids)
+    }
+
+    #[test]
+    fn a_draft_renders_the_whole_edit_small_and_keeps_nothing() {
+        use serde_json::json;
+        if without_ffmpeg("draft render") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("talk.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=1280x720:r=30:d=6",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=6:sample_rate=48000",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-y",
+            ],
+        ));
+        let (database, store, scope, ids) = footage_run_at_preview(dir.path(), &[&footage]);
+        let edit = json!({
+            "summary": "Cut",
+            "cuts": [
+                {"asset_id": ids[0], "start_ms": 0, "end_ms": 2000},
+                {"asset_id": ids[0], "start_ms": 3000, "end_ms": 4500},
+            ],
+            "animations": [], "motion_inserts": [], "motion_overlays": [],
+            "video_overlays": {"progress": {"edge": "bottom", "thickness": 20}},
+        });
+        let count_results = || -> i64 {
+            store
+                .0
+                .query_row(
+                    "SELECT COUNT(*) FROM production_results WHERE run_id = ?1",
+                    [scope.1],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let before = count_results();
+        let drafts = tempfile::tempdir().unwrap();
+        let (video, seconds) = store
+            .render_draft_edit(&database, scope, &edit, drafts.path())
             .unwrap();
-        let delivery = crate::delivery_directory(&database, workspace, run);
-        std::fs::read_dir(&delivery)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .find(|path| path.extension().is_some_and(|extension| extension == "mp4"))
-            .unwrap()
+        assert!((seconds - 3.5).abs() < 0.1, "{seconds}");
+        let probed = std::process::Command::new(crate::media_tools::ffprobe())
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&video)
+            .output()
+            .unwrap();
+        let size: Vec<u32> = String::from_utf8_lossy(&probed.stdout)
+            .trim()
+            .split(',')
+            .map(|side| side.parse().unwrap())
+            .collect();
+        assert_eq!(size.iter().max(), Some(&super::DRAFT_MAX_EDGE), "{size:?}");
+        let delivery = crate::delivery_directory(&database, scope.0, scope.1);
+        assert!(
+            !delivery.exists() || std::fs::read_dir(&delivery).unwrap().next().is_none(),
+            "a draft left files in the delivery folder"
+        );
+        assert_eq!(count_results(), before);
+        // The real preview still renders after a draft.
+        store
+            .render_preview_videos(&database, scope.0, scope.1, scope.2, &edit)
+            .unwrap();
+        // A run that is no longer running draws no drafts.
+        let other = tempfile::tempdir().unwrap();
+        assert!(
+            store
+                .render_draft_edit(&database, scope, &edit, other.path())
+                .is_err()
+        );
     }
 
     /// The colour at the middle of `video`'s frame at `at` seconds.

@@ -21,6 +21,8 @@ const SHORTEST_PAUSE: f64 = 0.25;
 /// How different a frame must be from the one before to count as a new shot, from 0 to 1.
 const SCENE_THRESHOLD: f64 = 0.3;
 const MAX_ITEMS: usize = 200;
+/// The most text one answer about what is said may hold.
+const SAID_CHARS: usize = 6_000;
 const BEAT_RATE: u32 = 11_025;
 const BEAT_HOP: usize = 128;
 /// Samples each loudness reading covers, about 46 ms.
@@ -453,17 +455,57 @@ pub(crate) fn beats(
 }
 
 /// What can be asked about a stretch of a medium, by name.
-pub const QUESTIONS: [&str; 4] = ["pauses", "sceneChanges", "beats", "loudness"];
+pub const QUESTIONS: [&str; 5] = ["pauses", "sceneChanges", "beats", "loudness", "said"];
 
-/// Answers the question `about` for `start` to `end` seconds of the medium at `path`, as data
-/// for an agent or a person. The stretch is kept inside the medium and to `LONGEST_SPAN`.
-pub fn analyze_media(
-    path: &Path,
-    about: &str,
-    start: f64,
-    end: f64,
+impl crate::WorkspaceStore {
+    /// Answers the question `about` for `start` to `end` seconds of a workspace video or sound,
+    /// as data for an agent or a person. The stretch is kept inside the medium and to
+    /// `LONGEST_SPAN`. What is said comes from the footage's transcript.
+    pub fn analyze_media(
+        &self,
+        database: &Path,
+        workspace_id: i64,
+        source: crate::FrameStripSource,
+        about: &str,
+        (start, end): (f64, f64),
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+        let transcript = match source {
+            crate::FrameStripSource::Asset(asset_id) if about == "said" => {
+                self.source_transcript(workspace_id, asset_id)?
+            }
+            _ => None,
+        };
+        let path = self.analysis_source(database, workspace_id, source)?;
+        Ok(analyze_media_while(
+            &path,
+            about,
+            (start, end),
+            transcript.as_ref(),
+            &mut || Ok(()),
+        )?)
+    }
+}
+
+/// What is said in the stretch, as timed phrase lines from the transcript.
+fn said(
+    transcript: Option<&crate::source_transcripts::SourceTranscript>,
+    span: Span,
 ) -> io::Result<serde_json::Value> {
-    analyze_media_while(path, about, (start, end), &mut || Ok(()))
+    let transcript = transcript
+        .ok_or_else(|| io::Error::other("Only footage with a transcript can say what is said"))?;
+    let words: Vec<_> = transcript
+        .words
+        .iter()
+        .filter(|word| word.end > span.start && word.start < span.end)
+        .cloned()
+        .collect();
+    let lines = crate::source_transcripts::SourceTranscript {
+        words,
+        text: String::new(),
+        ..transcript.clone()
+    }
+    .timed_lines(SAID_CHARS);
+    Ok(serde_json::json!({"said": lines.lines().collect::<Vec<_>>()}))
 }
 
 /// `analyze_media`, calling `keep_alive` every few seconds while it measures.
@@ -471,6 +513,7 @@ pub(crate) fn analyze_media_while(
     path: &Path,
     about: &str,
     (start, end): (f64, f64),
+    transcript: Option<&crate::source_transcripts::SourceTranscript>,
     keep_alive: KeepAlive<'_>,
 ) -> io::Result<serde_json::Value> {
     use serde_json::json;
@@ -492,9 +535,10 @@ pub(crate) fn analyze_media_while(
             json!({"integratedLufs": level.integrated, "shortTermLufsEachSecond": level.per_second
                 .iter().map(|(at, lufs)| json!({"at": at, "lufs": lufs})).collect::<Vec<_>>()})
         }
+        "said" => said(transcript, span)?,
         _ => {
             return Err(io::Error::other(
-                "Ask about pauses, sceneChanges, beats or loudness",
+                "Ask about pauses, sceneChanges, beats, loudness or said",
             ));
         }
     };
@@ -796,6 +840,49 @@ mod tests {
             started.elapsed() < KEEP_ALIVE_EVERY * 3,
             "{:?}",
             started.elapsed()
+        );
+    }
+
+    #[test]
+    fn what_is_said_comes_from_the_words_in_the_stretch() {
+        let word = |text: &str, start: f64| crate::transcription::TranscriptWord {
+            text: text.into(),
+            start,
+            end: start + 0.4,
+            speaker_id: None,
+        };
+        let transcript = crate::source_transcripts::SourceTranscript {
+            provider: "test".into(),
+            language_code: "en".into(),
+            text: "Hello there. Welcome back.".into(),
+            words: vec![
+                word("Hello", 0.0),
+                word("there.", 0.5),
+                word("Welcome", 3.0),
+                word("back.", 3.5),
+            ],
+        };
+        let found = said(
+            Some(&transcript),
+            Span {
+                start: 2.9,
+                end: 10.0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            found["said"],
+            serde_json::json!(["[003.00-003.90] Welcome back."])
+        );
+        assert!(
+            said(
+                None,
+                Span {
+                    start: 0.0,
+                    end: 1.0
+                }
+            )
+            .is_err()
         );
     }
 }

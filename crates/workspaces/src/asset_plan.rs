@@ -496,6 +496,7 @@ impl WorkspaceStore {
             &schema,
             AGENT_TIMEOUT,
             &[],
+            None,
             renew,
         )?;
         if let Some(animations) = answer["animations"].as_array_mut() {

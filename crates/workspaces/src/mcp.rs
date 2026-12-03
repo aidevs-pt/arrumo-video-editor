@@ -413,8 +413,15 @@ mod tests {
             request.to_string().as_bytes(),
         );
         let over_a2a = &over_a2a["result"]["message"]["parts"][0]["data"]["result"];
-        let path = crate::asset_path(&crate::asset_root(&database), workspace, asset);
-        let direct = crate::analyze_media(&path, "pauses", 0.0, 3.0).unwrap();
+        let direct = store
+            .analyze_media(
+                &database,
+                workspace,
+                crate::FrameStripSource::Asset(asset),
+                "pauses",
+                (0.0, 3.0),
+            )
+            .unwrap();
         assert_eq!(over_mcp, direct);
         assert_eq!(over_a2a, &direct);
         let pause = &direct["answer"]["pauses"][0];

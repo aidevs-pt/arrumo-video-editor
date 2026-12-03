@@ -199,7 +199,7 @@ pub use generation_queue::{
 };
 pub use generation_worker::{GenerationActivity, GenerationClaim, RunControl};
 pub use mcp::serve_mcp;
-pub use media_analysis::{QUESTIONS as MEDIA_QUESTIONS, analyze_media};
+pub use media_analysis::QUESTIONS as MEDIA_QUESTIONS;
 pub use media_worker::MediaWork;
 pub use motion_artifacts::MotionArtifact;
 pub use motion_library::{MotionKind, MotionLibraryItem, MotionLibrarySettings};

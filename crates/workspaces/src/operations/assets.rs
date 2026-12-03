@@ -510,7 +510,7 @@ pub(super) fn definitions() -> [Value; 38] {
                 "destination": {"type": "string", "description": "Absolute path of a new .png file."}
             }, "required": ["workspaceId", "start", "end", "destination"], "additionalProperties": false},
             "annotations": {"destructiveHint": false}}),
-        json!({"name": "analyze_media", "description": "Measure a stretch of up to 180 seconds of a video or sound: where its pauses fall (quieter than -35 dB for a quarter second or more), where the picture changes shot, the music's tempo and beat times (none when there is no clear beat), or its integrated and per-second loudness. Name an asset with assetId, or a run's final video with runId and formatId (add previewAttempt for that attempt's preview). Times are seconds of that medium.",
+        json!({"name": "analyze_media", "description": "Measure a stretch of up to 180 seconds of a video or sound: where its pauses fall (quieter than -35 dB for a quarter second or more), where the picture changes shot, the music's tempo and beat times (none when there is no clear beat), its integrated and per-second loudness, or what is said in it (footage with a transcript, as timed phrase lines). Name an asset with assetId, or a run's final video with runId and formatId (add previewAttempt for that attempt's preview). Times are seconds of that medium.",
             "inputSchema": {"type": "object", "properties": {
                 "workspaceId": id, "assetId": id, "runId": id, "formatId": id, "previewAttempt": id,
                 "about": {"enum": crate::MEDIA_QUESTIONS},
@@ -617,11 +617,12 @@ pub(super) fn call(
                     },
                     _ => return Err("Name either assetId, or runId with formatId"),
                 };
-                let media = store
+                store
                     .analysis_source(database, args.workspace_id, source)
                     .map_err(refused("That medium was not found in the workspace"))?;
-                crate::analyze_media(&media, &args.about, args.start, args.end)
-                    .or_report("Could not measure that stretch. Use a stretch inside the medium, at least 0.1 seconds long")
+                store
+                    .analyze_media(database, args.workspace_id, source, &args.about, (args.start, args.end))
+                    .or_report("Could not answer that. Use a stretch inside the medium, at least 0.1 seconds long; what is said needs footage with a transcript")
             }),
         "render_frame_strip" => serde_json::from_value(Value::Object(arguments.clone()))
             .map_err(refused("Invalid frame strip arguments"))

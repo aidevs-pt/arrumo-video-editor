@@ -38,12 +38,22 @@ const STRIP_FRAMES: (u32, u32) = (2, 12);
 const MAX_WATCHABLE: usize = 12;
 /// Questions about the run's videos the agent may ask in one request.
 const MAX_QUESTIONS: usize = 4;
-const QUESTIONS: [(&str, Question); 4] = [
+const QUESTIONS: [(&str, Question); 5] = [
     ("pauses", Question::Pauses),
     ("sceneChanges", Question::SceneChanges),
     ("beats", Question::Beats),
     ("loudness", Question::Loudness),
+    ("said", Question::Said),
 ];
+
+/// Drafts of its answer the agent may have rendered in one run.
+const MAX_DRAFTS: usize = 2;
+/// The video id that asks for a draft of the answer sent with the request.
+const DRAFT: &str = "draft";
+
+/// Renders a candidate answer small into a folder, returning the video and its length.
+pub(crate) type DraftRender<'a> =
+    &'a mut dyn FnMut(&Value, &Path) -> Result<(PathBuf, f64), Box<dyn Error>>;
 
 /// What the agent may ask about a stretch of a video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +62,7 @@ enum Question {
     SceneChanges,
     Beats,
     Loudness,
+    Said,
 }
 
 /// One item the agent may ask for.
@@ -142,6 +153,26 @@ fn exploring_schema(
     wrapped
 }
 
+/// Whether the answer's `frames` or `questions` name the video `id`.
+fn asks_about(answer: &Value, id: &str) -> bool {
+    ["frames", "questions"].iter().any(|key| {
+        answer[key]
+            .as_array()
+            .is_some_and(|requests| requests.iter().any(|request| request["video"] == id))
+    })
+}
+
+/// Points the answer's `frames` and `questions` on video `from` at video `to`.
+fn rename_video(answer: &mut Value, from: &str, to: &str) {
+    for key in ["frames", "questions"] {
+        for request in answer[key].as_array_mut().into_iter().flatten() {
+            if request["video"] == from {
+                request["video"] = json!(to);
+            }
+        }
+    }
+}
+
 /// A question read from an answer, about a listed video and a stretch inside it.
 #[derive(Debug, Clone, PartialEq)]
 struct QuestionRequest {
@@ -178,6 +209,7 @@ fn question_requests(answer: &Value, videos: &[Watchable]) -> Vec<QuestionReques
 fn answer_question(
     video: &Watchable,
     request: &QuestionRequest,
+    transcript: Option<&crate::source_transcripts::SourceTranscript>,
     keep_alive: crate::media_analysis::KeepAlive<'_>,
 ) -> Value {
     let name = QUESTIONS
@@ -190,11 +222,12 @@ fn answer_question(
         &video.path,
         name,
         (span.start, span.end),
+        transcript,
         keep_alive,
     ) {
         Ok(found) => json!({"question": asked, "answer": found["answer"]}),
-        Err(_) => json!({"question": asked, "unavailable": true,
-            "note": "Arrumo could not measure this; work without it."}),
+        Err(error) => json!({"question": asked, "unavailable": true,
+            "note": format!("Arrumo could not answer this ({error}); work without it.")}),
     }
 }
 
@@ -282,8 +315,9 @@ fn questions_note() -> String {
         "\nWith `answer` null you may put up to {MAX_QUESTIONS} `questions` about a stretch of up to {:.0} \
          seconds of a listed video: `pauses` (stretches quieter than -35 dB for a quarter of a \
          second or more), `sceneChanges` (where the picture cuts to another shot), `beats` (the \
-         music's tempo and beat times, or none when it has no clear beat) and `loudness` \
-         (integrated and per-second short-term LUFS). Times are seconds of that video.",
+         music's tempo and beat times, or none when it has no clear beat), `loudness` \
+         (integrated and per-second short-term LUFS) or `said` (timed phrase lines from the \
+         transcript, for footage only). Times are seconds of that video.",
         crate::media_analysis::LONGEST_SPAN
     )
 }
@@ -682,10 +716,11 @@ impl WorkspaceStore {
         schema: &Value,
         timeout: Duration,
         images: &[PathBuf],
+        draft: Option<DraftRender<'_>>,
         tick: impl FnMut() -> Result<(), Box<dyn Error>>,
     ) -> Result<Value, AgentRunError> {
         let result = self.explore(
-            database, scope, provider, prompt, schema, timeout, images, tick,
+            database, scope, provider, prompt, schema, timeout, images, draft, tick,
         );
         // A run's sessions wait for the run to be over; others are not needed after this.
         self.release_agent_sessions(scope);
@@ -702,14 +737,16 @@ impl WorkspaceStore {
         schema: &Value,
         timeout: Duration,
         images: &[PathBuf],
+        mut draft: Option<DraftRender<'_>>,
         mut tick: impl FnMut() -> Result<(), Box<dyn Error>>,
     ) -> Result<Value, AgentRunError> {
         let catalogue = self
             .workspace_material(scope.workspace_id, scope.run_id, provider)
             .unwrap_or_default();
-        let videos = self
+        let mut videos = self
             .watchable_videos(database, scope.workspace_id, scope.run_id)
             .unwrap_or_default();
+        let mut drafts = 0;
         let shows_frames = accepts_images(provider);
         if catalogue.is_empty() && videos.is_empty() {
             return self.run_logged_agent_with_images(
@@ -736,19 +773,30 @@ impl WorkspaceStore {
         for round in 0..ROUNDS {
             // With nothing left to ask for, this run must answer.
             let remaining = still_askable(&ids, &asked);
+            let can_draft = draft.is_some() && drafts < MAX_DRAFTS;
             let viewable: &[Watchable] = if shows_frames && attached.len() < MAX_IMAGES {
                 &videos
             } else {
                 &[]
             };
-            let video_ids: Vec<String> = viewable.iter().map(|video| video.id.clone()).collect();
-            let question_ids: Vec<String> = videos.iter().map(|video| video.id.clone()).collect();
+            let mut video_ids: Vec<String> =
+                viewable.iter().map(|video| video.id.clone()).collect();
+            let mut question_ids: Vec<String> =
+                videos.iter().map(|video| video.id.clone()).collect();
+            if can_draft {
+                if !viewable.is_empty() {
+                    video_ids.push(DRAFT.into());
+                }
+                question_ids.push(DRAFT.into());
+            }
             let last = round + 1 == ROUNDS
-                || (remaining.is_empty() && viewable.is_empty() && videos.is_empty());
+                || (remaining.is_empty() && viewable.is_empty() && videos.is_empty() && !can_draft);
             let ending = |request: &mut String, continued: bool| {
                 if last {
                     request.push_str("\n\nAnswer now with what you have.");
-                } else if continued {
+                    return;
+                }
+                if continued {
                     // The session already has the list of material.
                     let ask = if round + 2 == ROUNDS {
                         "This is your last request: answer now unless another listed item or look is essential."
@@ -767,6 +815,17 @@ impl WorkspaceStore {
                         &catalogue,
                         (viewable, &videos),
                         round + 2 == ROUNDS,
+                    ));
+                }
+                if can_draft {
+                    request.push_str(&format!(
+                        "\n\nTo see your answer before you settle on it, send it in `answer` together with \
+                         `{}` requests on the video \"{DRAFT}\": Arrumo renders a small draft of that \
+                         answer whole, without new animations, new voice lines or voices not cleaned yet, \
+                         and replies with what you asked about it. Then answer again, changed or not. \
+                         You may ask for {} more drafts.",
+                        if viewable.is_empty() { "questions" } else { "frames or questions" },
+                        MAX_DRAFTS - drafts,
                     ));
                 }
             };
@@ -861,9 +920,54 @@ impl WorkspaceStore {
                 .take(MAX_ASKED)
                 .map(str::to_owned)
                 .collect();
+            // A request about the draft renders the answer sent with it, then reads like any other.
+            let mut answer = answer;
+            let wants_draft = can_draft && asks_about(&answer, DRAFT);
+            let mut drafted = false;
+            if let (true, Some(render)) = (wants_draft, draft.as_mut()) {
+                if answer["answer"].is_null() {
+                    provided.push(json!({"draft": {"unavailable": true,
+                        "note": "A draft renders the answer sent with the request; `answer` was null."}}));
+                } else {
+                    let id = format!("{DRAFT}:{}", drafts + 1);
+                    let into = folder.path().join(id.replace(':', "-"));
+                    let made = std::fs::create_dir(&into)
+                        .map_err(Into::into)
+                        .and_then(|()| render(&answer["answer"], &into));
+                    // Rendering a draft is the run's work even when it fails.
+                    if tick().is_err() {
+                        return Err(AgentRunError::Failed(
+                            "The run was stopped while Arrumo drew a draft",
+                        ));
+                    }
+                    drafts += 1;
+                    match made {
+                        Ok((path, seconds)) => {
+                            videos.push(Watchable {
+                                id: id.clone(),
+                                title: "Draft of your answer".into(),
+                                seconds,
+                                path,
+                            });
+                            rename_video(&mut answer, DRAFT, &id);
+                            drafted = true;
+                            provided.push(json!({"draft": {"video": id, "seconds": (seconds * 10.0).round() / 10.0,
+                                "note": "A small render of the answer you sent. Later requests may name this video."}}));
+                        }
+                        Err(error) => provided.push(json!({"draft": {"unavailable": true,
+                            "note": format!("Arrumo could not render the draft: {}", shorten(&error.to_string(), 300))}})),
+                    }
+                }
+            }
+            let viewable: &[Watchable] = if shows_frames && attached.len() < MAX_IMAGES {
+                &videos
+            } else {
+                &[]
+            };
             let strips = strip_requests(&answer, viewable);
             let questions = question_requests(&answer, &videos);
             if !answer["answer"].is_null()
+                && !wants_draft
                 && needs.is_empty()
                 && strips.is_empty()
                 && questions.is_empty()
@@ -924,8 +1028,17 @@ impl WorkspaceStore {
                 }
             }
             for request in &questions {
+                let video = &videos[request.video];
+                let transcript = match (request.about, video.id.strip_prefix("footage:")) {
+                    (Question::Said, Some(id)) => id.parse().ok().and_then(|id| {
+                        self.source_transcript(scope.workspace_id, id)
+                            .ok()
+                            .flatten()
+                    }),
+                    _ => None,
+                };
                 let mut stopped = false;
-                let found = answer_question(&videos[request.video], request, &mut || {
+                let found = answer_question(video, request, transcript.as_ref(), &mut || {
                     tick().map_err(|error| {
                         stopped = true;
                         io::Error::other(error.to_string())
@@ -945,7 +1058,12 @@ impl WorkspaceStore {
                         "note": "The answer is too long to send; ask about a shorter stretch."}));
                 }
             }
-            if needs.is_empty() && strips.is_empty() && questions.is_empty() {
+            if needs.is_empty()
+                && strips.is_empty()
+                && questions.is_empty()
+                && !drafted
+                && !wants_draft
+            {
                 // Neither an answer nor a usable request: the next round must answer.
                 provided
                     .push(json!({"note": "Nothing new was requested; answer with what you have."}));
@@ -1167,7 +1285,7 @@ mod tests {
                 end: 3.0,
             },
         };
-        let found = answer_question(&video, &request, &mut || Ok(()));
+        let found = answer_question(&video, &request, None, &mut || Ok(()));
         assert_eq!(found["question"]["about"], "pauses");
         let pauses = found["answer"]["pauses"].as_array().unwrap();
         assert_eq!(pauses.len(), 1, "{found}");
@@ -1180,8 +1298,31 @@ mod tests {
             ..watchable("footage:4", 3.0)
         };
         assert_eq!(
-            answer_question(&missing, &request, &mut || Ok(()))["unavailable"],
+            answer_question(&missing, &request, None, &mut || Ok(()))["unavailable"],
             true
         );
+    }
+
+    #[test]
+    fn requests_on_the_draft_are_found_and_pointed_at_the_rendered_one() {
+        let mut answer = json!({
+            "answer": {"cuts": []},
+            "frames": [{"video": "draft", "start": 0, "end": 2, "count": 4},
+                       {"video": "footage:4", "start": 0, "end": 2, "count": 4}],
+            "questions": [{"video": "draft", "about": "loudness", "start": 0, "end": 2}]
+        });
+        assert!(asks_about(&answer, DRAFT));
+        assert!(!asks_about(
+            &json!({"frames": null, "questions": []}),
+            DRAFT
+        ));
+        rename_video(&mut answer, DRAFT, "draft:1");
+        assert!(!asks_about(&answer, DRAFT));
+        assert_eq!(answer["frames"][0]["video"], "draft:1");
+        assert_eq!(answer["frames"][1]["video"], "footage:4");
+        assert_eq!(answer["questions"][0]["video"], "draft:1");
+        let videos = [watchable("draft:1", 3.5)];
+        assert_eq!(question_requests(&answer, &videos).len(), 1);
+        assert_eq!(strip_requests(&answer, &videos).len(), 1);
     }
 }
