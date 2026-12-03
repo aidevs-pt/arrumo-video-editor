@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::format_deliveries::read_settings;
 use crate::generation_queue::read_run;
-use crate::{GenerationPlan, GenerationRun, ProductionStage, WorkspaceStore};
+use crate::{GenerationPlan, GenerationRun, ProductionStage, WorkspaceStore, because};
 
 #[derive(Deserialize)]
 struct Snapshot {
@@ -635,7 +635,7 @@ impl WorkspaceStore {
         let order: Vec<String> = serde_json::from_value(
             serde_json::from_str::<serde_json::Value>(&snapshot)?
                 ["provider_orders"]["transcription"]["effective"].clone(),
-        ).map_err(|_| io::Error::other("The run has no captured transcription provider order"))?;
+        ).map_err(because("The run has no captured transcription provider order"))?;
         let order = self.without_inactive(order)?;
         if order.is_empty() {
             return Err(io::Error::other("The run has no selected transcription provider").into());

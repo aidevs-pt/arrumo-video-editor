@@ -4,10 +4,10 @@ use std::{path::PathBuf, sync::Mutex};
 
 use arrumo_workspaces::{
     BrandAsset, BrandAssetRole, DeliveryOverrides, DimensionOverrides, DraftSettings,
-    FormatDelivery, GenerationActivity, GenerationPlan, GenerationRun, OutputFormat,
+    FormatDelivery, GenerationActivity, GenerationPlan, GenerationRun, OrReport, OutputFormat,
     OutputFormatSettings, ProductionProgress, Profile, ProfileDelivery, ProfileFormat,
     ReviewDecision, RunControl, RunOptions, SupplementalOutputs, VideoDraft, Workspace,
-    WorkspaceAsset, WorkspaceFeedback, WorkspaceStore, asset_root,
+    WorkspaceAsset, WorkspaceFeedback, WorkspaceStore, asset_root, store_unavailable,
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -42,9 +42,9 @@ fn get_preview_settings(
 ) -> Result<arrumo_workspaces::PreviewSettings, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .preview_settings()
-        .map_err(|_| "preview_settings_failed")
+        .or_report("preview_settings_failed")
 }
 
 #[tauri::command]
@@ -53,9 +53,9 @@ fn get_render_memory(
 ) -> Result<arrumo_workspaces::RenderMemorySettings, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .render_memory_settings()
-        .map_err(|_| "render_memory_failed")
+        .or_report("render_memory_failed")
 }
 
 #[tauri::command]
@@ -65,9 +65,9 @@ fn set_render_memory(
 ) -> Result<arrumo_workspaces::RenderMemorySettings, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_render_memory(level)
-        .map_err(|_| "render_memory_failed")
+        .or_report("render_memory_failed")
 }
 
 #[tauri::command]
@@ -75,11 +75,11 @@ fn set_preview_max_edge(
     max_edge: Option<u32>,
     store: State<'_, Store>,
 ) -> Result<arrumo_workspaces::PreviewSettings, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     store
         .set_preview_max_edge(max_edge)
         .and_then(|()| store.preview_settings())
-        .map_err(|_| "preview_settings_failed")
+        .or_report("preview_settings_failed")
 }
 
 #[tauri::command]
@@ -88,9 +88,9 @@ fn get_media_order_limits(
 ) -> Result<arrumo_workspaces::MediaOrderLimits, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .media_order_limits()
-        .map_err(|_| "media_limits_failed")
+        .or_report("media_limits_failed")
 }
 
 #[tauri::command]
@@ -101,9 +101,9 @@ fn set_media_order_limits(
 ) -> Result<arrumo_workspaces::MediaOrderLimits, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_media_order_limits(max_media, max_clips)
-        .map_err(|_| "media_limits_failed")
+        .or_report("media_limits_failed")
 }
 
 #[tauri::command]
@@ -112,9 +112,9 @@ fn get_storage_settings(
 ) -> Result<arrumo_workspaces::StorageSettings, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .storage_settings()
-        .map_err(|_| "storage_settings_failed")
+        .or_report("storage_settings_failed")
 }
 
 #[tauri::command]
@@ -126,34 +126,34 @@ async fn set_storage_settings(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| failed)?
+        .or_report(failed)?
         .join("workspaces.sqlite");
     // Turning it on may delete many clips, so it runs off the shared store.
     tauri::async_runtime::spawn_blocking(move || {
         WorkspaceStore::open(&database)
             .and_then(|store| store.apply_storage_settings(&database, &settings))
-            .map_err(|_| failed)
+            .or_report(failed)
     })
     .await
-    .map_err(|_| failed)?
+    .or_report(failed)?
 }
 
 #[tauri::command]
 fn list_workspaces(store: State<'_, Store>) -> Result<Vec<Workspace>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list()
-        .map_err(|_| "list_failed")
+        .or_report("list_failed")
 }
 
 #[tauri::command]
 fn create_workspace(name: String, store: State<'_, Store>) -> Result<Workspace, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .create(&name)
-        .map_err(|_| "create_failed")
+        .or_report("create_failed")
 }
 
 #[tauri::command]
@@ -166,9 +166,9 @@ fn set_workspace_appearance(
 ) -> Result<Workspace, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_workspace_appearance(workspace_id, &color, &icon, image_asset_id)
-        .map_err(|_| "workspace_appearance_failed")
+        .or_report("workspace_appearance_failed")
 }
 
 #[tauri::command]
@@ -179,9 +179,9 @@ fn rename_workspace(
 ) -> Result<Workspace, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .rename_workspace(workspace_id, &name)
-        .map_err(|_| "workspace_rename_failed")
+        .or_report("workspace_rename_failed")
 }
 
 #[tauri::command]
@@ -191,9 +191,9 @@ async fn list_profiles(
 ) -> Result<Vec<Profile>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_profiles(workspace_id)
-        .map_err(|_| "profiles_list_failed")
+        .or_report("profiles_list_failed")
 }
 
 #[tauri::command]
@@ -206,9 +206,9 @@ async fn create_profile(
 ) -> Result<Profile, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .create_profile(workspace_id, &name, &guidance, color.as_deref())
-        .map_err(|_| "profile_create_failed")
+        .or_report("profile_create_failed")
 }
 
 #[tauri::command]
@@ -222,9 +222,9 @@ async fn update_profile(
 ) -> Result<Profile, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .update_profile(workspace_id, profile_id, &name, &guidance, color.as_deref())
-        .map_err(|_| "profile_update_failed")
+        .or_report("profile_update_failed")
 }
 
 #[tauri::command]
@@ -234,9 +234,9 @@ async fn list_output_formats(
 ) -> Result<Vec<OutputFormat>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_output_formats(workspace_id)
-        .map_err(|_| "format_list_failed")
+        .or_report("format_list_failed")
 }
 
 #[tauri::command]
@@ -247,9 +247,9 @@ async fn create_output_format(
 ) -> Result<OutputFormat, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .create_output_format(workspace_id, &settings)
-        .map_err(|_| "format_create_failed")
+        .or_report("format_create_failed")
 }
 
 #[tauri::command]
@@ -261,9 +261,9 @@ async fn update_output_format(
 ) -> Result<OutputFormat, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .update_output_format(workspace_id, format_id, &settings)
-        .map_err(|_| "format_update_failed")
+        .or_report("format_update_failed")
 }
 
 #[tauri::command]
@@ -274,9 +274,9 @@ async fn remove_output_format(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .remove_output_format(workspace_id, format_id)
-        .map_err(|_| "format_remove_failed")
+        .or_report("format_remove_failed")
 }
 
 #[tauri::command]
@@ -287,9 +287,9 @@ async fn list_profile_formats(
 ) -> Result<Vec<ProfileFormat>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_profile_formats(workspace_id, profile_id)
-        .map_err(|_| "profile_format_list_failed")
+        .or_report("profile_format_list_failed")
 }
 
 #[tauri::command]
@@ -302,9 +302,9 @@ async fn set_profile_format_enabled(
 ) -> Result<Vec<ProfileFormat>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_profile_format_enabled(workspace_id, profile_id, format_id, enabled)
-        .map_err(|_| "profile_format_switch_failed")
+        .or_report("profile_format_switch_failed")
 }
 
 #[tauri::command]
@@ -317,9 +317,9 @@ async fn set_profile_format_overrides(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_profile_format_overrides(workspace_id, profile_id, format_id, &overrides)
-        .map_err(|_| "profile_format_save_failed")
+        .or_report("profile_format_save_failed")
 }
 
 #[tauri::command]
@@ -330,9 +330,9 @@ async fn get_format_delivery(
 ) -> Result<FormatDelivery, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .format_delivery(workspace_id, format_id)
-        .map_err(|_| "format_delivery_load_failed")
+        .or_report("format_delivery_load_failed")
 }
 
 #[tauri::command]
@@ -344,9 +344,9 @@ async fn set_format_delivery(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_format_delivery(workspace_id, format_id, &settings)
-        .map_err(|_| "format_delivery_save_failed")
+        .or_report("format_delivery_save_failed")
 }
 
 #[tauri::command]
@@ -358,9 +358,9 @@ async fn get_profile_delivery(
 ) -> Result<ProfileDelivery, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .profile_delivery(workspace_id, profile_id, format_id)
-        .map_err(|_| "profile_delivery_load_failed")
+        .or_report("profile_delivery_load_failed")
 }
 
 #[tauri::command]
@@ -373,9 +373,9 @@ async fn set_profile_delivery(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_profile_delivery(workspace_id, profile_id, format_id, &overrides)
-        .map_err(|_| "profile_delivery_save_failed")
+        .or_report("profile_delivery_save_failed")
 }
 
 #[tauri::command]
@@ -385,9 +385,9 @@ async fn list_assets(
 ) -> Result<Vec<WorkspaceAsset>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_assets(workspace_id)
-        .map_err(|_| "asset_list_failed")
+        .or_report("asset_list_failed")
 }
 
 #[tauri::command]
@@ -397,9 +397,9 @@ async fn list_footage(
 ) -> Result<Vec<WorkspaceAsset>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_footage(workspace_id)
-        .map_err(|_| "asset_list_failed")
+        .or_report("asset_list_failed")
 }
 
 #[tauri::command]
@@ -414,10 +414,10 @@ async fn import_asset(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "asset_storage_unavailable")?
+        .or_report("asset_storage_unavailable")?
         .join("workspaces.sqlite");
     let root = asset_root(&database);
-    let mut store = store.lock().map_err(|_| "store_unavailable")?;
+    let mut store = store.lock().map_err(store_unavailable)?;
     let imported = if thumbnail_reference.unwrap_or(false) {
         store.import_thumbnail_reference(&root, workspace_id, &source)
     } else if footage.unwrap_or(false) {
@@ -425,7 +425,9 @@ async fn import_asset(
     } else {
         store.import_asset(&root, workspace_id, &source)
     };
-    imported.map_err(|_| "asset_import_failed")
+    imported
+        .map_err(|error| -> Box<dyn std::error::Error> { error })
+        .or_report("asset_import_failed")
 }
 
 #[tauri::command]
@@ -440,12 +442,10 @@ async fn preview_workspace_image(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "asset_preview_failed")?
+            .or_report("asset_preview_failed")?
             .join("workspaces.sqlite");
-        let database = database
-            .canonicalize()
-            .map_err(|_| "asset_preview_failed")?;
-        let store = WorkspaceStore::open(&database).map_err(|_| "asset_preview_failed")?;
+        let database = database.canonicalize().or_report("asset_preview_failed")?;
+        let store = WorkspaceStore::open(&database).or_report("asset_preview_failed")?;
         store
             .image_preview(&asset_root(&database), workspace_id, asset_id)
             .map(|preview| {
@@ -457,10 +457,10 @@ async fn preview_workspace_image(
                     )
                 })
             })
-            .map_err(|_| "asset_preview_failed")
+            .or_report("asset_preview_failed")
     })
     .await
-    .map_err(|_| "asset_preview_failed")?
+    .or_report("asset_preview_failed")?
 }
 
 #[tauri::command]
@@ -476,11 +476,11 @@ async fn preview_workspace_video_frame(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| failed)?
+            .or_report(failed)?
             .join("workspaces.sqlite")
             .canonicalize()
-            .map_err(|_| failed)?;
-        let store = WorkspaceStore::open(&database).map_err(|_| failed)?;
+            .or_report(failed)?;
+        let store = WorkspaceStore::open(&database).or_report(failed)?;
         let frame = store
             .video_frame(
                 &asset_root(&database),
@@ -488,7 +488,7 @@ async fn preview_workspace_video_frame(
                 workspace_id,
                 asset_id,
             )
-            .map_err(|_| failed)?;
+            .or_report(failed)?;
         Ok(format!(
             "data:{};base64,{}",
             frame.mime,
@@ -496,7 +496,7 @@ async fn preview_workspace_video_frame(
         ))
     })
     .await
-    .map_err(|_| failed)?
+    .or_report(failed)?
 }
 
 /// A local stream of a video or audio asset for the asset details player.
@@ -515,25 +515,25 @@ async fn preview_workspace_media(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| failed)?
+        .or_report(failed)?
         .join("workspaces.sqlite")
         .canonicalize()
-        .map_err(|_| failed)?;
+        .or_report(failed)?;
     let name = tauri::async_runtime::spawn_blocking({
         let database = database.clone();
         move || {
             WorkspaceStore::open(&database)
                 .and_then(|store| store.managed_asset_name(workspace_id, asset_id, &kind))
-                .map_err(|_| failed)
+                .or_report(failed)
         }
     })
     .await
-    .map_err(|_| failed)??;
+    .or_report(failed)??;
     let mime = delivery_stream::managed_media_type(&name).ok_or(failed)?;
     let file = arrumo_workspaces::asset_path(&asset_root(&database), workspace_id, asset_id)
         .canonicalize()
-        .map_err(|_| failed)?;
-    stream.open_media(file, mime).map_err(|_| failed)
+        .or_report(failed)?;
+    stream.open_media(file, mime).or_report(failed)
 }
 
 #[tauri::command]
@@ -543,9 +543,9 @@ async fn list_asset_organization(
 ) -> Result<std::collections::BTreeMap<i64, arrumo_workspaces::AssetOrganization>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_asset_organization(workspace_id)
-        .map_err(|_| "asset_organization_failed")
+        .or_report("asset_organization_failed")
 }
 
 #[tauri::command]
@@ -557,9 +557,9 @@ async fn set_asset_organization(
 ) -> Result<arrumo_workspaces::AssetOrganization, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_asset_organization(workspace_id, asset_id, settings)
-        .map_err(|_| "asset_organization_failed")
+        .or_report("asset_organization_failed")
 }
 
 #[tauri::command]
@@ -572,16 +572,17 @@ async fn replace_asset(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
     tauri::async_runtime::spawn_blocking(move || {
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .replace_asset(&asset_root(&database), workspace_id, asset_id, &source)
-            .map_err(|_| "asset_replacement_failed")
+            .map_err(|error| -> Box<dyn std::error::Error> { error })
+            .or_report("asset_replacement_failed")
     })
     .await
-    .map_err(|_| "asset_replacement_failed")?
+    .or_report("asset_replacement_failed")?
 }
 
 #[tauri::command]
@@ -594,16 +595,16 @@ async fn remove_asset(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
     tauri::async_runtime::spawn_blocking(move || {
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .remove_asset_explained(&database, workspace_id, asset_id, &confirmed_name)
-            .map_err(|_| "asset_removal_failed")
+            .or_report("asset_removal_failed")
     })
     .await
-    .map_err(|_| "asset_removal_failed")?
+    .or_report("asset_removal_failed")?
 }
 
 /// Removes the selected assets after the creator confirmed them together.
@@ -616,20 +617,20 @@ async fn remove_assets(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
     tauri::async_runtime::spawn_blocking(move || {
         let results = WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .remove_assets_explained(&database, workspace_id, &asset_ids)
-            .map_err(|_| "asset_removal_failed")?;
+            .or_report("asset_removal_failed")?;
         Ok(results
             .into_iter()
             .map(|(asset_id, result)| serde_json::json!({"assetId": asset_id, "result": result}))
             .collect())
     })
     .await
-    .map_err(|_| "asset_removal_failed")?
+    .or_report("asset_removal_failed")?
 }
 
 /// Which of the chosen assets the agent can describe, before asking it.
@@ -642,16 +643,16 @@ async fn plan_asset_descriptions(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
     tauri::async_runtime::spawn_blocking(move || {
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .plan_asset_descriptions(&database, workspace_id, &asset_ids)
-            .map_err(|_| "asset_description_failed")
+            .or_report("asset_description_failed")
     })
     .await
-    .map_err(|_| "asset_description_failed")?
+    .or_report("asset_description_failed")?
 }
 
 /// Has the agent write the context, group and labels of the chosen assets, and saves them.
@@ -665,10 +666,12 @@ async fn describe_assets(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .describe_assets(&database, workspace_id, &asset_ids)
             .map_err(|error| {
                 arrumo_workspaces::report_failure("asset_descriptions", &error);
@@ -682,7 +685,8 @@ async fn describe_assets(
             })
     })
     .await
-    .map_err(|_| "asset_description_failed".to_owned())?
+    .or_report("asset_description_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -694,9 +698,9 @@ async fn set_batch_asset_notes(
 ) -> Result<Vec<WorkspaceAsset>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_batch_asset_notes(workspace_id, &asset_ids, &notes)
-        .map_err(|_| "asset_notes_failed")
+        .or_report("asset_notes_failed")
 }
 
 #[tauri::command]
@@ -708,9 +712,9 @@ async fn set_asset_notes(
 ) -> Result<WorkspaceAsset, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_asset_notes(workspace_id, asset_id, &notes)
-        .map_err(|_| "asset_notes_failed")
+        .or_report("asset_notes_failed")
 }
 
 #[tauri::command]
@@ -720,9 +724,9 @@ async fn get_workspace_context(
 ) -> Result<Option<String>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .workspace_context(workspace_id)
-        .map_err(|_| "workspace_context_load_failed")
+        .or_report("workspace_context_load_failed")
 }
 
 #[tauri::command]
@@ -742,10 +746,12 @@ async fn generate_library_images(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .generate_library_images(
                 &database,
                 workspace_id,
@@ -761,7 +767,8 @@ async fn generate_library_images(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "image_generation_failed".to_owned())?
+    .or_report("image_generation_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -773,15 +780,19 @@ async fn provider_usage(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .provider_usage(workspace_id)
-            .map_err(|_| "usage_unavailable".to_owned())
+            .or_report("usage_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "usage_unavailable".to_owned())?
+    .or_report("usage_unavailable")
+    .map_err(str::to_owned)?
 }
 
 /// A clicked system notification brings the window forward and asks the page to open the run
@@ -835,10 +846,12 @@ async fn transform_audio_asset(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .transform_audio_asset(
                 &database,
                 workspace_id,
@@ -851,7 +864,8 @@ async fn transform_audio_asset(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "audio_transform_failed".to_owned())?
+    .or_report("audio_transform_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -866,10 +880,12 @@ async fn dub_asset(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .dub_asset(
                 &database,
                 workspace_id,
@@ -881,7 +897,8 @@ async fn dub_asset(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "dubbing_failed".to_owned())?
+    .or_report("dubbing_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -893,15 +910,19 @@ async fn list_dubbing_providers(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .dubbing_providers(workspace_id)
-            .map_err(|_| "dubbing_unavailable".to_owned())
+            .or_report("dubbing_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "dubbing_unavailable".to_owned())?
+    .or_report("dubbing_unavailable")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -913,15 +934,19 @@ async fn list_ready_plugins(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .ready_plugins(workspace_id)
-            .map_err(|_| "plugins_unavailable".to_owned())
+            .or_report("plugins_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "plugins_unavailable".to_owned())?
+    .or_report("plugins_unavailable")
+    .map_err(str::to_owned)?
 }
 
 /// A PNG data URL of sample text drawn with a caption style at a format's shape.
@@ -944,7 +969,8 @@ async fn preview_caption_style(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "caption_preview_failed".to_owned())?
+    .or_report("caption_preview_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -956,15 +982,19 @@ async fn list_audio_transforms(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .audio_transform_providers(workspace_id)
-            .map_err(|_| "audio_transforms_unavailable".to_owned())
+            .or_report("audio_transforms_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "audio_transforms_unavailable".to_owned())?
+    .or_report("audio_transforms_unavailable")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -976,15 +1006,19 @@ async fn list_speech_models(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .speech_models(workspace_id)
-            .map_err(|_| "speech_models_unavailable".to_owned())
+            .or_report("speech_models_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "speech_models_unavailable".to_owned())?
+    .or_report("speech_models_unavailable")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -996,15 +1030,19 @@ async fn list_image_models(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .image_models(workspace_id)
-            .map_err(|_| "image_models_unavailable".to_owned())
+            .or_report("image_models_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "image_models_unavailable".to_owned())?
+    .or_report("image_models_unavailable")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1016,15 +1054,19 @@ async fn list_video_models(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .video_models(workspace_id)
-            .map_err(|_| "video_models_unavailable".to_owned())
+            .or_report("video_models_unavailable")
+            .map_err(str::to_owned)
     })
     .await
-    .map_err(|_| "video_models_unavailable".to_owned())?
+    .or_report("video_models_unavailable")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1044,10 +1086,12 @@ async fn generate_library_video(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .generate_library_video(
                 &database,
                 workspace_id,
@@ -1063,7 +1107,8 @@ async fn generate_library_video(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "video_generation_failed".to_owned())?
+    .or_report("video_generation_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1082,10 +1127,12 @@ async fn generate_library_audio(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .generate_library_audio(
                 &database,
                 workspace_id,
@@ -1100,7 +1147,8 @@ async fn generate_library_audio(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "audio_generation_failed".to_owned())?
+    .or_report("audio_generation_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1116,10 +1164,12 @@ async fn generate_library_speech(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .generate_library_speech(
                 &database,
                 workspace_id,
@@ -1132,7 +1182,8 @@ async fn generate_library_speech(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|_| "speech_generation_failed".to_owned())?
+    .or_report("speech_generation_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1146,10 +1197,12 @@ async fn draft_profile(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .draft_profile(workspace_id, &name, &about)
             .map_err(|error| {
                 match error.downcast_ref::<arrumo_workspaces::AgentRunError>() {
@@ -1162,7 +1215,8 @@ async fn draft_profile(
             })
     })
     .await
-    .map_err(|_| "profile_draft_failed".to_owned())?
+    .or_report("profile_draft_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1172,9 +1226,9 @@ async fn list_context_sources(
 ) -> Result<Vec<arrumo_workspaces::ContextSource>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .context_sources(workspace_id)
-        .map_err(|_| "context_sources_failed")
+        .or_report("context_sources_failed")
 }
 
 #[tauri::command]
@@ -1185,9 +1239,9 @@ async fn forget_context_source(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .forget_context_source(workspace_id, &source)
-        .map_err(|_| "context_sources_failed")
+        .or_report("context_sources_failed")
 }
 
 #[tauri::command]
@@ -1201,10 +1255,12 @@ async fn draft_workspace_context(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .draft_workspace_context(workspace_id, &sources, &notes)
             .map_err(|error| {
                 match error.downcast_ref::<arrumo_workspaces::AgentRunError>() {
@@ -1217,7 +1273,8 @@ async fn draft_workspace_context(
             })
     })
     .await
-    .map_err(|_| "context_draft_failed".to_owned())?
+    .or_report("context_draft_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1230,15 +1287,15 @@ async fn apply_context_import(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .apply_context_import(&database, workspace_id, &import)
-            .map_err(|_| "context_import_failed")
+            .or_report("context_import_failed")
     })
     .await
-    .map_err(|_| "context_import_failed")?
+    .or_report("context_import_failed")?
 }
 
 #[tauri::command]
@@ -1253,10 +1310,12 @@ async fn generate_motion_library_item(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .generate_motion_library_item(&database, workspace_id, profile_id, &request, based_on)
             .map_err(|error| {
                 arrumo_workspaces::report_failure("motion_library", &error);
@@ -1270,7 +1329,8 @@ async fn generate_motion_library_item(
             })
     })
     .await
-    .map_err(|_| "motion_generation_failed".to_owned())?
+    .or_report("motion_generation_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1284,10 +1344,12 @@ async fn generate_canvas_component(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable".to_owned())?
+            .or_report("store_unavailable")
+            .map_err(str::to_owned)?
             .generate_canvas_component(&database, workspace_id, profile_id, &request)
             .map_err(|error| {
                 arrumo_workspaces::report_failure("motion_library", &error);
@@ -1301,7 +1363,8 @@ async fn generate_canvas_component(
             })
     })
     .await
-    .map_err(|_| "motion_generation_failed".to_owned())?
+    .or_report("motion_generation_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -1312,9 +1375,9 @@ async fn set_workspace_context(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_workspace_context(workspace_id, &markdown)
-        .map_err(|_| "workspace_context_save_failed")
+        .or_report("workspace_context_save_failed")
 }
 
 #[tauri::command]
@@ -1324,9 +1387,9 @@ async fn list_workspace_feedback(
 ) -> Result<Vec<WorkspaceFeedback>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_workspace_feedback(workspace_id)
-        .map_err(|_| "feedback_load_failed")
+        .or_report("feedback_load_failed")
 }
 
 #[tauri::command]
@@ -1339,9 +1402,9 @@ async fn update_workspace_feedback(
 ) -> Result<WorkspaceFeedback, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .update_workspace_feedback(workspace_id, feedback_id, &title, &markdown)
-        .map_err(|_| "feedback_save_failed")
+        .or_report("feedback_save_failed")
 }
 
 #[tauri::command]
@@ -1352,9 +1415,9 @@ async fn remove_workspace_feedback(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .remove_workspace_feedback(workspace_id, feedback_id)
-        .map_err(|_| "feedback_remove_failed")
+        .or_report("feedback_remove_failed")
 }
 
 #[tauri::command]
@@ -1364,9 +1427,9 @@ async fn get_brand_colors(
 ) -> Result<Vec<String>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .brand_colors(workspace_id)
-        .map_err(|_| "brand_colors_load_failed")
+        .or_report("brand_colors_load_failed")
 }
 
 #[tauri::command]
@@ -1377,16 +1440,16 @@ async fn set_brand_colors(
 ) -> Result<Vec<String>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_brand_colors(workspace_id, &colors)
-        .map_err(|_| "brand_colors_save_failed")
+        .or_report("brand_colors_save_failed")
 }
 
 fn media_root(app: &AppHandle) -> Result<PathBuf, &'static str> {
     Ok(asset_root(
         &app.path()
             .app_local_data_dir()
-            .map_err(|_| "asset_storage_unavailable")?
+            .or_report("asset_storage_unavailable")?
             .join("workspaces.sqlite"),
     ))
 }
@@ -1398,9 +1461,9 @@ async fn get_brand_fonts(
 ) -> Result<Vec<arrumo_workspaces::BrandFont>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .brand_fonts(workspace_id)
-        .map_err(|_| "brand_fonts_load_failed")
+        .or_report("brand_fonts_load_failed")
 }
 
 #[tauri::command]
@@ -1415,7 +1478,7 @@ async fn import_brand_font(
     let root = media_root(&app)?;
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .import_brand_font(&root, workspace_id, role, weight, &source)
         .map_err(|error| {
             error
@@ -1433,9 +1496,9 @@ async fn remove_brand_font(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .remove_brand_font(workspace_id, role, weight)
-        .map_err(|_| "brand_font_remove_failed")
+        .or_report("brand_font_remove_failed")
 }
 
 /// A saved brand font as a data URL the page can load to show a specimen.
@@ -1450,9 +1513,9 @@ async fn brand_font_data(
     let root = media_root(&app)?;
     let bytes = store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .brand_font_bytes(&root, workspace_id, &sha256)
-        .map_err(|_| "brand_fonts_load_failed")?;
+        .or_report("brand_fonts_load_failed")?;
     Ok(format!(
         "data:font/ttf;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
@@ -1466,9 +1529,9 @@ async fn get_brand_palette(
 ) -> Result<Vec<arrumo_workspaces::BrandColor>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .brand_palette(workspace_id)
-        .map_err(|_| "brand_colors_load_failed")
+        .or_report("brand_colors_load_failed")
 }
 
 #[tauri::command]
@@ -1481,9 +1544,9 @@ async fn set_brand_color_details(
 ) -> Result<Vec<arrumo_workspaces::BrandColor>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_brand_color_details(workspace_id, &color, &name, for_videos)
-        .map_err(|_| "brand_colors_save_failed")
+        .or_report("brand_colors_save_failed")
 }
 
 #[tauri::command]
@@ -1493,9 +1556,9 @@ async fn list_brand_assets(
 ) -> Result<Vec<BrandAsset>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_brand_assets(workspace_id)
-        .map_err(|_| "brand_assets_load_failed")
+        .or_report("brand_assets_load_failed")
 }
 
 #[tauri::command]
@@ -1507,9 +1570,9 @@ async fn attach_brand_asset(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .attach_brand_asset(workspace_id, asset_id, role)
-        .map_err(|_| "brand_asset_attach_failed")
+        .or_report("brand_asset_attach_failed")
 }
 
 #[tauri::command]
@@ -1521,9 +1584,9 @@ async fn detach_brand_asset(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .detach_brand_asset(workspace_id, asset_id, role)
-        .map_err(|_| "brand_asset_detach_failed")
+        .or_report("brand_asset_detach_failed")
 }
 
 #[tauri::command]
@@ -1533,9 +1596,9 @@ async fn list_video_drafts(
 ) -> Result<Vec<VideoDraft>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_video_drafts(workspace_id)
-        .map_err(|_| "drafts_load_failed")
+        .or_report("drafts_load_failed")
 }
 
 #[tauri::command]
@@ -1546,9 +1609,9 @@ async fn create_video_draft(
 ) -> Result<VideoDraft, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .create_video_draft(workspace_id, settings)
-        .map_err(|_| "draft_create_failed")
+        .or_report("draft_create_failed")
 }
 
 #[tauri::command]
@@ -1560,9 +1623,9 @@ async fn delete_video_draft(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .delete_video_draft(workspace_id, draft_id, &confirmed_title)
-        .map_err(|_| "draft_delete_failed")
+        .or_report("draft_delete_failed")
 }
 
 #[tauri::command]
@@ -1574,9 +1637,9 @@ async fn update_video_draft(
 ) -> Result<VideoDraft, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .update_video_draft(workspace_id, draft_id, settings)
-        .map_err(|_| "draft_update_failed")
+        .or_report("draft_update_failed")
 }
 
 #[tauri::command]
@@ -1587,10 +1650,10 @@ async fn enqueue_video_draft(
     options: RunOptions,
     store: State<'_, Store>,
 ) -> Result<GenerationRun, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     let run = store
         .enqueue_video_draft(workspace_id, draft_id, &request_key, &options)
-        .map_err(|_| "generation_enqueue_failed")?;
+        .or_report("generation_enqueue_failed")?;
     Ok(run)
 }
 
@@ -1600,9 +1663,9 @@ fn read_privacy_settings(
 ) -> Result<arrumo_workspaces::PrivacySettings, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .privacy_settings()
-        .map_err(|_| "privacy_settings_failed")
+        .or_report("privacy_settings_failed")
 }
 
 #[tauri::command]
@@ -1614,9 +1677,9 @@ fn write_privacy_settings(
 ) -> Result<arrumo_workspaces::PrivacySettings, &'static str> {
     let settings = store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_privacy_settings(usage_data, crash_reports)
-        .map_err(|_| "privacy_settings_failed")?;
+        .or_report("privacy_settings_failed")?;
     if let Ok(data_dir) = app.path().app_local_data_dir() {
         crash_reports::remember_choice(&data_dir, settings.crash_reports);
     }
@@ -1627,9 +1690,9 @@ fn write_privacy_settings(
 fn read_notification_settings(store: State<'_, Store>) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .system_notifications()
-        .map_err(|_| "notification_settings_failed")
+        .or_report("notification_settings_failed")
 }
 
 #[tauri::command]
@@ -1639,9 +1702,9 @@ fn write_notification_settings(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_system_notifications(system)
-        .map_err(|_| "notification_settings_failed")
+        .or_report("notification_settings_failed")
 }
 
 /// Generation events after `after` in every workspace, plus the newest id, for the system
@@ -1651,19 +1714,19 @@ fn system_notices(
     after: Option<i64>,
     store: State<'_, Store>,
 ) -> Result<serde_json::Value, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     let latest = store
         .latest_generation_notification()
-        .map_err(|_| "notifications_failed")?;
+        .or_report("notifications_failed")?;
     let notices = match after {
         Some(after) => store
             .system_notices_after(after)
-            .map_err(|_| "notifications_failed")?,
+            .or_report("notifications_failed")?,
         None => Vec::new(),
     };
     let enabled = store
         .system_notifications()
-        .map_err(|_| "notifications_failed")?;
+        .or_report("notifications_failed")?;
     Ok(serde_json::json!({"latest": latest, "enabled": enabled, "notices": notices}))
 }
 
@@ -1674,9 +1737,9 @@ async fn pending_generation_reviews(
 ) -> Result<Vec<arrumo_workspaces::PendingReview>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .pending_generation_reviews(workspace_id)
-        .map_err(|_| "generation_review_list_failed")
+        .or_report("generation_review_list_failed")
 }
 
 #[tauri::command]
@@ -1686,9 +1749,9 @@ async fn generation_inbox(
 ) -> Result<arrumo_workspaces::GenerationInbox, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .generation_inbox(workspace_id)
-        .map_err(|_| "generation_inbox_failed")
+        .or_report("generation_inbox_failed")
 }
 
 #[tauri::command]
@@ -1698,9 +1761,9 @@ async fn read_all_completion_notifications(
 ) -> Result<usize, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .read_all_completion_notifications(workspace_id)
-        .map_err(|_| "notification_read_failed")
+        .or_report("notification_read_failed")
 }
 
 #[tauri::command]
@@ -1711,9 +1774,9 @@ async fn get_generation_run(
 ) -> Result<Option<GenerationRun>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .generation_run(workspace_id, run_id)
-        .map_err(|_| "generation_run_failed")
+        .or_report("generation_run_failed")
 }
 
 #[tauri::command]
@@ -1726,9 +1789,9 @@ async fn list_scheduled_outputs(
 ) -> Result<Vec<arrumo_workspaces::ScheduledOutput>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .scheduled_outputs(workspace_id, profile_id, &start, &end)
-        .map_err(|_| "calendar_list_failed")
+        .or_report("calendar_list_failed")
 }
 
 #[tauri::command]
@@ -1738,9 +1801,9 @@ async fn list_generation_runs(
 ) -> Result<Vec<GenerationRun>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .list_generation_runs(workspace_id)
-        .map_err(|_| "generation_list_failed")
+        .or_report("generation_list_failed")
 }
 
 #[tauri::command]
@@ -1751,15 +1814,15 @@ async fn control_generation(
     stage_index: Option<usize>,
     store: State<'_, Store>,
 ) -> Result<GenerationRun, &'static str> {
-    let store = store.lock().map_err(|_| "store_unavailable")?;
+    let store = store.lock().map_err(store_unavailable)?;
     match (action, stage_index) {
         (RunControl::Stop, Some(stage)) => store
             .return_generation_to_stage(workspace_id, run_id, stage)
-            .map_err(|_| "generation_control_failed"),
+            .or_report("generation_control_failed"),
         (_, Some(_)) => Err("generation_control_failed"),
         (action, None) => store
             .control_generation(workspace_id, run_id, action)
-            .map_err(|_| "generation_control_failed"),
+            .or_report("generation_control_failed"),
     }
 }
 
@@ -1774,15 +1837,15 @@ async fn delete_generation(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         store
             .delete_generation(&database, workspace_id, run_id, &confirmed_title)
-            .map_err(|_| "generation_delete_failed")
+            .or_report("generation_delete_failed")
     })
     .await
-    .map_err(|_| "generation_delete_failed")?
+    .or_report("generation_delete_failed")?
 }
 
 #[tauri::command]
@@ -1793,9 +1856,9 @@ async fn generation_activity(
 ) -> Result<Vec<GenerationActivity>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .generation_activity(workspace_id, run_id)
-        .map_err(|_| "generation_activity_failed")
+        .or_report("generation_activity_failed")
 }
 
 #[tauri::command]
@@ -1806,9 +1869,9 @@ async fn agent_logs(
 ) -> Result<Vec<arrumo_workspaces::AgentLogSummary>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .agent_logs(workspace_id, run_id, 200)
-        .map_err(|_| "agent_logs_failed")
+        .or_report("agent_logs_failed")
 }
 
 #[tauri::command]
@@ -1819,9 +1882,9 @@ async fn agent_log(
 ) -> Result<Option<arrumo_workspaces::AgentLog>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .agent_log(workspace_id, log_id)
-        .map_err(|_| "agent_logs_failed")
+        .or_report("agent_logs_failed")
 }
 
 #[tauri::command]
@@ -1832,9 +1895,9 @@ async fn generation_plan(
 ) -> Result<Option<GenerationPlan>, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .generation_plan(workspace_id, run_id)
-        .map_err(|_| "generation_plan_failed")
+        .or_report("generation_plan_failed")
 }
 
 #[tauri::command]
@@ -1845,9 +1908,9 @@ async fn production_progress(
 ) -> Result<ProductionProgress, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .production_progress(workspace_id, run_id)
-        .map_err(|_| "production_progress_failed")
+        .or_report("production_progress_failed")
 }
 
 #[tauri::command]
@@ -1862,7 +1925,7 @@ async fn review_production_result(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .review_production_result_with_motion(
             workspace_id,
             run_id,
@@ -1871,7 +1934,7 @@ async fn review_production_result(
             &notes,
             save_motion_indexes.as_deref(),
         )
-        .map_err(|_| "production_review_failed")
+        .or_report("production_review_failed")
 }
 
 fn main() {

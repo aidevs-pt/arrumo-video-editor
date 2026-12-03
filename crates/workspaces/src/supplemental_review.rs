@@ -116,7 +116,8 @@ impl WorkspaceStore {
             "UPDATE production_results SET supplemental_review_json = ?2 WHERE id = ?1",
             params![
                 result_id,
-                serde_json::to_string(review).map_err(|_| rusqlite::Error::InvalidQuery)?
+                serde_json::to_string(review)
+                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?
             ],
         )?;
         tx.commit()

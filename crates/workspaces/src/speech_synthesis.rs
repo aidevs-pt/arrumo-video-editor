@@ -1,3 +1,5 @@
+use crate::because;
+use crate::caused;
 use std::{
     collections::BTreeMap,
     io::{self, Read, Write},
@@ -249,7 +251,7 @@ impl WorkspaceStore {
             max_text_characters: adapter.max_text_characters,
             credential_source: status.source,
             adapter_sha256: crate::plugin_package::package_sha256(descriptor)
-                .map_err(|_| io::Error::other("Could not hash speech descriptor"))?,
+                .map_err(because("Could not hash speech descriptor"))?,
         })
     }
 
@@ -365,7 +367,7 @@ impl WorkspaceStore {
         let pending = NamedTempFile::new_in(directory)?;
         let client = speech_client_builder()
             .build()
-            .map_err(|_| io::Error::other("Could not initialize speech transport"))?;
+            .map_err(because("Could not initialize speech transport"))?;
         let endpoint = speech_endpoint(&adapter, voice, text)?;
         let secret = self
             .provider_secret(plugin_id, &adapter.credential_setting, workspace_id)?
@@ -393,7 +395,7 @@ pub(crate) fn execute_speech(
 ) -> io::Result<()> {
     let response = client
         .execute(request)
-        .map_err(|_| io::Error::other("The request to the provider failed"))?;
+        .map_err(because("The request to the provider failed"))?;
     let status = response.status().as_u16();
     if matches!(status, 401 | 403) {
         return Err(io::Error::other(format!(
@@ -425,7 +427,7 @@ pub(crate) fn execute_speech(
         &mut response.take(MAX_AUDIO_BYTES + 1),
         pending.as_file_mut(),
     )
-    .map_err(|_| io::Error::other("Could not read or save speech response"))?;
+    .map_err(because("Could not read or save speech response"))?;
     if length == 0 || length > MAX_AUDIO_BYTES {
         return Err(io::Error::other("Speech response size is invalid"));
     }
@@ -435,7 +437,7 @@ pub(crate) fn execute_speech(
         &format!("speech.{}", format.extension()),
         "audio",
     )
-    .map_err(|_| io::Error::other("Speech response could not be verified as audio"))?;
+    .map_err(because("Speech response could not be verified as audio"))?;
     pending.as_file().sync_all()?;
     pending
         .persist_noclobber(output)
@@ -452,7 +454,8 @@ fn speech_adapter(plugin_id: &str) -> io::Result<(SpeechAdapter, &'static [u8])>
     let bytes = source
         .speech_synthesis
         .ok_or_else(|| io::Error::other("Plugin has no trusted speech adapter"))?;
-    let adapter: SpeechAdapter = serde_json::from_slice(bytes).map_err(|_| invalid_adapter())?;
+    let adapter: SpeechAdapter =
+        serde_json::from_slice(bytes).map_err(caused(invalid_adapter()))?;
     let voice_setting_declared = adapter.voice_setting.as_ref().is_none_or(|id| {
         manifest
             .settings
@@ -554,10 +557,10 @@ fn speech_endpoint(adapter: &SpeechAdapter, voice: &str, text: &str) -> io::Resu
     {
         return Err(invalid_adapter());
     }
-    let mut endpoint = Url::parse(&adapter.endpoint).map_err(|_| invalid_adapter())?;
+    let mut endpoint = Url::parse(&adapter.endpoint).map_err(caused(invalid_adapter()))?;
     endpoint
         .path_segments_mut()
-        .map_err(|_| invalid_adapter())?
+        .map_err(|()| invalid_adapter())?
         .push(voice);
     Ok(endpoint)
 }
@@ -570,7 +573,7 @@ fn speech_request(
     secret: &[u8],
 ) -> io::Result<Request> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| invalid_adapter())?;
+        .map_err(caused(invalid_adapter()))?;
     if matches!(
         header.as_str(),
         "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -579,8 +582,8 @@ fn speech_request(
     }
     let mut bytes = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
     bytes.extend_from_slice(secret);
-    let mut value = HeaderValue::from_bytes(&bytes)
-        .map_err(|_| io::Error::other("Invalid speech credential format"))?;
+    let mut value =
+        HeaderValue::from_bytes(&bytes).map_err(because("Invalid speech credential format"))?;
     value.set_sensitive(true);
     let mut body = adapter.body.clone();
     body.insert(adapter.text_field.clone(), text.into());
@@ -591,12 +594,9 @@ fn speech_request(
         .post(endpoint)
         .header(header, value)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(
-            serde_json::to_vec(&body)
-                .map_err(|_| io::Error::other("Could not encode speech text"))?,
-        )
+        .body(serde_json::to_vec(&body).map_err(because("Could not encode speech text"))?)
         .build()
-        .map_err(|_| io::Error::other("Could not build speech request"))
+        .map_err(because("Could not build speech request"))
 }
 
 fn invalid_adapter() -> io::Error {

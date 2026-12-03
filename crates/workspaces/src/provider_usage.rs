@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    PluginSettingKind, WorkspaceStore,
+    PluginSettingKind, WorkspaceStore, because,
     plugin_catalog::{BUNDLED, bundled_manifests},
 };
 
@@ -105,7 +105,7 @@ fn number(value: Option<&Value>) -> Option<f64> {
 
 fn read_usage(adapter: &UsageAdapter, secret: &[u8]) -> io::Result<(f64, f64, Option<i64>)> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| io::Error::other("Invalid usage adapter"))?;
+        .map_err(because("Invalid usage adapter"))?;
     if matches!(
         header.as_str(),
         "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -114,8 +114,8 @@ fn read_usage(adapter: &UsageAdapter, secret: &[u8]) -> io::Result<(f64, f64, Op
     }
     let mut bytes = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
     bytes.extend_from_slice(secret);
-    let mut value = HeaderValue::from_bytes(&bytes)
-        .map_err(|_| io::Error::other("Invalid credential format"))?;
+    let mut value =
+        HeaderValue::from_bytes(&bytes).map_err(because("Invalid credential format"))?;
     value.set_sensitive(true);
     let response = reqwest::blocking::Client::builder()
         .https_only(true)
@@ -123,11 +123,11 @@ fn read_usage(adapter: &UsageAdapter, secret: &[u8]) -> io::Result<(f64, f64, Op
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|_| io::Error::other("Could not initialize usage transport"))?
+        .map_err(because("Could not initialize usage transport"))?
         .get(&adapter.endpoint)
         .header(header, value)
         .send()
-        .map_err(|_| io::Error::other("The provider could not be reached"))?;
+        .map_err(because("The provider could not be reached"))?;
     if !response.status().is_success() {
         let code = response.status().as_u16();
         let mut body = Vec::new();
@@ -158,12 +158,12 @@ fn read_usage(adapter: &UsageAdapter, secret: &[u8]) -> io::Result<(f64, f64, Op
     response
         .take(MAX_RESPONSE_BYTES + 1)
         .read_to_end(&mut text)
-        .map_err(|_| io::Error::other("Could not read the provider's answer"))?;
+        .map_err(because("Could not read the provider's answer"))?;
     if text.len() as u64 > MAX_RESPONSE_BYTES {
         return Err(io::Error::other("The provider's answer is too large"));
     }
-    let json: Value = serde_json::from_slice(&text)
-        .map_err(|_| io::Error::other("The provider's answer is not JSON"))?;
+    let json: Value =
+        serde_json::from_slice(&text).map_err(because("The provider's answer is not JSON"))?;
     let used = number(json.pointer(&adapter.used))
         .ok_or_else(|| io::Error::other("The provider did not report usage"))?;
     let limit = number(json.pointer(&adapter.limit))

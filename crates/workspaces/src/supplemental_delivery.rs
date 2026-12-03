@@ -3,7 +3,7 @@ use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{WorkspaceStore, format_deliveries::read_settings};
+use crate::{WorkspaceStore, format_deliveries::read_settings, refused};
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -39,7 +39,7 @@ pub(crate) fn validate_supplemental_text(
 ) -> rusqlite::Result<()> {
     let formats = run_format_ids(connection, run_id)?;
     let entries: Vec<SupplementalText> =
-        serde_json::from_value(value.clone()).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        serde_json::from_value(value.clone()).map_err(refused(rusqlite::Error::InvalidQuery))?;
     if entries.len() > 100
         || entries.iter().map(|entry| entry.text.len()).sum::<usize>() > 64 * 1024
         || entries.iter().any(|entry| {
@@ -131,7 +131,7 @@ pub(crate) fn validate_supplemental_media(
     value: &Value,
 ) -> rusqlite::Result<()> {
     let entries: Vec<MediaReference> =
-        serde_json::from_value(value.clone()).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        serde_json::from_value(value.clone()).map_err(refused(rusqlite::Error::InvalidQuery))?;
     let formats = run_format_ids(connection, run_id)?;
     if entries.len() > 100 {
         return Err(rusqlite::Error::InvalidQuery);

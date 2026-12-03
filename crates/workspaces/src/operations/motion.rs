@@ -3,7 +3,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::{MotionArtifact, MotionLibrarySettings, WorkspaceStore};
+use crate::{MotionArtifact, MotionLibrarySettings, OrReport, WorkspaceStore, refused};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -210,74 +210,74 @@ pub(super) fn call(
         arguments: &Map<String, Value>,
     ) -> Result<T, &'static str> {
         serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid motion library arguments")
+            .map_err(refused("Invalid motion library arguments"))
     }
 
     Some(match name {
         "list_motion_library" => parse(arguments).and_then(|args: List| {
             store.list_motion_library(args.workspace_id, args.profile_id)
                 .map(|items| json!({"items": items}))
-                .map_err(|_| "Could not list motion library. Check the workspace and profile")
+                .or_report("Could not list motion library. Check the workspace and profile")
         }),
         "create_motion_library_item" => parse(arguments).and_then(|args: Create| {
             store.create_motion_library_item(args.workspace_id, &args.settings)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not create motion item. Check the title, scope, and media references")
+                .or_report("Could not create motion item. Check the title, scope, and media references")
         }),
         "update_motion_library_item" => parse(arguments).and_then(|args: Update| {
             store.update_motion_library_item(args.workspace_id, args.item_id, &args.settings)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not update motion item. Check the item, scope, and media references")
+                .or_report("Could not update motion item. Check the item, scope, and media references")
         }),
         "generate_motion_library_item" => parse(arguments).and_then(|args: Generate| {
             store.generate_motion_library_item(database, args.workspace_id, args.profile_id, &args.request, args.based_on)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not generate the animation. Read the latest agent log for the reason")
+                .or_report("Could not generate the animation. Read the latest agent log for the reason")
         }),
         "generate_canvas_component" => parse(arguments).and_then(|args: GenerateComponent| {
             store.generate_canvas_component(database, args.workspace_id, args.profile_id, &args.request)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not make the component. Check that canvas layers are ready, then read the latest agent log")
+                .or_report("Could not make the component. Check that canvas layers are ready, then read the latest agent log")
         }),
         "list_motion_library_versions" => parse(arguments).and_then(|args: ReadShares| {
             store.motion_library_versions(args.workspace_id, args.item_id)
                 .map(|versions| json!({"versions": versions}))
-                .map_err(|_| "Could not read versions. Check the workspace and item")
+                .or_report("Could not read versions. Check the workspace and item")
         }),
         "get_motion_template_inputs" => parse(arguments).and_then(|args: ReadShares| {
             store.motion_template_inputs(args.workspace_id, args.item_id)
                 .map(|inputs| json!({"inputs": inputs}))
-                .map_err(|_| "Could not read the template. Check the workspace and item")
+                .or_report("Could not read the template. Check the workspace and item")
         }),
         "restore_motion_library_version" => parse(arguments).and_then(|args: Restore| {
             store.restore_motion_library_version(database, args.workspace_id, args.item_id, args.version)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not restore that version. List the item's versions and use one that is not current")
+                .or_report("Could not restore that version. List the item's versions and use one that is not current")
         }),
         "duplicate_motion_library_item" => parse(arguments).and_then(|args: Duplicate| {
             store.duplicate_motion_library_item(args.workspace_id, args.item_id, &args.title)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not duplicate motion item. Check the item and title")
+                .or_report("Could not duplicate motion item. Check the item and title")
         }),
         "delete_motion_library_item" => parse(arguments).and_then(|args: Delete| {
             store.delete_motion_library_item(database, args.workspace_id, args.item_id, &args.confirmed_title)
                 .map(|deleted| json!({"deleted": deleted}))
-                .map_err(|_| "Could not delete motion item")
+                .or_report("Could not delete motion item")
         }),
         "get_motion_library_shares" => parse(arguments).and_then(|args: ReadShares| {
             store.motion_library_shares(args.workspace_id, args.item_id)
                 .map(|ids| json!({"profileIds": ids}))
-                .map_err(|_| "Could not read shares. Check the workspace and item")
+                .or_report("Could not read shares. Check the workspace and item")
         }),
         "set_motion_library_shares" => parse(arguments).and_then(|args: SetShares| {
             store.set_motion_library_shares(args.workspace_id, args.item_id, &args.profile_ids)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save shares. Use distinct profiles in the workspace and omit the owning profile")
+                .or_report("Could not save shares. Use distinct profiles in the workspace and omit the owning profile")
         }),
         "save_motion_result" => parse(arguments).and_then(|args: SaveResult| {
             store.save_motion_result(args.workspace_id, args.run_id, args.result_id, args.index)
                 .map(|item| json!({"item": item}))
-                .map_err(|_| "Could not save motion result. Check the run, accepted result, item index, and media references")
+                .or_report("Could not save motion result. Check the run, accepted result, item index, and media references")
         }),
         "render_run_motion" => parse(arguments).and_then(|args: RenderRun| {
             let worker = crate::configured_motion_worker(None)
@@ -286,12 +286,13 @@ pub(super) fn call(
                 database, args.workspace_id, args.run_id, &args.plugin_id, &args.package_sha256, &worker,
             )
             .map(|id| json!({"resultId": id}))
-            .map_err(|_| "Could not render motion. Check the queued Assets stage, installed package digest, and host worker")
+            .or_report("Could not render motion. Check the queued Assets stage, installed package digest, and host worker")
         }),
         "submit_motion_artifacts" => parse(arguments).and_then(|args: SubmitArtifacts| {
             store.submit_motion_artifacts(database, args.workspace_id, args.run_id, args.attempt, &args.artifacts)
                 .map(|id| json!({"resultId": id}))
-                .map_err(|_| "Could not submit motion artifacts. Check the Assets-stage lease and local media files")
+                .map_err(|error| -> Box<dyn std::error::Error> { error })
+.or_report("Could not submit motion artifacts. Check the Assets-stage lease and local media files")
         }),
         _ => return None,
     })

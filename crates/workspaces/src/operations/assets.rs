@@ -5,7 +5,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::{
-    AssetOrganization, AssetRemoval, BrandAssetRole, ContextImport, WorkspaceStore, asset_root,
+    AssetOrganization, AssetRemoval, BrandAssetRole, ContextImport, OrReport, WorkspaceStore,
+    asset_root, refused,
 };
 
 #[derive(Deserialize)]
@@ -509,7 +510,7 @@ pub(super) fn call_generation(
 ) -> Option<Result<Value, Cow<'static, str>>> {
     Some(match name {
         "generate_library_images" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| Cow::Borrowed("Invalid image generation arguments"))
+            .map_err(refused(Cow::Borrowed("Invalid image generation arguments")))
             .and_then(|args: GenerateImagesInput| {
                 store
                     .generate_library_images(
@@ -527,7 +528,7 @@ pub(super) fn call_generation(
                     .map_err(|error| Cow::Owned(format!("Could not generate the images: {error}")))
             }),
         "generate_library_audio" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| Cow::Borrowed("Invalid audio arguments"))
+            .map_err(refused(Cow::Borrowed("Invalid audio arguments")))
             .and_then(|args: GenerateAudioInput| {
                 store
                     .generate_library_audio(
@@ -544,7 +545,7 @@ pub(super) fn call_generation(
                     .map_err(|error| Cow::Owned(format!("Could not make the audio: {error}")))
             }),
         "dub_asset" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| Cow::Borrowed("Invalid dubbing arguments"))
+            .map_err(refused(Cow::Borrowed("Invalid dubbing arguments")))
             .and_then(|args: DubAssetInput| {
                 store
                     .dub_asset(database, args.workspace_id, args.asset_id, &args.language, args.provider.as_deref())
@@ -552,7 +553,7 @@ pub(super) fn call_generation(
                     .map_err(|error| Cow::Owned(format!("Could not dub it: {error}")))
             }),
         "transform_audio_asset" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| Cow::Borrowed("Invalid audio transform arguments"))
+            .map_err(refused(Cow::Borrowed("Invalid audio transform arguments")))
             .and_then(|args: TransformAudioInput| {
                 store
                     .transform_audio_asset(database, args.workspace_id, args.asset_id, args.transform, args.provider.as_deref(), args.voice.as_deref())
@@ -560,7 +561,7 @@ pub(super) fn call_generation(
                     .map_err(|error| Cow::Owned(format!("Could not process the sound: {error}")))
             }),
         "generate_library_speech" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| Cow::Borrowed("Invalid speech arguments"))
+            .map_err(refused(Cow::Borrowed("Invalid speech arguments")))
             .and_then(|args: GenerateSpeechInput| {
                 store
                     .generate_library_speech(database, args.workspace_id, &args.text, &args.notes, args.provider.as_deref(), args.model.as_deref())
@@ -568,7 +569,7 @@ pub(super) fn call_generation(
                     .map_err(|error| Cow::Owned(format!("Could not voice the text: {error}")))
             }),
         "generate_library_video" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| Cow::Borrowed("Invalid video arguments"))
+            .map_err(refused(Cow::Borrowed("Invalid video arguments")))
             .and_then(|args: GenerateVideoInput| {
                 store
                     .generate_library_video(database, args.workspace_id, &args.prompt, &args.aspect_ratio, args.duration_seconds, &args.notes, args.provider.as_deref(), args.model.as_deref(), &args.references)
@@ -587,7 +588,7 @@ pub(super) fn call(
 ) -> Option<Result<Value, &'static str>> {
     Some(match name {
         "render_frame_strip" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid frame strip arguments")
+            .map_err(refused("Invalid frame strip arguments"))
             .and_then(|args: FrameStripInput| {
                 let source = match (args.asset_id, args.run_id, args.format_id) {
                     (Some(asset), None, None) if args.preview_attempt.is_none() => crate::FrameStripSource::Asset(asset),
@@ -598,60 +599,60 @@ pub(super) fn call(
                 };
                 let video = store
                     .frame_strip_source(database, args.workspace_id, source)
-                    .map_err(|_| "That video was not found in the workspace")?;
+                    .map_err(refused("That video was not found in the workspace"))?;
                 crate::render_frame_strip(&video, args.start, args.end, args.frames, Path::new(&args.destination))
                     .map(|view| json!(view))
-                    .map_err(|_| "Could not draw the frame strip. Use 2 to 16 frames, a range of up to 120 seconds inside the video, and a new absolute .png path")
+                    .or_report("Could not draw the frame strip. Use 2 to 16 frames, a range of up to 120 seconds inside the video, and a new absolute .png path")
             }),
         "list_audio_transforms" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid audio transform arguments")
+            .map_err(refused("Invalid audio transform arguments"))
             .and_then(|args: ListInput| {
                 store
                     .audio_transform_providers(args.workspace_id)
                     .map(|providers| json!({"transforms": providers}))
-                    .map_err(|_| "Could not list the audio transforms")
+                    .or_report("Could not list the audio transforms")
             }),
         "list_dubbing_providers" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid dubbing arguments")
+            .map_err(refused("Invalid dubbing arguments"))
             .and_then(|args: ListInput| {
                 store
                     .dubbing_providers(args.workspace_id)
                     .map(|providers| json!({"providers": providers}))
-                    .map_err(|_| "Could not list the dubbing providers")
+                    .or_report("Could not list the dubbing providers")
             }),
         "list_speech_models" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid speech model arguments")
+            .map_err(refused("Invalid speech model arguments"))
             .and_then(|args: ListInput| {
                 store
                     .speech_models(args.workspace_id)
                     .map(|models| json!({"models": models}))
-                    .map_err(|_| "Could not list the speech models")
+                    .or_report("Could not list the speech models")
             }),
         "list_image_models" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid image model arguments")
+            .map_err(refused("Invalid image model arguments"))
             .and_then(|args: ListInput| {
                 store
                     .image_models(args.workspace_id)
                     .map(|models| json!({"models": models}))
-                    .map_err(|_| "Could not list the image models")
+                    .or_report("Could not list the image models")
             }),
         "list_video_models" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid video model arguments")
+            .map_err(refused("Invalid video model arguments"))
             .and_then(|args: ListInput| {
                 store
                     .video_models(args.workspace_id)
                     .map(|models| json!({"models": models}))
-                    .map_err(|_| "Could not list the video models")
+                    .or_report("Could not list the video models")
             }),
         "detach_completed_media" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid completed media arguments")
+            .map_err(refused("Invalid completed media arguments"))
             .and_then(|args: DetachCompletedMedia| {
                 store.detach_completed_media(args.workspace_id, args.run_id, args.attachment_id)
                     .map(|removed| json!({"removed": removed}))
-                    .map_err(|_| "Could not detach completed media")
+                    .or_report("Could not detach completed media")
             }),
         "import_completed_video_variant" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid completed video variant arguments")
+            .map_err(refused("Invalid completed video variant arguments"))
             .and_then(|args: ImportCompletedVideoVariant| {
                 let source = Path::new(&args.source);
                 if !source.is_absolute() {
@@ -659,66 +660,67 @@ pub(super) fn call(
                 }
                 store.import_completed_video_variant(database, args.workspace_id, args.run_id, args.format_id, source)
                     .map(|asset| json!(asset))
-                    .map_err(|_| "Could not import the MP4 variant for the verified output")
+                    .map_err(|error| -> Box<dyn std::error::Error> { error })
+.or_report("Could not import the MP4 variant for the verified output")
             }),
         "attach_completed_media" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid completed media arguments")
+            .map_err(refused("Invalid completed media arguments"))
             .and_then(|args: AttachCompletedMedia| {
                 store.attach_completed_media(database, args.workspace_id, args.run_id, args.format_id, args.asset_id)
                     .map(|added| json!({"added": added}))
-                    .map_err(|_| "Could not attach media to the verified output")
+                    .or_report("Could not attach media to the verified output")
             }),
         "list_workspace_assets" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid workspace asset arguments")
+            .map_err(refused("Invalid workspace asset arguments"))
             .and_then(|args: ListInput| {
                 store
                     .list_assets(args.workspace_id)
                     .map(|assets| json!({"assets": assets}))
-                    .map_err(|_| "Could not list workspace assets")
+                    .or_report("Could not list workspace assets")
             }),
         "list_workspace_footage" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid footage arguments")
+            .map_err(refused("Invalid footage arguments"))
             .and_then(|args: ListInput| {
                 store
                     .list_footage(args.workspace_id)
                     .map(|footage| json!({"footage": footage}))
-                    .map_err(|_| "Could not list footage")
+                    .or_report("Could not list footage")
             }),
         "list_pending_reviews" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid review arguments")
+            .map_err(refused("Invalid review arguments"))
             .and_then(|args: ListInput| {
                 store
                     .pending_generation_reviews(args.workspace_id)
                     .map(|reviews| json!({"reviews": reviews}))
-                    .map_err(|_| "Could not list pending reviews")
+                    .or_report("Could not list pending reviews")
             }),
         "list_saved_run_motion" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid motion arguments")
+            .map_err(refused("Invalid motion arguments"))
             .and_then(|args: RunInput| {
                 store
                     .saved_run_motion(args.workspace_id, args.run_id)
                     .map(|saved| json!({"saved": saved.into_iter().map(|(result, index, profile)| json!({"resultId": result, "motionIndex": index, "profileId": profile})).collect::<Vec<_>>()}))
-                    .map_err(|_| "Could not list saved animations")
+                    .or_report("Could not list saved animations")
             }),
         "get_speech_provider_status" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid speech provider arguments")
+            .map_err(refused("Invalid speech provider arguments"))
             .and_then(|args: ProviderInput| {
                 store
                     .speech_provider_status(args.workspace_id, &args.provider)
                     .map(|status| json!({"status": status}))
-                    .map_err(|_| "Could not check the speech provider")
+                    .or_report("Could not check the speech provider")
             }),
         "get_brand_fonts" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid brand font arguments")
+            .map_err(refused("Invalid brand font arguments"))
             .and_then(|args: WorkspaceOnly| {
                 store
                     .brand_fonts(args.workspace_id)
                     .map(|fonts| json!({"fonts": fonts}))
-                    .map_err(|_| "Could not read brand fonts")
+                    .or_report("Could not read brand fonts")
             }),
         "import_brand_font" | "remove_brand_font" => {
             serde_json::from_value(Value::Object(arguments.clone()))
-                .map_err(|_| "Invalid brand font arguments")
+                .map_err(refused("Invalid brand font arguments"))
                 .and_then(|args: BrandFontInput| {
                     if name == "remove_brand_font" {
                         if args.source.is_some() {
@@ -727,7 +729,7 @@ pub(super) fn call(
                         return store
                             .remove_brand_font(args.workspace_id, args.role, args.weight)
                             .map(|removed| json!({"removed": removed}))
-                            .map_err(|_| "Could not remove the brand font");
+                            .or_report("Could not remove the brand font");
                     }
                     let source = args.source.as_deref().map(Path::new);
                     let Some(source) = source.filter(|source| source.is_absolute()) else {
@@ -750,7 +752,7 @@ pub(super) fn call(
         }
         "import_workspace_asset" | "import_thumbnail_reference" => {
             serde_json::from_value(Value::Object(arguments.clone()))
-                .map_err(|_| "Invalid workspace asset arguments")
+                .map_err(refused("Invalid workspace asset arguments"))
                 .and_then(|args: ImportInput| {
                     let source = Path::new(&args.source);
                     if !source.is_absolute() {
@@ -764,11 +766,12 @@ pub(super) fn call(
                     };
                     asset
                         .map(|asset| json!({"asset": asset}))
-                        .map_err(|_| "Could not import asset. Check the workspace and media file")
+                        .map_err(|error| -> Box<dyn std::error::Error> { error })
+.or_report("Could not import asset. Check the workspace and media file")
                 })
         }
         "import_workspace_context" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid context import arguments")
+            .map_err(refused("Invalid context import arguments"))
             .and_then(|args: ContextImportInput| {
                 store
                     .apply_context_import(
@@ -781,67 +784,67 @@ pub(super) fn call(
                         },
                     )
                     .map(|outcome| json!(outcome))
-                    .map_err(|_| "Could not import the context suggestions. Check the workspace and the counts")
+                    .or_report("Could not import the context suggestions. Check the workspace and the counts")
             }),
         "set_asset_notes" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid workspace asset arguments")
+            .map_err(refused("Invalid workspace asset arguments"))
             .and_then(|args: NotesInput| {
                 store
                     .set_asset_notes(args.workspace_id, args.asset_id, &args.notes)
                     .map(|asset| json!({"asset": asset}))
-                    .map_err(|_| "Could not update usage notes for this asset")
+                    .or_report("Could not update usage notes for this asset")
             }),
         "set_batch_asset_notes" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid batch asset notes arguments")
+            .map_err(refused("Invalid batch asset notes arguments"))
             .and_then(|args: BatchNotesInput| {
                 store
                     .set_batch_asset_notes(args.workspace_id, &args.asset_ids, &args.notes)
                     .map(|assets| json!({"assets": assets}))
-                    .map_err(|_| "Could not save notes for all selected workspace assets")
+                    .or_report("Could not save notes for all selected workspace assets")
             }),
         "list_brand_assets" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid workspace asset arguments")
+            .map_err(refused("Invalid workspace asset arguments"))
             .and_then(|args: ListInput| {
                 store
                     .list_brand_assets(args.workspace_id)
                     .map(|assets| json!({"assets": assets}))
-                    .map_err(|_| "Could not list brand assets")
+                    .or_report("Could not list brand assets")
             }),
         "attach_brand_asset" | "detach_brand_asset" => {
             serde_json::from_value(Value::Object(arguments.clone()))
-                .map_err(|_| "Invalid brand asset arguments")
+                .map_err(refused("Invalid brand asset arguments"))
                 .and_then(|args: BrandAssetInput| {
                     if name == "attach_brand_asset" {
                         store
                             .attach_brand_asset(args.workspace_id, args.asset_id, args.role)
                             .map(|()| json!({"saved": true}))
-                            .map_err(|_| "Could not assign brand role. Choose a workspace image")
+                            .or_report("Could not assign brand role. Choose a workspace image")
                     } else {
                         store
                             .detach_brand_asset(args.workspace_id, args.asset_id, args.role)
                             .map(|removed| json!({"removed": removed}))
-                            .map_err(|_| "Could not remove brand role")
+                            .or_report("Could not remove brand role")
                     }
                 })
         }
         "get_asset_organization" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid asset organization arguments")
+            .map_err(refused("Invalid asset organization arguments"))
             .and_then(|args: AssetInput| {
                 store
                     .asset_organization(args.workspace_id, args.asset_id)
                     .map(|settings| json!({"organization": settings}))
-                    .map_err(|_| "Could not read asset organization")
+                    .or_report("Could not read asset organization")
             }),
         "set_asset_organization" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid asset organization arguments")
+            .map_err(refused("Invalid asset organization arguments"))
             .and_then(|args: OrganizationInput| {
                 store
                     .set_asset_organization(args.workspace_id, args.asset_id, args.settings)
                     .map(|settings| json!({"organization": settings}))
-                    .map_err(|_| "Could not save asset group and labels")
+                    .or_report("Could not save asset group and labels")
             }),
         "replace_workspace_asset" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid asset replacement arguments")
+            .map_err(refused("Invalid asset replacement arguments"))
             .and_then(|args: ReplaceAssetInput| {
                 let source = Path::new(&args.source);
                 if !source.is_absolute() {
@@ -850,25 +853,26 @@ pub(super) fn call(
                 store
                     .replace_asset(&asset_root(database), args.workspace_id, args.asset_id, source)
                     .map(|asset| json!({"asset": asset}))
-                    .map_err(|_| "Could not replace asset. Check the workspace, active asset ID, and replacement media kind")
+                    .map_err(|error| -> Box<dyn std::error::Error> { error })
+.or_report("Could not replace asset. Check the workspace, active asset ID, and replacement media kind")
             }),
         "describe_workspace_assets" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid asset description arguments")
+            .map_err(refused("Invalid asset description arguments"))
             .and_then(|args: DescribeAssetsInput| {
                 if args.plan_only {
                     store
                         .plan_asset_descriptions(database, args.workspace_id, &args.asset_ids)
                         .map(|plan| json!(plan))
-                        .map_err(|_| "Could not check the assets. Check the workspace and asset IDs")
+                        .or_report("Could not check the assets. Check the workspace and asset IDs")
                 } else {
                     store
                         .describe_assets(database, args.workspace_id, &args.asset_ids)
                         .map(|described| json!(described))
-                        .map_err(|_| "Could not describe the assets. Check the workspace's agent and retry")
+                        .or_report("Could not describe the assets. Check the workspace's agent and retry")
                 }
             }),
         "remove_workspace_asset" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid asset removal arguments")
+            .map_err(refused("Invalid asset removal arguments"))
             .and_then(|args: RemoveAssetInput| {
                 store
                     .remove_asset_explained(
@@ -878,18 +882,16 @@ pub(super) fn call(
                         &args.confirmed_name,
                     )
                     .map(|result| json!({"removed": result == AssetRemoval::Removed, "result": result}))
-                    .map_err(
-                        |_| "Could not finish asset removal. Retry with the same IDs and filename",
-                    )
+                    .or_report("Could not finish asset removal. Retry with the same IDs and filename")
             }),
         "remove_workspace_assets" => serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid asset removal arguments")
+            .map_err(refused("Invalid asset removal arguments"))
             .and_then(|args: RemoveAssetsInput| {
                 let mut results = Vec::with_capacity(args.assets.len());
                 for asset in args.assets {
                     let result = store
                         .remove_asset_explained(database, args.workspace_id, asset.asset_id, &asset.confirmed_name)
-                        .map_err(|_| "Could not finish asset removal. Retry with the same IDs and filenames")?;
+                        .or_report("Could not finish asset removal. Retry with the same IDs and filenames")?;
                     results.push(json!({"assetId": asset.asset_id, "removed": result == AssetRemoval::Removed, "result": result}));
                 }
                 Ok(json!({"results": results}))

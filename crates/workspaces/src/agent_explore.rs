@@ -586,8 +586,10 @@ impl WorkspaceStore {
                 scope, provider, prompt, schema, timeout, images, tick,
             );
         }
-        let folder = tempfile::tempdir()
-            .map_err(|_| AgentRunError::Failed("Could not prepare workspace material"))?;
+        let folder = tempfile::tempdir().map_err(crate::report_as(
+            "agent_run_failed",
+            AgentRunError::Failed("Could not prepare workspace material"),
+        ))?;
         let ids: Vec<String> = catalogue.iter().map(|item| item.id.clone()).collect();
         let mut attached: Vec<PathBuf> = images.to_vec();
         let mut provided: Vec<Value> = Vec::new();

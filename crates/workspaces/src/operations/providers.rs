@@ -1,7 +1,7 @@
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
-use crate::{WorkspaceStore, check_agent_login};
+use crate::{OrReport, WorkspaceStore, check_agent_login, refused};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -87,53 +87,58 @@ pub(super) fn call(
             store
                 .list_provider_preferences(args.workspace_id)
                 .map(|preferences| json!({"preferences": preferences}))
-                .map_err(|_| "Could not list provider preferences")
+                .or_report("Could not list provider preferences")
         }),
         "list_ready_plugins" => parse(arguments).and_then(|args: Scope| {
             store
                 .ready_plugins(args.workspace_id)
                 .map(|plugins| json!({"plugins": plugins}))
-                .map_err(|_| "Could not list ready plugins")
+                .or_report("Could not list ready plugins")
         }),
         "get_provider_preferences" => parse(arguments).and_then(|args: PreferenceInput| {
             store
                 .provider_preferences(&args.capability, args.workspace_id)
                 .map(|preferences| json!({"preferences": preferences}))
-                .map_err(|_| "Could not read provider preferences")
+                .or_report("Could not read provider preferences")
         }),
         "set_provider_preferences" => parse(arguments).and_then(|args: SetInput| {
             store
                 .set_provider_preferences(&args.capability, args.workspace_id, Some(&args.order))
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save provider order. Check the capability, scope and provider IDs")
+                .or_report(
+                    "Could not save provider order. Check the capability, scope and provider IDs",
+                )
         }),
         "clear_provider_preferences" => parse(arguments).and_then(|args: PreferenceInput| {
             store
                 .set_provider_preferences(&args.capability, args.workspace_id, None)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not clear provider order")
+                .or_report("Could not clear provider order")
         }),
         "list_agent_plugins" if arguments.is_empty() => store
             .active_agent_plugins()
             .map(|plugins| json!({"plugins": plugins}))
-            .map_err(|_| "Could not list agent plugins"),
+            .or_report("Could not list agent plugins"),
         "list_agent_plugins" => Err("Unexpected agent listing arguments"),
         "get_agent_login_status" => parse(arguments)
             .map(|args: AgentProbeInput| json!({"status": check_agent_login(&args.plugin_id)})),
         "get_agent_settings" => parse(arguments).and_then(|args: Scope| {
-            store.agent_settings(args.workspace_id)
+            store
+                .agent_settings(args.workspace_id)
                 .map(|settings| json!({"settings": settings}))
-                .map_err(|_| "Could not read agent settings")
+                .or_report("Could not read agent settings")
         }),
         "set_agent_provider" => parse(arguments).and_then(|args: AgentInput| {
-            store.set_agent_provider(args.workspace_id, Some(&args.plugin_id))
+            store
+                .set_agent_provider(args.workspace_id, Some(&args.plugin_id))
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not select agent plugin. Check the workspace and plugin ID")
+                .or_report("Could not select agent plugin. Check the workspace and plugin ID")
         }),
         "clear_agent_provider" => parse(arguments).and_then(|args: Scope| {
-            store.set_agent_provider(args.workspace_id, None)
+            store
+                .set_agent_provider(args.workspace_id, None)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not clear agent selection")
+                .or_report("Could not clear agent selection")
         }),
         _ => return None,
     })
@@ -141,5 +146,5 @@ pub(super) fn call(
 
 fn parse<T: DeserializeOwned>(arguments: &Map<String, Value>) -> Result<T, &'static str> {
     serde_json::from_value(Value::Object(arguments.clone()))
-        .map_err(|_| "Invalid provider preference arguments")
+        .map_err(refused("Invalid provider preference arguments"))
 }

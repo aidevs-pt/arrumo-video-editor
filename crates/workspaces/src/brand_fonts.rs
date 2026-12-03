@@ -141,8 +141,10 @@ fn inspect(bytes: &[u8]) -> Result<(String, f64), UnusableFont> {
             "Choose a TrueType (.ttf) or OpenType (.otf) font file",
         ));
     }
-    let face = ttf_parser::Face::parse(bytes, 0)
-        .map_err(|_| unusable("font_damaged", "The font file is damaged or not a font"))?;
+    let face = ttf_parser::Face::parse(bytes, 0).map_err(crate::refused(unusable(
+        "font_damaged",
+        "The font file is damaged or not a font",
+    )))?;
     if face.is_variable() {
         return Err(unusable(
             "font_variable",

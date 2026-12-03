@@ -3,7 +3,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::WorkspaceStore;
+use crate::{OrReport, WorkspaceStore, refused};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -92,24 +92,24 @@ pub(super) fn call(
         arguments: &Map<String, Value>,
     ) -> Result<T, &'static str> {
         serde_json::from_value(Value::Object(arguments.clone()))
-            .map_err(|_| "Invalid completed subtitle arguments")
+            .map_err(refused("Invalid completed subtitle arguments"))
     }
 
     Some(match name {
         "list_completed_subtitle_languages" => parse(arguments).and_then(|args: ListLanguages| {
             store.completed_subtitle_languages(args.workspace_id, args.run_id, args.format_id)
                 .map(|languages| json!(languages))
-                .map_err(|_| "Could not list languages for the completed output")
+                .or_report("Could not list languages for the completed output")
         }),
         "get_completed_subtitles" => parse(arguments).and_then(|args: ReadRevision| {
             store.completed_subtitle_track(database, args.workspace_id, args.run_id, args.format_id, args.language.as_deref(), args.revision)
                 .map(|revision| json!(revision))
-                .map_err(|_| "Could not read subtitles. Check the completed output and revision")
+                .or_report("Could not read subtitles. Check the completed output and revision")
         }),
         "revise_completed_subtitles" => parse(arguments).and_then(|args: SaveRevision| {
             store.revise_completed_subtitle_track(args.workspace_id, args.run_id, args.format_id, args.language.as_deref(), args.expected_revision, &args.subtitles)
                 .map(|revision| json!({"revision": revision}))
-                .map_err(|_| "Could not save subtitle revision. Check the completed output, current version, and SRT timing")
+                .or_report("Could not save subtitle revision. Check the completed output, current version, and SRT timing")
         }),
         "preview_caption_style" => parse(arguments).and_then(|args: PreviewStyle| {
             let destination = Path::new(&args.destination);
@@ -118,11 +118,11 @@ pub(super) fn call(
             }
             let style = args.style.apply(&crate::CaptionStyle::default());
             crate::caption_preview(&style, args.width, args.height, &args.text)
-                .map_err(|_| "Could not draw the preview. Check the style ranges, the text and that FFmpeg is installed")
+                .or_report("Could not draw the preview. Check the style ranges, the text and that FFmpeg is installed")
                 .and_then(|png| {
                     std::fs::OpenOptions::new().write(true).create_new(true).open(destination)
                         .and_then(|mut file| std::io::Write::write_all(&mut file, &png))
-                        .map_err(|_| "Could not write the preview. Choose a new destination")
+                        .or_report("Could not write the preview. Choose a new destination")
                 })
                 .map(|()| json!({"destination": args.destination}))
         }),

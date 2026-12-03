@@ -1,7 +1,7 @@
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
-use crate::{MAX_PROFILE_DESCRIPTION, WorkspaceStore};
+use crate::{MAX_PROFILE_DESCRIPTION, OrReport, WorkspaceStore, refused};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -85,37 +85,37 @@ pub(super) fn call(
             store
                 .set_profile_description(args.workspace_id, args.profile_id, &args.description)
                 .map(|profile| json!({"profile": profile}))
-                .map_err(|_| "Could not save the description. Check the profile and keep it under 280 characters")
+                .or_report("Could not save the description. Check the profile and keep it under 280 characters")
         }),
         "set_profile_format_context" => parse(arguments).and_then(|args: FormatContextInput| {
             store
                 .set_profile_format_context(args.workspace_id, args.profile_id, args.format_id, &args.markdown)
                 .map(|()| json!({"saved": true}))
-                .map_err(|_| "Could not save format context. Check the profile and that the format is enabled")
+                .or_report("Could not save format context. Check the profile and that the format is enabled")
         }),
         "list_profile_assets" => parse(arguments).and_then(|args: ProfileInput| {
             store
                 .list_profile_assets(args.workspace_id, args.profile_id)
                 .map(|assets| json!({"assets": assets}))
-                .map_err(|_| "Could not list profile assets")
+                .or_report("Could not list profile assets")
         }),
         "list_asset_profile_shares" => parse(arguments).and_then(|args: AssetInput| {
             store
                 .list_asset_profile_shares(args.workspace_id, args.asset_id)
                 .map(|shares| json!({"shares": shares}))
-                .map_err(|_| "Could not list asset shares")
+                .or_report("Could not list asset shares")
         }),
         "share_asset_with_profile" => parse(arguments).and_then(|args: ShareInput| {
             store
                 .share_asset_with_profile(args.workspace_id, args.asset_id, args.profile_id, args.format_id)
                 .map(|()| json!({"shared": true}))
-                .map_err(|_| "Could not share the asset. Check the asset, profile and format")
+                .or_report("Could not share the asset. Check the asset, profile and format")
         }),
         "unshare_asset_from_profile" => parse(arguments).and_then(|args: ShareInput| {
             store
                 .unshare_asset_from_profile(args.workspace_id, args.asset_id, args.profile_id, args.format_id)
                 .map(|removed| json!({"removed": removed}))
-                .map_err(|_| "Could not remove the share")
+                .or_report("Could not remove the share")
         }),
         _ => return None,
     })
@@ -123,5 +123,5 @@ pub(super) fn call(
 
 fn parse<T: DeserializeOwned>(arguments: &Map<String, Value>) -> Result<T, &'static str> {
     serde_json::from_value(Value::Object(arguments.clone()))
-        .map_err(|_| "Invalid profile arguments")
+        .map_err(refused("Invalid profile arguments"))
 }

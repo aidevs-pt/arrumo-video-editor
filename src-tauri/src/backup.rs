@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 
-use arrumo_workspaces::{BackupSummary, WorkspaceStore};
+use arrumo_workspaces::{BackupSummary, OrReport, WorkspaceStore};
 use tauri::{AppHandle, Manager};
 
 fn database(app: &AppHandle) -> Result<PathBuf, &'static str> {
     Ok(app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite"))
 }
 
@@ -18,15 +18,15 @@ pub async fn export_backup(
 ) -> Result<BackupSummary, &'static str> {
     let database = database(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         let summary = store
             .export_backup(&database, &destination)
-            .map_err(|_| "backup_export_failed")?;
+            .or_report("backup_export_failed")?;
         store.track_usage("backup_exported", &[]);
         Ok(summary)
     })
     .await
-    .map_err(|_| "backup_export_failed")?
+    .or_report("backup_export_failed")?
 }
 
 /// Checks and stages a backup to replace everything at the next start.
@@ -41,7 +41,8 @@ pub async fn stage_backup_import(
             .map_err(|error| import_error(&error.to_string()).to_owned())
     })
     .await
-    .map_err(|_| "backup_import_failed".to_owned())?
+    .or_report("backup_import_failed")
+    .map_err(str::to_owned)?
 }
 
 #[tauri::command]
@@ -51,7 +52,7 @@ pub fn pending_backup_import(app: AppHandle) -> Result<bool, &'static str> {
 
 #[tauri::command]
 pub fn cancel_backup_import(app: AppHandle) -> Result<(), &'static str> {
-    arrumo_workspaces::cancel_backup_import(&database(&app)?).map_err(|_| "backup_cancel_failed")
+    arrumo_workspaces::cancel_backup_import(&database(&app)?).or_report("backup_cancel_failed")
 }
 
 #[tauri::command]

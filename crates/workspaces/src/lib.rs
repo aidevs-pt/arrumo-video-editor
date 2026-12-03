@@ -226,7 +226,10 @@ pub use profile_formats::{DimensionOverrides, ProfileFormat};
 pub use profile_organization::{AssetProfileShare, MAX_PROFILE_DESCRIPTION, ProfileAsset};
 pub use provider_preferences::{CapabilityProvider, ProviderPreferences};
 pub use render_memory::{RenderMemory, RenderMemorySettings};
-pub use reported::{Failed, OrReport, because, refused};
+pub use reported::{
+    Failed, OrReport, because, because_copied, caused, copied, poisoned, refused, report_as,
+    store_unavailable,
+};
 pub use source_pages::SourceProblem;
 pub use speech_synthesis::SpeechProviderStatus;
 pub use subtitle_revisions::{SubtitleRevision, read_subtitle_file};

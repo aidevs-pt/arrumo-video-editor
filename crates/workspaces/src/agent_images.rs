@@ -134,8 +134,10 @@ pub(crate) fn generate_with_agent(
         .as_ref()
         .ok_or(AgentRunError::Unsupported)?;
     let executable = find_agent_cli(plugin).ok_or(AgentRunError::Unavailable)?;
-    let directory = tempfile::tempdir()
-        .map_err(|_| AgentRunError::Failed("Could not prepare the image run"))?;
+    let directory = tempfile::tempdir().map_err(crate::report_as(
+        "agent_run_failed",
+        AgentRunError::Failed("Could not prepare the image run"),
+    ))?;
     let attached = if run.args.iter().any(|arg| arg == "{images}") {
         references.len().min(MAX_IMAGES)
     } else {

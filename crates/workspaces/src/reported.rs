@@ -32,23 +32,98 @@ impl Error for Failed {
     }
 }
 
+impl Failed {
+    pub fn new(
+        message: impl Into<Cow<'static, str>>,
+        cause: impl Into<Box<dyn Error + Send + Sync>>,
+    ) -> Self {
+        Self {
+            message: message.into(),
+            source: cause.into(),
+        }
+    }
+}
+
+/// Keeps an error that cannot cross threads as a copy of its chain of messages and types.
+pub fn copied(error: Box<dyn Error>) -> Box<dyn Error + Send + Sync> {
+    let mut chain: Vec<&(dyn Error + 'static)> =
+        crate::quiet_process::error_sources(&*error).collect();
+    chain.reverse();
+    let mut cause: Option<Box<Copied>> = None;
+    for error in chain {
+        cause = Some(Box::new(Copied {
+            kind: crate::telemetry::error_kind(error),
+            message: error.to_string(),
+            source: cause,
+        }));
+    }
+    cause.map_or_else(|| "unknown error".into(), |cause| cause as _)
+}
+
+/// A copy of an error that could not be kept itself.
+struct Copied {
+    kind: String,
+    message: String,
+    source: Option<Box<Copied>>,
+}
+
+impl fmt::Debug for Copied {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}({:?})", self.kind, self.message)
+    }
+}
+
+impl fmt::Display for Copied {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl Error for Copied {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source.as_deref().map(|source| source as _)
+    }
+}
+
 /// For `map_err`: an [`io::Error`] that reads `message` and keeps the error as its cause.
 pub fn because<E: Into<Box<dyn Error + Send + Sync>>>(
     message: impl Into<Cow<'static, str>>,
 ) -> impl FnOnce(E) -> io::Error {
     let message = message.into();
-    move |error| {
-        io::Error::other(Failed {
-            message,
-            source: error.into(),
-        })
-    }
+    move |error| io::Error::other(Failed::new(message, error))
+}
+
+/// [`because`] for errors that cannot cross threads, kept as a copy of their chain.
+pub fn because_copied(
+    message: impl Into<Cow<'static, str>>,
+) -> impl FnOnce(Box<dyn Error>) -> io::Error {
+    let message = message.into();
+    move |error| io::Error::other(Failed::new(message, copied(error)))
+}
+
+/// For `map_err`: `error`, with the error it replaces kept as its cause.
+pub fn caused<E: Into<Box<dyn Error + Send + Sync>>>(
+    error: io::Error,
+) -> impl FnOnce(E) -> io::Error {
+    move |cause| io::Error::new(error.kind(), Failed::new(error.to_string(), cause))
+}
+
+/// For `map_err` on a lock that a panic left poisoned. The panic was reported already, and the
+/// guard it carries cannot be kept.
+pub fn poisoned<G>(message: &'static str) -> impl FnOnce(std::sync::PoisonError<G>) -> io::Error {
+    move |_poisoned| io::Error::other(message)
 }
 
 /// For `map_err` on an expected answer, such as invalid input or an item that no longer exists:
 /// the caller gets `answer`, and nothing is reported.
 pub fn refused<E, A>(answer: A) -> impl FnOnce(E) -> A {
     move |_| answer
+}
+
+/// For `map_err` on locking the shared store: its lock is poisoned only after a panic, which was
+/// reported already.
+pub fn store_unavailable<G>(_: std::sync::PoisonError<G>) -> &'static str {
+    "store_unavailable"
 }
 
 /// Reports an unexpected failure with its whole chain and returns a short code for the caller.
@@ -69,11 +144,22 @@ impl<T, E: Into<Box<dyn Error>>> OrReport<T> for Result<T, E> {
     }
 }
 
+/// For `map_err` where the caller answers with something other than a code, such as a protocol
+/// error: reports the error like [`OrReport::or_report`] and returns `answer`.
+#[track_caller]
+pub fn report_as<E: Into<Box<dyn Error>>, A>(code: &'static str, answer: A) -> impl FnOnce(E) -> A {
+    let at = Location::caller();
+    move |error| {
+        report_code(code, &*error.into(), at);
+        answer
+    }
+}
+
 /// The codes and causes already reported, so a screen that keeps asking sends one report.
 static REPORTED: LazyLock<Mutex<HashSet<(String, String)>>> = LazyLock::new(Default::default);
 
 fn report_code(code: &str, error: &(dyn Error + 'static), at: &Location<'_>) {
-    if expected(error) {
+    if expected(error) || crate::telemetry::is_needs_setup(error) {
         return;
     }
     let cause = crate::telemetry::report_pattern(&crate::telemetry::root_cause(error));
@@ -87,14 +173,19 @@ fn report_code(code: &str, error: &(dyn Error + 'static), at: &Location<'_>) {
     }
 }
 
-/// Answers that are not failures: a record that is gone, as when a screen asks for something
-/// just deleted.
+/// Answers that are not failures: input the store refused, or a record or file that is gone, as
+/// when a screen asks for something just deleted.
 fn expected(error: &(dyn Error + 'static)) -> bool {
     crate::quiet_process::error_sources(error).any(|error| {
         matches!(
             error.downcast_ref::<rusqlite::Error>(),
-            Some(rusqlite::Error::QueryReturnedNoRows)
-        )
+            Some(rusqlite::Error::QueryReturnedNoRows | rusqlite::Error::InvalidQuery)
+        ) || error.downcast_ref::<io::Error>().is_some_and(|error| {
+            matches!(
+                error.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::NotFound
+            )
+        })
     })
 }
 
@@ -122,5 +213,8 @@ mod tests {
             Err("asset_failed")
         );
         assert!(expected(&rusqlite::Error::QueryReturnedNoRows));
+        let refused_input = io::Error::new(io::ErrorKind::InvalidInput, "title too long");
+        assert!(expected(&Failed::new("Could not save", refused_input)));
+        assert!(!expected(&Failed::new("Could not save", "disk full")));
     }
 }

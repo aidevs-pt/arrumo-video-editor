@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::WorkspaceStore;
+use crate::{WorkspaceStore, because, poisoned};
 
 /// The most page source one canvas layer carries.
 pub(crate) const MAX_CANVAS_HTML: usize = 48 * 1024;
@@ -215,11 +215,11 @@ pub struct CanvasStatus {
 }
 
 fn read_entry(bytes: &[u8], name: &str, limit: u64) -> io::Result<Vec<u8>> {
-    let mut archive = zip::ZipArchive::new(io::Cursor::new(bytes))
-        .map_err(|_| io::Error::other("Bad package"))?;
+    let mut archive =
+        zip::ZipArchive::new(io::Cursor::new(bytes)).map_err(because("Bad package"))?;
     let entry = archive
         .by_name(name)
-        .map_err(|_| io::Error::other(format!("The plugin package lacks {name}")))?;
+        .map_err(because(format!("The plugin package lacks {name}")))?;
     if !entry.is_file() || entry.size() > limit {
         return Err(io::Error::other(format!("{name} is too large")));
     }
@@ -231,7 +231,7 @@ fn read_entry(bytes: &[u8], name: &str, limit: u64) -> io::Result<Vec<u8>> {
 /// Checks the guide and libraries a package's canvas renderer names are in it.
 pub(crate) fn check_package(bytes: &[u8], canvas: &CanvasRendererDescriptor) -> io::Result<()> {
     String::from_utf8(read_entry(bytes, &canvas.guide, MAX_GUIDE_BYTES)?)
-        .map_err(|_| io::Error::other("The canvas guide is not UTF-8"))?;
+        .map_err(because("The canvas guide is not UTF-8"))?;
     for library in &canvas.libraries {
         read_entry(bytes, &library.file, MAX_LIBRARY_BYTES)?;
     }
@@ -372,7 +372,7 @@ impl WorkspaceStore {
         let target = root.join(&download.sha256);
         let _installing = INSTALLING
             .lock()
-            .map_err(|_| io::Error::other("Canvas download failed"))?;
+            .map_err(poisoned("Canvas download failed"))?;
         if !target.join(&download.executable).is_file() {
             DOWNLOADING.store(true, std::sync::atomic::Ordering::Relaxed);
             struct Done;
@@ -448,7 +448,7 @@ impl WorkspaceStore {
     pub fn remove_canvas_browser(&self) -> Result<CanvasStatus, Box<dyn Error>> {
         let _installing = INSTALLING
             .lock()
-            .map_err(|_| io::Error::other("Canvas removal failed"))?;
+            .map_err(poisoned("Canvas removal failed"))?;
         if let Some(root) = self.canvas_root()
             && root.is_dir()
         {
@@ -635,11 +635,14 @@ impl Session {
         let deadline = Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let message = self.messages.recv_timeout(left).map_err(|_| {
-                io::Error::other(match self.errors.first() {
-                    Some(error) => format!("The canvas page stopped responding: {error}"),
-                    None => "The canvas page took too long to draw".to_owned(),
-                })
+            let message = self.messages.recv_timeout(left).map_err(|stopped| {
+                io::Error::other(crate::Failed::new(
+                    match self.errors.first() {
+                        Some(error) => format!("The canvas page stopped responding: {error}"),
+                        None => "The canvas page took too long to draw".to_owned(),
+                    },
+                    stopped,
+                ))
             })?;
             if message["id"].as_u64() == Some(id) {
                 if let Some(error) = message.get("error") {

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ReviewDecision, SupplementalDecision, WorkspaceStore, format_deliveries::read_settings,
+    ReviewDecision, SupplementalDecision, WorkspaceStore, format_deliveries::read_settings, refused,
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -30,8 +30,12 @@ pub(crate) fn preview_files(result: &Value) -> rusqlite::Result<BTreeMap<i64, St
             .and_then(|name| name.strip_suffix(".mp4"))
             .and_then(|name| name.split_once('-'))
             .ok_or(rusqlite::Error::InvalidQuery)?;
-        let attempt: i64 = attempt.parse().map_err(|_| rusqlite::Error::InvalidQuery)?;
-        let format: i64 = format.parse().map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let attempt: i64 = attempt
+            .parse()
+            .map_err(refused(rusqlite::Error::InvalidQuery))?;
+        let format: i64 = format
+            .parse()
+            .map_err(refused(rusqlite::Error::InvalidQuery))?;
         if attempt <= 0
             || format <= 0
             || filename != format!("preview-{attempt}-{format}.mp4")
@@ -111,7 +115,8 @@ impl WorkspaceStore {
             "UPDATE production_results SET preview_review_json = ?2 WHERE id = ?1",
             params![
                 result_id,
-                serde_json::to_string(decisions).map_err(|_| rusqlite::Error::InvalidQuery)?
+                serde_json::to_string(decisions)
+                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?
             ],
         )?;
         tx.commit()

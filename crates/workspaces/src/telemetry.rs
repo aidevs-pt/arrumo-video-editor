@@ -241,7 +241,7 @@ pub fn report_error(
 
 /// The type of an error as its `Debug` output names it, the way Sentry's own SDK tells it, with
 /// the common wrappers named in full.
-fn error_kind(error: &(dyn Error + 'static)) -> String {
+pub(crate) fn error_kind(error: &(dyn Error + 'static)) -> String {
     if error.is::<std::io::Error>() {
         return "std::io::Error".to_owned();
     }

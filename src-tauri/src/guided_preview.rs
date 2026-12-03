@@ -1,4 +1,4 @@
-use arrumo_workspaces::WorkspaceStore;
+use arrumo_workspaces::{OrReport, WorkspaceStore, store_unavailable};
 use tauri::{AppHandle, Manager, State};
 
 use crate::delivery_stream::DeliveryStream;
@@ -15,13 +15,13 @@ pub async fn open_guided_preview(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
-    let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+    let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
     let file = store
         .review_preview_file(&database, workspace_id, run_id, result_id, format_id)
-        .map_err(|_| "guided_preview_failed")?;
-    stream.open(file).map_err(|_| "guided_preview_failed")
+        .or_report("guided_preview_failed")?;
+    stream.open(file).or_report("guided_preview_failed")
 }
 
 #[derive(serde::Serialize)]
@@ -49,12 +49,12 @@ pub async fn preview_pending_supplemental(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| failed)?
+        .or_report(failed)?
         .join("workspaces.sqlite");
-    let store = WorkspaceStore::open(&database).map_err(|_| failed)?;
+    let store = WorkspaceStore::open(&database).or_report(failed)?;
     let pending = store
         .pending_supplemental(workspace_id, run_id, result_id)
-        .map_err(|_| failed)?;
+        .or_report(failed)?;
     let media = pending
         .media
         .into_iter()
@@ -84,9 +84,9 @@ pub async fn review_supplemental_items(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .review_supplemental_items(workspace_id, run_id, result_id, &review, &notes)
-        .map_err(|_| "production_review_failed")
+        .or_report("production_review_failed")
 }
 
 #[tauri::command]
@@ -100,7 +100,7 @@ pub async fn review_preview_formats(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .review_preview_formats(workspace_id, run_id, result_id, &decisions, &notes)
-        .map_err(|_| "production_review_failed")
+        .or_report("production_review_failed")
 }

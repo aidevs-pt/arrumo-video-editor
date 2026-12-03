@@ -48,7 +48,7 @@ struct ListInput {
 
 pub(super) fn list(store: &WorkspaceStore, params: Value) -> TaskResult {
     const INVALID: (i64, &str) = (-32602, "Invalid task list parameters");
-    let input: ListInput = serde_json::from_value(params).map_err(|_| INVALID)?;
+    let input: ListInput = serde_json::from_value(params).map_err(crate::refused(INVALID))?;
     let page_size = input.page_size.unwrap_or(50);
     if !(1..=100).contains(&page_size) || input.history_length.is_some_and(|length| length < 0) {
         return Err(INVALID);
@@ -61,7 +61,7 @@ pub(super) fn list(store: &WorkspaceStore, params: Value) -> TaskResult {
                 .strip_prefix("workspace-")
                 .ok_or(INVALID)?
                 .parse()
-                .map_err(|_| INVALID)?;
+                .map_err(crate::refused(INVALID))?;
             if id <= 0 || value != format!("workspace-{id}") {
                 return Err(INVALID);
             }
@@ -87,11 +87,14 @@ pub(super) fn list(store: &WorkspaceStore, params: Value) -> TaskResult {
             .filter(|value| *value >= 0 && *value <= i64::MAX - page_size)
             .ok_or(INVALID)?,
     };
-    let tx = store.0.unchecked_transaction().map_err(|_| INTERNAL)?;
+    let tx = store
+        .0
+        .unchecked_transaction()
+        .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
     let after = if let Some(timestamp) = &input.status_timestamp_after {
         let parsed: Option<f64> = tx
             .query_row("SELECT julianday(?1)", [timestamp], |row| row.get(0))
-            .map_err(|_| INTERNAL)?;
+            .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
         Some(parsed.ok_or(INVALID)?)
     } else {
         None
@@ -109,21 +112,22 @@ pub(super) fn list(store: &WorkspaceStore, params: Value) -> TaskResult {
             params![workspace, state, after],
             |row| row.get(0),
         )
-        .map_err(|_| INTERNAL)?;
+        .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
     let mut statement = tx
         .prepare(&format!(
             "SELECT run.workspace_id, run.id {scope}
          ORDER BY activity.created_at DESC, activity.id DESC LIMIT ?4 OFFSET ?5"
         ))
-        .map_err(|_| INTERNAL)?;
+        .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
     let ids = statement
         .query_map(params![workspace, state, after, page_size, offset], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
         })
-        .map_err(|_| INTERNAL)?;
+        .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
     let tasks = ids
         .map(|row| {
-            let (workspace_id, run_id) = row.map_err(|_| INTERNAL)?;
+            let (workspace_id, run_id) =
+                row.map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
             let run = read_run(store, workspace_id, run_id)?;
             render(store, workspace_id, &run, input.include_artifacts)
         })
@@ -152,7 +156,7 @@ fn read_run(
 ) -> Result<GenerationRun, (i64, &'static str)> {
     store
         .generation_run(workspace_id, run_id)
-        .map_err(|_| INTERNAL)?
+        .map_err(crate::report_as("a2a_task_failed", INTERNAL))?
         .ok_or(NOT_FOUND)
 }
 
@@ -184,7 +188,7 @@ fn render(
             [run.id],
             |row| row.get(0),
         )
-        .map_err(|_| INTERNAL)?;
+        .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
     let id = format!("generation-{workspace_id}-{}", run.id);
     let context_id = format!("workspace-{workspace_id}");
     let mut task = json!({
@@ -206,7 +210,7 @@ fn render(
     if include_artifacts && run.state == "completed" {
         let delivery = store
             .verified_delivery(workspace_id, run.id)
-            .map_err(|_| INTERNAL)?;
+            .map_err(crate::report_as("a2a_task_failed", INTERNAL))?;
         task["artifacts"] = json!([{
             "artifactId": format!("{id}-delivery"),
             "name": "Verified delivery",

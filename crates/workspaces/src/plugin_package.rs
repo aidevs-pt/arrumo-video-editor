@@ -63,10 +63,11 @@ impl WorkspaceStore {
                         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                     )
                     .optional()
-                    .map_err(|_| unavailable())?
+                    .map_err(crate::caused(unavailable()))?
                     .ok_or_else(unavailable)?;
                 ResolvedPluginPackage {
-                    manifest: PluginManifest::parse(&manifest).map_err(|_| unavailable())?,
+                    manifest: PluginManifest::parse(&manifest)
+                        .map_err(|error| crate::caused(unavailable())(crate::copied(error)))?,
                     bytes: Cow::Owned(bytes),
                     sha256,
                 }

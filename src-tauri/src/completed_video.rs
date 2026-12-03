@@ -1,4 +1,4 @@
-use arrumo_workspaces::{CompletedVideo, WorkspaceStore};
+use arrumo_workspaces::{CompletedVideo, OrReport, WorkspaceStore, store_unavailable};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -12,9 +12,9 @@ pub async fn get_completed_video(
 ) -> Result<CompletedVideo, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .completed_video(workspace_id, run_id)
-        .map_err(|_| "completed_video_failed")
+        .or_report("completed_video_failed")
 }
 
 #[tauri::command]
@@ -25,10 +25,10 @@ pub async fn read_completion_notification(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .read_completion_notification(workspace_id, run_id)
         .map(|_| ())
-        .map_err(|_| "notification_read_failed")
+        .or_report("notification_read_failed")
 }
 
 #[tauri::command]
@@ -41,9 +41,9 @@ pub async fn set_output_schedule(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .set_output_schedule(workspace_id, run_id, format_id, date.as_deref())
-        .map_err(|_| "output_schedule_failed")
+        .or_report("output_schedule_failed")
 }
 
 #[tauri::command]
@@ -55,9 +55,9 @@ pub async fn rename_completed_video(
 ) -> Result<String, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .rename_completed_video(workspace_id, run_id, &title)
-        .map_err(|_| "rename_completed_video_failed")
+        .or_report("rename_completed_video_failed")
 }
 
 #[tauri::command]
@@ -71,15 +71,15 @@ pub async fn delete_completed_video(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         store
             .delete_completed_generation(&database, workspace_id, run_id, &confirmed_title)
-            .map_err(|_| "completed_video_delete_failed")
+            .or_report("completed_video_delete_failed")
     })
     .await
-    .map_err(|_| "completed_video_delete_failed")?
+    .or_report("completed_video_delete_failed")?
 }
 
 #[tauri::command]
@@ -92,9 +92,9 @@ pub async fn export_completed_video(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         let Some(destination) = app
             .dialog()
             .file()
@@ -106,14 +106,14 @@ pub async fn export_completed_video(
         };
         let destination = destination
             .into_path()
-            .map_err(|_| "export_completed_video_failed")?;
+            .or_report("export_completed_video_failed")?;
         store
             .export_generation_delivery(&database, workspace_id, run_id, &destination)
-            .map_err(|_| "export_completed_video_failed")?;
+            .or_report("export_completed_video_failed")?;
         Ok(true)
     })
     .await
-    .map_err(|_| "export_completed_video_failed")?
+    .or_report("export_completed_video_failed")?
 }
 
 /// Saves one format with its subtitles drawn into the picture where the creator chooses.
@@ -129,9 +129,9 @@ pub async fn export_captioned_output(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
-        let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
         let Some(destination) = app
             .dialog()
             .file()
@@ -143,7 +143,7 @@ pub async fn export_captioned_output(
         };
         let destination = destination
             .into_path()
-            .map_err(|_| "captioned_export_failed")?;
+            .or_report("captioned_export_failed")?;
         // The dialog already confirmed any overwrite, so the finished file replaces it.
         let pending =
             destination.with_file_name(format!(".arrumo-captioned-{}.mp4", std::process::id()));
@@ -154,11 +154,11 @@ pub async fn export_captioned_output(
         if written.is_err() {
             let _ = std::fs::remove_file(&pending);
         }
-        written.map_err(|_| "captioned_export_failed")?;
+        written.or_report("captioned_export_failed")?;
         Ok(true)
     })
     .await
-    .map_err(|_| "captioned_export_failed")?
+    .or_report("captioned_export_failed")?
 }
 
 #[tauri::command]
@@ -171,10 +171,10 @@ pub async fn replay_completed_video(
 ) -> Result<(), &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .replay_generation(workspace_id, run_id, &request_key, mode)
         .map(|_| ())
-        .map_err(|_| "replay_completed_video_failed")
+        .or_report("replay_completed_video_failed")
 }
 
 #[tauri::command]
@@ -187,9 +187,9 @@ pub async fn add_completed_video_feedback(
 ) -> Result<arrumo_workspaces::CompletedVideoFeedback, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .add_completed_video_feedback(workspace_id, run_id, result_id, &markdown)
-        .map_err(|_| "add_completed_video_feedback_failed")
+        .or_report("add_completed_video_feedback_failed")
 }
 
 #[derive(serde::Serialize)]
@@ -211,21 +211,21 @@ pub async fn preview_completed_output(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
-    let store = WorkspaceStore::open(&database).map_err(|_| "store_unavailable")?;
+    let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
     let (video_path, _) = store
         .verified_delivery_files(&database, workspace_id, run_id, format_id)
-        .map_err(|_| "delivery_preview_failed")?;
+        .or_report("delivery_preview_failed")?;
     let subtitles = store
         .completed_subtitles(&database, workspace_id, run_id, format_id, None)
-        .map_err(|_| "delivery_preview_failed")?;
+        .or_report("delivery_preview_failed")?;
     let languages = store
         .completed_subtitle_languages(workspace_id, run_id, format_id)
-        .map_err(|_| "delivery_preview_failed")?;
+        .or_report("delivery_preview_failed")?;
     let video_url = stream
         .open(video_path)
-        .map_err(|_| "delivery_preview_failed")?;
+        .or_report("delivery_preview_failed")?;
     Ok(DeliveryPreview {
         video_url,
         languages,
@@ -247,10 +247,10 @@ pub async fn read_completed_subtitle_revision(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .completed_subtitle_track(
                 &database,
                 workspace_id,
@@ -259,10 +259,10 @@ pub async fn read_completed_subtitle_revision(
                 language.as_deref(),
                 revision,
             )
-            .map_err(|_| "subtitle_revision_read_failed")
+            .or_report("subtitle_revision_read_failed")
     })
     .await
-    .map_err(|_| "subtitle_revision_read_failed")?
+    .or_report("subtitle_revision_read_failed")?
 }
 
 /// Saves one subtitle track (a revision, or the latest) where the creator chooses. Returns
@@ -282,10 +282,10 @@ pub async fn export_completed_subtitles(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         let track = WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .completed_subtitle_track(
                 &database,
                 workspace_id,
@@ -294,7 +294,7 @@ pub async fn export_completed_subtitles(
                 language.as_deref(),
                 revision,
             )
-            .map_err(|_| "subtitle_export_failed")?;
+            .or_report("subtitle_export_failed")?;
         let name: String = file_name
             .chars()
             .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
@@ -316,12 +316,12 @@ pub async fn export_completed_subtitles(
         };
         let destination = destination
             .into_path()
-            .map_err(|_| "subtitle_export_failed")?;
-        std::fs::write(destination, track.subtitles).map_err(|_| "subtitle_export_failed")?;
+            .or_report("subtitle_export_failed")?;
+        std::fs::write(destination, track.subtitles).or_report("subtitle_export_failed")?;
         Ok(true)
     })
     .await
-    .map_err(|_| "subtitle_export_failed")?
+    .or_report("subtitle_export_failed")?
 }
 
 #[tauri::command]
@@ -338,10 +338,10 @@ pub async fn save_completed_subtitle_revision(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .join("workspaces.sqlite");
         WorkspaceStore::open(&database)
-            .map_err(|_| "store_unavailable")?
+            .or_report("store_unavailable")?
             .revise_completed_subtitle_track(
                 workspace_id,
                 run_id,
@@ -350,10 +350,10 @@ pub async fn save_completed_subtitle_revision(
                 expected_revision,
                 &subtitles,
             )
-            .map_err(|_| "subtitle_revision_save_failed")
+            .or_report("subtitle_revision_save_failed")
     })
     .await
-    .map_err(|_| "subtitle_revision_save_failed")?
+    .or_report("subtitle_revision_save_failed")?
 }
 
 #[tauri::command]
@@ -378,17 +378,18 @@ pub async fn import_completed_video_variant(
         let database = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| failed)?
+            .or_report(failed)?
             .join("workspaces.sqlite");
-        let source = source.into_path().map_err(|_| failed)?;
+        let source = source.into_path().or_report(failed)?;
         WorkspaceStore::open(&database)
-            .map_err(|_| failed)?
+            .or_report(failed)?
             .import_completed_video_variant(&database, workspace_id, run_id, format_id, &source)
-            .map_err(|_| failed)?;
+            .map_err(|error| -> Box<dyn std::error::Error> { error })
+            .or_report(failed)?;
         Ok(true)
     })
     .await
-    .map_err(|_| failed)?
+    .or_report(failed)?
 }
 
 #[tauri::command]
@@ -403,13 +404,13 @@ pub async fn attach_completed_media(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| "store_unavailable")?
+        .or_report("store_unavailable")?
         .join("workspaces.sqlite");
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .attach_completed_media(&database, workspace_id, run_id, format_id, asset_id)
-        .map_err(|_| "attach_completed_media_failed")
+        .or_report("attach_completed_media_failed")
 }
 
 #[tauri::command]
@@ -421,9 +422,9 @@ pub async fn detach_completed_media(
 ) -> Result<bool, &'static str> {
     store
         .lock()
-        .map_err(|_| "store_unavailable")?
+        .map_err(store_unavailable)?
         .detach_completed_media(workspace_id, run_id, attachment_id)
-        .map_err(|_| "detach_completed_media_failed")
+        .or_report("detach_completed_media_failed")
 }
 
 #[tauri::command]
@@ -439,9 +440,9 @@ pub async fn preview_completed_supplemental_media(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| failed)?
+        .or_report(failed)?
         .join("workspaces.sqlite");
-    let store = WorkspaceStore::open(&database).map_err(|_| failed)?;
+    let store = WorkspaceStore::open(&database).or_report(failed)?;
     let (entry, file) = match (index, attachment_id) {
         (Some(index), None) => {
             store.completed_supplemental_media_file(&database, workspace_id, run_id, index)
@@ -449,9 +450,9 @@ pub async fn preview_completed_supplemental_media(
         (None, Some(id)) => store.completed_attachment_file(&database, workspace_id, run_id, id),
         _ => return Err(failed),
     }
-    .map_err(|_| failed)?;
+    .or_report(failed)?;
     let mime = crate::delivery_stream::managed_media_type(&entry.name).ok_or(failed)?;
-    stream.open_media(file, mime).map_err(|_| failed)
+    stream.open_media(file, mime).or_report(failed)
 }
 
 #[tauri::command]
@@ -465,16 +466,16 @@ pub async fn completed_video_poster(
     let database = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| failed)?
+        .or_report(failed)?
         .join("workspaces.sqlite");
     let (file, mime) = tauri::async_runtime::spawn_blocking(move || {
-        let store = WorkspaceStore::open(&database).map_err(|_| failed)?;
+        let store = WorkspaceStore::open(&database).or_report(failed)?;
         store
             .completed_poster(&database, workspace_id, run_id)
             .and_then(|(file, mime)| Ok((file.canonicalize()?, mime)))
-            .map_err(|_| failed)
+            .or_report(failed)
     })
     .await
-    .map_err(|_| failed)??;
-    stream.open_media(file, mime).map_err(|_| failed)
+    .or_report(failed)??;
+    stream.open_media(file, mime).or_report(failed)
 }

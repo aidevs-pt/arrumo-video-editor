@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{MAX_PLUGIN_IO_BYTES, PluginActionScope, WorkspaceStore};
+use crate::{MAX_PLUGIN_IO_BYTES, PluginActionScope, WorkspaceStore, because};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,7 +49,7 @@ impl WorkspaceStore {
         let job_id: Uuid = request
             .id
             .parse()
-            .map_err(|_| io::Error::other("Invalid plugin job ID"))?;
+            .map_err(because("Invalid plugin job ID"))?;
         let id = job_id.to_string();
         let transaction = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)
             .map_err(job_error)?;
@@ -218,7 +218,15 @@ fn read_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<PluginActionJob> {
         state: row.get(5)?,
         attempt: row.get(6)?,
         result: result
-            .map(|value| serde_json::from_str(&value).map_err(|_| rusqlite::Error::InvalidQuery))
+            .map(|value| {
+                serde_json::from_str(&value).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        error.into(),
+                    )
+                })
+            })
             .transpose()?,
     })
 }

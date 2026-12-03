@@ -233,15 +233,16 @@ fn check_backup(
 ) -> Result<BackupManifest, Box<dyn Error>> {
     let invalid = |reason: &str| io::Error::new(io::ErrorKind::InvalidData, reason.to_owned());
     let mut zip = ZipArchive::new(File::open(archive).io_step("Opening a file")?)
-        .map_err(|_| invalid("This is not an Arrumo backup"))?;
+        .map_err(crate::caused(invalid("This is not an Arrumo backup")))?;
     let manifest: BackupManifest = {
         let entry = zip
             .by_name(MANIFEST)
-            .map_err(|_| invalid("This is not an Arrumo backup"))?;
+            .map_err(crate::caused(invalid("This is not an Arrumo backup")))?;
         let mut bytes = Vec::new();
         entry.take(MAX_MANIFEST_BYTES).read_to_end(&mut bytes)?;
-        serde_json::from_slice(&bytes)
-            .map_err(|_| invalid("The backup's manifest is unreadable"))?
+        serde_json::from_slice(&bytes).map_err(crate::caused(invalid(
+            "The backup's manifest is unreadable",
+        )))?
     };
     if manifest.format != FORMAT || manifest.version != VERSION {
         return Err(invalid("This backup was made by an unsupported version of Arrumo").into());
@@ -257,9 +258,9 @@ fn check_backup(
         let relative = safe_entry(&listed.path)
             .filter(|_| seen.insert(listed.path.clone()))
             .ok_or_else(|| invalid("The backup lists a file outside its folders"))?;
-        let mut entry = zip
-            .by_name(&listed.path)
-            .map_err(|_| invalid("A file listed in the backup is missing"))?;
+        let mut entry = zip.by_name(&listed.path).map_err(crate::caused(invalid(
+            "A file listed in the backup is missing",
+        )))?;
         let mut output = match extract_to {
             Some(root) => {
                 let path = root.join(&relative);
@@ -312,12 +313,10 @@ pub fn stage_backup_import(
     let parent = database.parent().unwrap_or_else(|| Path::new("."));
     let staging = tempfile::tempdir_in(parent)?;
     let manifest = check_backup(archive, Some(staging.path()))?;
-    WorkspaceStore::open(staging.path().join(DATABASE)).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "This backup needs a newer version of Arrumo",
-        )
-    })?;
+    WorkspaceStore::open(staging.path().join(DATABASE)).map_err(crate::caused(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "This backup needs a newer version of Arrumo",
+    )))?;
     fs::rename(staging.keep(), &pending).io_step("Moving a file")?;
     Ok(BackupSummary::from(&manifest))
 }

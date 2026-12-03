@@ -34,8 +34,12 @@ fn read_plugin_invocation_input() -> Result<serde_json::Value, Box<dyn Error>> {
             io::Error::new(io::ErrorKind::InvalidInput, "Plugin input exceeds 64 KiB").into(),
         );
     }
-    serde_json::from_slice(&input).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidInput, "Expected JSON plugin input").into()
+    serde_json::from_slice(&input).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            arrumo_workspaces::Failed::new("Expected JSON plugin input", error),
+        )
+        .into()
     })
 }
 
@@ -452,8 +456,11 @@ fn run() -> Result<(), Box<dyn Error>> {
             println!("{}", serde_json::to_string(&settings)?);
         }
         [database, command, id, scope, setting, value] if command == "set-plugin-setting" => {
-            let value = serde_json::from_str(utf8(value)?).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidInput, "Expected a JSON setting value")
+            let value = serde_json::from_str(utf8(value)?).map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    arrumo_workspaces::Failed::new("Expected a JSON setting value", error),
+                )
             })?;
             WorkspaceStore::open(Path::new(database))?.set_plugin_setting(
                 utf8(id)?,

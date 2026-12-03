@@ -323,7 +323,7 @@ impl WorkspaceStore {
                 let mut head = [0u8; 16];
                 let read = fs::File::open(&source)
                     .and_then(|mut file| io::Read::read(&mut file, &mut head))
-                    .map_err(|_| OmitReason::Unavailable)?;
+                    .map_err(crate::refused(OmitReason::Unavailable))?;
                 image_type(&head[..read])
                     .map(|_| Material::Image(source))
                     .ok_or(OmitReason::UnsupportedFormat)

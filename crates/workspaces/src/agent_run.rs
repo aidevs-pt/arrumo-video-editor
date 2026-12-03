@@ -19,6 +19,7 @@ use crate::{
     AgentPlugin,
     agent_cli::find_agent_cli,
     plugin_catalog::{StructuredRun, StructuredSource},
+    poisoned,
 };
 
 const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
@@ -100,7 +101,7 @@ fn capture(mut stream: impl Read, sink: &Mutex<Vec<u8>>, limit: u64) -> io::Resu
         if read == 0 {
             return Ok(());
         }
-        let mut sink = sink.lock().map_err(|_| io::Error::other("poisoned"))?;
+        let mut sink = sink.lock().map_err(poisoned("poisoned"))?;
         if (sink.len() as u64) < limit {
             sink.extend_from_slice(&buffer[..read]);
         }
@@ -161,11 +162,17 @@ pub(crate) fn run_structured_session(
     };
     let executable = find_agent_cli(plugin).ok_or(AgentRunError::Unavailable)?;
     let failed = |reason| AgentRunError::Failed(reason);
-    let directory = tempfile::tempdir().map_err(|_| failed("Could not prepare the agent run"))?;
+    let directory = tempfile::tempdir().map_err(crate::report_as(
+        "agent_run_failed",
+        failed("Could not prepare the agent run"),
+    ))?;
     let schema_text = schema.to_string();
     let schema_path = directory.path().join("schema.json");
     let output_path = directory.path().join("answer.json");
-    fs::write(&schema_path, &schema_text).map_err(|_| failed("Could not prepare the agent run"))?;
+    fs::write(&schema_path, &schema_text).map_err(crate::report_as(
+        "agent_run_failed",
+        failed("Could not prepare the agent run"),
+    ))?;
     let places = Placeholders {
         template,
         keep,
@@ -183,8 +190,10 @@ pub(crate) fn run_structured_session(
     let stdin = match (&run.image_input, images.is_empty()) {
         (Some(input), false) => {
             args.extend(input.args.iter().map(std::ffi::OsString::from));
-            image_stdin(input, prompt, images)
-                .map_err(|_| failed("Could not attach the images for the agent"))?
+            image_stdin(input, prompt, images).map_err(crate::report_as(
+                "agent_run_failed",
+                failed("Could not attach the images for the agent"),
+            ))?
         }
         _ => prompt.to_owned(),
     };
@@ -210,19 +219,24 @@ pub(crate) fn run_structured_session(
             .output
             .lock()
             .map(|bytes| bytes.clone())
-            .map_err(|_| failed("Could not read the agent's answer"))?,
+            .map_err(crate::refused(failed("Could not read the agent's answer")))?,
         StructuredSource::StdoutLastLine => transcript
             .output
             .lock()
             .map(|bytes| last_line(&bytes).to_vec())
-            .map_err(|_| failed("Could not read the agent's answer"))?,
+            .map_err(crate::refused(failed("Could not read the agent's answer")))?,
         StructuredSource::OutputFile => {
-            let file =
-                fs::File::open(&output_path).map_err(|_| failed("The agent wrote no answer"))?;
+            let file = fs::File::open(&output_path).map_err(crate::report_as(
+                "agent_run_failed",
+                failed("The agent wrote no answer"),
+            ))?;
             let mut buffer = Vec::new();
             file.take(MAX_ANSWER_BYTES + 1)
                 .read_to_end(&mut buffer)
-                .map_err(|_| failed("Could not read the agent's answer"))?;
+                .map_err(crate::report_as(
+                    "agent_run_failed",
+                    failed("Could not read the agent's answer"),
+                ))?;
             buffer
         }
     };
@@ -307,9 +321,10 @@ pub(crate) fn run_agent_process(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
-    let mut process = command
-        .launch()
-        .map_err(|_| failed("Could not start the agent"))?;
+    let mut process = command.launch().map_err(crate::report_as(
+        "agent_run_failed",
+        failed("Could not start the agent"),
+    ))?;
     let mut stdin = process
         .stdin
         .take()
@@ -589,7 +604,7 @@ fn last_line(bytes: &[u8]) -> &[u8] {
 
 fn extract_answer(run: &StructuredRun, document: &[u8]) -> Result<Value, AgentRunError> {
     let unreadable = AgentRunError::Failed("The agent's answer was not valid JSON");
-    let document: Value = serde_json::from_slice(document).map_err(|_| unreadable)?;
+    let document: Value = serde_json::from_slice(document).map_err(crate::refused(unreadable))?;
     if let Some(pointer) = &run.result.error_pointer
         && document.pointer(pointer).and_then(Value::as_bool) == Some(true)
     {
@@ -606,8 +621,9 @@ fn extract_answer(run: &StructuredRun, document: &[u8]) -> Result<Value, AgentRu
     };
     // Some CLIs return the structured answer as a JSON string.
     match answer {
-        Value::String(text) => serde_json::from_str(&text)
-            .map_err(|_| AgentRunError::Failed("The agent's answer was not valid JSON")),
+        Value::String(text) => serde_json::from_str(&text).map_err(crate::refused(
+            AgentRunError::Failed("The agent's answer was not valid JSON"),
+        )),
         other => Ok(other),
     }
 }

@@ -1,3 +1,5 @@
+use crate::because;
+use crate::caused;
 use std::io;
 
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
@@ -21,15 +23,21 @@ impl WorkspaceStore {
         &self,
         workspace_id: i64,
     ) -> io::Result<Vec<PluginContextRequest>> {
-        let tx = self.0.unchecked_transaction().map_err(|_| grant_error())?;
+        let tx = self
+            .0
+            .unchecked_transaction()
+            .map_err(caused(grant_error()))?;
         tx.query_row(
             "SELECT id FROM workspaces WHERE id = ?1",
             [workspace_id],
             |_| Ok(()),
         )
-        .map_err(|_| io::Error::other("Workspace unavailable"))?;
+        .map_err(because("Workspace unavailable"))?;
         let mut requests = Vec::new();
-        for plugin in self.plugin_catalog().map_err(|_| grant_error())? {
+        for plugin in self
+            .plugin_catalog()
+            .map_err(|error| caused(grant_error())(crate::copied(error)))?
+        {
             if !plugin.manifest.requests_workspace_context() {
                 continue;
             }
@@ -42,7 +50,7 @@ impl WorkspaceStore {
                 });
             }
         }
-        tx.commit().map_err(|_| grant_error())?;
+        tx.commit().map_err(caused(grant_error()))?;
         Ok(requests)
     }
 
@@ -73,7 +81,7 @@ impl WorkspaceStore {
         allowed: bool,
     ) -> io::Result<()> {
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)
-            .map_err(|_| grant_error())?;
+            .map_err(caused(grant_error()))?;
         let package = if allowed || expected_sha256.is_some() {
             Some(self.resolve_plugin_package(plugin_id, expected_sha256)?)
         } else {
@@ -91,14 +99,14 @@ impl WorkspaceStore {
                  ON CONFLICT DO UPDATE SET package_sha256 = excluded.package_sha256",
                 params![plugin_id, package.sha256, workspace_id, CONTEXT_PERMISSION],
             )
-            .map_err(|_| grant_error())?;
+            .map_err(caused(grant_error()))?;
         } else {
             tx.execute(
                 "DELETE FROM plugin_grants WHERE plugin_id = ?1 AND workspace_id = ?2 AND permission = ?3",
                 params![plugin_id, workspace_id, CONTEXT_PERMISSION],
-            ).map_err(|_| grant_error())?;
+            ).map_err(caused(grant_error()))?;
         }
-        tx.commit().map_err(|_| grant_error())
+        tx.commit().map_err(caused(grant_error()))
     }
 
     pub fn plugin_context_granted(&self, plugin_id: &str, workspace_id: i64) -> io::Result<bool> {
@@ -108,10 +116,10 @@ impl WorkspaceStore {
                 "SELECT package_sha256 FROM plugin_grants
              WHERE plugin_id = ?1 AND workspace_id = ?2 AND permission = ?3",
                 params![plugin_id, workspace_id, CONTEXT_PERMISSION],
-                |row| row.get(0),
+                |row| row.get::<_, String>(0),
             )
             .optional()
-            .map_err(|_| grant_error())?;
+            .map_err(caused(grant_error()))?;
         Ok(grant.is_some_and(|digest| {
             self.resolve_plugin_package(plugin_id, Some(&digest))
                 .is_ok()

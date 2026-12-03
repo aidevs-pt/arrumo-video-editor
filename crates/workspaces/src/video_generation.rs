@@ -3,6 +3,8 @@
 //! specifics live in each plugin's `video-generation.json`.
 
 use crate::IoStep;
+use crate::because;
+use crate::caused;
 use std::{collections::BTreeMap, error::Error, io, path::Path, time::Duration};
 
 use reqwest::{
@@ -337,7 +339,7 @@ fn video_adapter(plugin_id: &str) -> io::Result<Option<VideoAdapter>> {
     let Some(bytes) = source.video_generation else {
         return Ok(None);
     };
-    let adapter: VideoAdapter = serde_json::from_slice(bytes).map_err(|_| invalid_adapter())?;
+    let adapter: VideoAdapter = serde_json::from_slice(bytes).map_err(caused(invalid_adapter()))?;
     if !valid(&adapter, manifest) {
         return Err(invalid_adapter());
     }
@@ -384,7 +386,7 @@ fn fill(template: &Value, inputs: &Inputs) -> Option<Value> {
 
 fn credential(adapter: &VideoAdapter, secret: &[u8]) -> io::Result<(HeaderName, HeaderValue)> {
     let header = HeaderName::from_bytes(adapter.credential_header.as_bytes())
-        .map_err(|_| invalid_adapter())?;
+        .map_err(caused(invalid_adapter()))?;
     if matches!(
         header.as_str(),
         "host" | "content-type" | "content-length" | "transfer-encoding" | "connection"
@@ -393,8 +395,8 @@ fn credential(adapter: &VideoAdapter, secret: &[u8]) -> io::Result<(HeaderName, 
     }
     let mut bytes = zeroize::Zeroizing::new(adapter.credential_prefix.as_bytes().to_vec());
     bytes.extend_from_slice(secret);
-    let mut value = HeaderValue::from_bytes(&bytes)
-        .map_err(|_| io::Error::other("Invalid video credential format"))?;
+    let mut value =
+        HeaderValue::from_bytes(&bytes).map_err(because("Invalid video credential format"))?;
     value.set_sensitive(true);
     Ok((header, value))
 }
@@ -422,7 +424,7 @@ fn request_video(
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(60))
         .build()
-        .map_err(|_| io::Error::other("Could not initialize video transport"))?;
+        .map_err(because("Could not initialize video transport"))?;
     let body = fill(call.request, inputs).unwrap_or(Value::Null);
     let (header, value) = credential(adapter, secret)?;
     let submitted = read_json(
@@ -430,12 +432,9 @@ fn request_video(
             .post(call.endpoint)
             .header(header.clone(), value.clone())
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(
-                serde_json::to_vec(&body)
-                    .map_err(|_| io::Error::other("Could not encode the video request"))?,
-            )
+            .body(serde_json::to_vec(&body).map_err(because("Could not encode the video request"))?)
             .send()
-            .map_err(|_| io::Error::other("The video request failed"))?,
+            .map_err(because("The video request failed"))?,
         "video request",
     )?;
     let bytes = await_output(
@@ -786,9 +785,8 @@ impl WorkspaceStore {
                     let name = format!("{}.{extension}", clip_stem(prompt));
                     let file = scratch.path().join(&name);
                     std::fs::write(&file, &bytes).io_step("Writing a file")?;
-                    crate::motion_artifacts::validate_motion_file(&file, &name, "video").map_err(
-                        |_| io::Error::other("The provider's video could not be verified"),
-                    )?;
+                    crate::motion_artifacts::validate_motion_file(&file, &name, "video")
+                        .map_err(crate::because("The provider's video could not be verified"))?;
                     let mut writer = WorkspaceStore::open(database)?;
                     let asset = writer
                         .import_asset(&crate::asset_root(database), workspace_id, &file)

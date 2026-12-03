@@ -3,7 +3,7 @@ use std::io::{self, Cursor, Read};
 use serde::Serialize;
 
 use crate::{
-    MAX_PLUGIN_IO_BYTES, PluginManifest, PluginSurfacePlacement, WorkspaceStore,
+    MAX_PLUGIN_IO_BYTES, PluginManifest, PluginSurfacePlacement, WorkspaceStore, because,
     plugin_schema::{PluginPermission, PluginSurface},
 };
 
@@ -59,7 +59,7 @@ impl WorkspaceStore {
         let tx = self
             .0
             .unchecked_transaction()
-            .map_err(|_| io::Error::other("Could not read plugin surface permissions"))?;
+            .map_err(because("Could not read plugin surface permissions"))?;
         let package = self.resolve_plugin_package(plugin_id, Some(package_sha256))?;
         let surface = find_surface(package.manifest, surface_id)?;
         if !surface
@@ -74,7 +74,7 @@ impl WorkspaceStore {
         }
         let context = self
             .workspace_context(workspace_id)
-            .map_err(|_| io::Error::other("Could not read granted workspace context"))?;
+            .map_err(because("Could not read granted workspace context"))?;
         if context
             .as_ref()
             .is_some_and(|text| text.len() > MAX_PLUGIN_IO_BYTES)
@@ -84,7 +84,7 @@ impl WorkspaceStore {
             ));
         }
         tx.commit()
-            .map_err(|_| io::Error::other("Could not read plugin surface permissions"))?;
+            .map_err(because("Could not read plugin surface permissions"))?;
         Ok(context)
     }
 
@@ -97,17 +97,17 @@ impl WorkspaceStore {
         let package = self.resolve_plugin_package(plugin_id, Some(package_sha256))?;
         let surface = find_surface(package.manifest, surface_id)?;
         let mut archive = zip::ZipArchive::new(Cursor::new(package.bytes))
-            .map_err(|_| io::Error::other("Invalid plugin ZIP"))?;
+            .map_err(because("Invalid plugin ZIP"))?;
         let file = archive
             .by_name(&surface.document)
-            .map_err(|_| io::Error::other("Plugin document unavailable"))?;
+            .map_err(because("Plugin document unavailable"))?;
         if !file.is_file() || file.size() > MAX_DOCUMENT_BYTES {
             return Err(io::Error::other("Invalid plugin document size"));
         }
         let mut document = String::new();
         file.take(MAX_DOCUMENT_BYTES + 1)
             .read_to_string(&mut document)
-            .map_err(|_| io::Error::other("Plugin document must be UTF-8"))?;
+            .map_err(because("Plugin document must be UTF-8"))?;
         if document.len() as u64 > MAX_DOCUMENT_BYTES {
             return Err(io::Error::other("Plugin document exceeds 512 KiB"));
         }
