@@ -1375,7 +1375,21 @@
     "replayFootageRemoved": "Os clipes carregados foram apagados quando ficou concluído, por isso não pode voltar a ser feito a partir deles. Começa um vídeo novo com os clipes.",
     "typeDate": "Escreve uma data e carrega em Enter",
     "dateFormat": "DD/MM/AAAA",
-    "dateInvalid": "Isso não é uma data. Experimenta 05/12/2026."
+    "dateInvalid": "Isso não é uma data. Experimenta 05/12/2026.",
+    "saveSound": "Guardar só o som",
+    "saveGif": "Guardar como GIF…",
+    "savingExtract": "A guardar…",
+    "soundSaved": "Som guardado.",
+    "gifSaved": "GIF guardado.",
+    "extractError": "Não foi possível guardar esse ficheiro. Escolhe outro local e tenta de novo.",
+    "gifTitle": "Guardar parte do vídeo como GIF",
+    "gifDescription": "Um GIF sem som que se repete, de até 15 segundos.",
+    "gifStart": "Início (segundos)",
+    "gifEnd": "Fim (segundos)",
+    "gifWidth": "Largura",
+    "gifRange": "Escolhe até 15 segundos entre 0 e {seconds} s.",
+    "gifSave": "Guardar GIF",
+    "cancel": "Cancelar"
   },
   "productionPlan": {
     "addItemNote": "Adicionar nota",

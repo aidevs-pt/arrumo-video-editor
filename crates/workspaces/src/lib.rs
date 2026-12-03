@@ -62,6 +62,7 @@ mod database_snapshot;
 mod delivery_captions;
 mod delivery_cleanup;
 mod delivery_export;
+pub use delivery_export::{GIF_LONGEST, GIF_WIDTHS, OutputExtract};
 mod delivery_verification;
 mod format_deliveries;
 mod generation_notifications;

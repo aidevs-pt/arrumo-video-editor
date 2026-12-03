@@ -33,6 +33,7 @@ import { AttachCompletedMedia } from "./attach-completed-media";
 import { ImportVideoVariant } from "./import-video-variant";
 import { DetachCompletedMedia } from "./detach-completed-media";
 import { OutputDateField } from "./output-date-field";
+import { SaveOutputExtract } from "./save-output-extract";
 import { SupplementalMediaPreview, type SupplementalMedia } from "./supplemental-media-preview";
 import { CompletedOutputPreview } from "./completed-output-preview";
 import { CompletedVideoFeedback, type FeedbackResult, type VideoFeedback } from "./completed-video-feedback";
@@ -371,6 +372,8 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                     {error === "captionedError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
                     {notice === "captionedSaved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
                   </>}
+                  <SaveOutputExtract key={selected.format_id} workspaceId={workspaceId} runId={runId}
+                    formatId={selected.format_id} seconds={selected.duration_seconds} disabled={Boolean(action)} />
                   <Separator />
                   <OutputDateField key={selected.format_id} workspaceId={workspaceId} runId={runId}
                     formatId={selected.format_id} savedDate={outputDates[selected.format_id] ?? ""}

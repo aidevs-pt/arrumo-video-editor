@@ -1375,7 +1375,21 @@
     "replayFootageRemoved": "Its uploaded clips were deleted after it was finished, so it can't be made again from them. Start a new video with the clips instead.",
     "typeDate": "Type a date, then press Enter",
     "dateFormat": "MM/DD/YYYY",
-    "dateInvalid": "That isn’t a date. Try 12/05/2026."
+    "dateInvalid": "That isn’t a date. Try 12/05/2026.",
+    "saveSound": "Save sound only",
+    "saveGif": "Save as GIF…",
+    "savingExtract": "Saving…",
+    "soundSaved": "Sound saved.",
+    "gifSaved": "GIF saved.",
+    "extractError": "Could not save that file. Choose another place and try again.",
+    "gifTitle": "Save part of the video as a GIF",
+    "gifDescription": "A silent GIF that loops, of up to 15 seconds.",
+    "gifStart": "Start (seconds)",
+    "gifEnd": "End (seconds)",
+    "gifWidth": "Width",
+    "gifRange": "Choose up to 15 seconds between 0 and {seconds} s.",
+    "gifSave": "Save GIF",
+    "cancel": "Cancel"
   },
   "productionPlan": {
     "addItemNote": "Add note",

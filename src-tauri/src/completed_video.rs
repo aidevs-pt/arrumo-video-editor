@@ -162,6 +162,52 @@ pub async fn export_captioned_output(
 }
 
 #[tauri::command]
+pub async fn export_output_extract(
+    workspace_id: i64,
+    run_id: i64,
+    format_id: i64,
+    extract: arrumo_workspaces::OutputExtract,
+    app: AppHandle,
+) -> Result<bool, &'static str> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let database = app
+            .path()
+            .app_local_data_dir()
+            .or_report("store_unavailable")?
+            .join("workspaces.sqlite");
+        let store = WorkspaceStore::open(&database).or_report("store_unavailable")?;
+        let (label, extension) = match extract {
+            arrumo_workspaces::OutputExtract::Audio => ("M4A", "m4a"),
+            arrumo_workspaces::OutputExtract::Gif { .. } => ("GIF", "gif"),
+        };
+        let Some(destination) = app
+            .dialog()
+            .file()
+            .add_filter(label, &[extension])
+            .set_file_name(format!("arrumo-{run_id}-{format_id}.{extension}"))
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let destination = destination.into_path().or_report("extract_export_failed")?;
+        // The dialog already confirmed any overwrite, so the finished file replaces it.
+        let pending = destination
+            .with_file_name(format!(".arrumo-extract-{}.{extension}", std::process::id()));
+        let _ = std::fs::remove_file(&pending);
+        let written = store
+            .export_output_extract(&database, (workspace_id, run_id, format_id), extract, &pending)
+            .and_then(|()| Ok(std::fs::rename(&pending, &destination)?));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&pending);
+        }
+        written.or_report("extract_export_failed")?;
+        Ok(true)
+    })
+    .await
+    .or_report("extract_export_failed")?
+}
+
+#[tauri::command]
 pub async fn replay_completed_video(
     workspace_id: i64,
     run_id: i64,

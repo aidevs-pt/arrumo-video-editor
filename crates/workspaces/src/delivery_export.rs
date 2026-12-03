@@ -234,6 +234,129 @@ impl WorkspaceStore {
     }
 }
 
+/// A smaller file made from a delivered video.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum OutputExtract {
+    /// The video's sound alone, as delivered, in an M4A file.
+    Audio,
+    /// A silent looping GIF of `start` to `end` seconds, `width` pixels wide.
+    Gif { start: f64, end: f64, width: u32 },
+}
+
+/// The longest GIF, in seconds, and its frame rate and widths.
+pub const GIF_LONGEST: f64 = 15.0;
+const GIF_FPS: u32 = 12;
+pub const GIF_WIDTHS: (u32, u32) = (160, 720);
+
+impl WorkspaceStore {
+    /// Writes a GIF or the sound of one format's delivered video to a new file at `destination`.
+    pub fn export_output_extract(
+        &self,
+        database: &Path,
+        (workspace_id, run_id, format_id): (i64, i64, i64),
+        extract: OutputExtract,
+        destination: &Path,
+    ) -> Result<(), Box<dyn Error>> {
+        let delivery = self.verified_delivery(workspace_id, run_id)?;
+        let output = delivery
+            .verified_outputs
+            .iter()
+            .find(|output| output.format_id == format_id)
+            .ok_or_else(|| io::Error::other("That format has no verified delivery"))?;
+        let video = crate::delivery_verification::managed_delivery_file(
+            database,
+            workspace_id,
+            run_id,
+            &output.video,
+        )?;
+        if destination.symlink_metadata().is_ok() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "Export destination already exists",
+            )
+            .into());
+        }
+        let parent = destination
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let work = tempfile::tempdir_in(parent)?;
+        let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        command.args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"]);
+        let made = match extract {
+            OutputExtract::Audio => {
+                let made = work.path().join("sound.m4a");
+                command
+                    .arg("-i")
+                    .arg(&video)
+                    .args([
+                        "-map",
+                        "0:a:0",
+                        "-vn",
+                        "-c:a",
+                        "copy",
+                        "-movflags",
+                        "+faststart",
+                    ])
+                    .arg(&made);
+                made
+            }
+            OutputExtract::Gif { start, end, width } => {
+                let length = output.duration_seconds;
+                if !(start.is_finite() && end.is_finite())
+                    || start < 0.0
+                    || end <= start
+                    || end - start > GIF_LONGEST + 1e-6
+                    || end > length + 0.05
+                {
+                    return Err(io::Error::other(format!(
+                        "A GIF covers up to {GIF_LONGEST:.0} seconds inside the video"
+                    ))
+                    .into());
+                }
+                if !(GIF_WIDTHS.0..=GIF_WIDTHS.1).contains(&width) {
+                    return Err(io::Error::other(format!(
+                        "A GIF is {} to {} pixels wide",
+                        GIF_WIDTHS.0, GIF_WIDTHS.1
+                    ))
+                    .into());
+                }
+                let made = work.path().join("clip.gif");
+                command
+                    .args([
+                        "-ss",
+                        &format!("{start:.3}"),
+                        "-t",
+                        &format!("{:.3}", end - start),
+                    ])
+                    .arg("-i")
+                    .arg(&video)
+                    .args(["-an", "-filter_complex"])
+                    .arg(format!(
+                        "fps={GIF_FPS},scale={width}:-2:flags=lanczos,split[a][b];\
+                         [a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a"
+                    ))
+                    .args(["-loop", "0"])
+                    .arg(&made);
+                made
+            }
+        };
+        let status = command.status()?;
+        if !status.success() || !made.is_file() {
+            return Err(io::Error::other("The file could not be made from the video").into());
+        }
+        match fs::hard_link(&made, destination) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(error.into()),
+            Err(_) => {
+                fs::copy(&made, destination).io_step("Copying a file")?;
+            }
+            Ok(()) => {}
+        }
+        Ok(())
+    }
+}
+
 /// Draws the edited subtitles, or the delivered SRT, into a format's delivered MP4.
 fn burn_output(
     source_dir: &Path,

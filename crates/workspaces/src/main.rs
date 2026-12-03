@@ -96,6 +96,8 @@ const COMMANDS: &[&str] = &[
     "export-backup",
     "export-captioned-output",
     "export-delivery",
+    "export-output-audio",
+    "export-output-gif",
     "export-plugin-package",
     "fail-generation",
     "feedback",
@@ -1982,6 +1984,50 @@ fn run() -> Result<(), Box<dyn Error>> {
             println!("null");
         }
         [database, command, workspace, run, format, destination]
+            if command == "export-output-audio" =>
+        {
+            let database = Path::new(database);
+            WorkspaceStore::open(database)?.export_output_extract(
+                database,
+                (
+                    utf8(workspace)?.parse()?,
+                    utf8(run)?.parse()?,
+                    utf8(format)?.parse()?,
+                ),
+                arrumo_workspaces::OutputExtract::Audio,
+                Path::new(destination),
+            )?;
+            println!("null");
+        }
+        [
+            database,
+            command,
+            workspace,
+            run,
+            format,
+            start,
+            end,
+            width,
+            destination,
+        ] if command == "export-output-gif" => {
+            let database = Path::new(database);
+            WorkspaceStore::open(database)?.export_output_extract(
+                database,
+                (
+                    utf8(workspace)?.parse()?,
+                    utf8(run)?.parse()?,
+                    utf8(format)?.parse()?,
+                ),
+                arrumo_workspaces::OutputExtract::Gif {
+                    start: utf8(start)?.parse()?,
+                    end: utf8(end)?.parse()?,
+                    width: utf8(width)?.parse()?,
+                },
+                Path::new(destination),
+            )?;
+            println!("null");
+        }
+        [database, command, workspace, run, format, destination]
             if command == "export-captioned-output" =>
         {
             let database = Path::new(database);
@@ -2178,7 +2224,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "add-completed-video-feedback <workspace-id> <run-id> <run|result-id> <markdown> | ",
                 "rename-completed-video <workspace-id> <run-id> <title> | ",
                 "generate-delivery-subtitles <workspace-id> <run-id> <format-id> | import-delivery-subtitles <workspace-id> <run-id> <format-id> <source-srt> | ",
-                "export-delivery <workspace-id> <run-id> <destination-zip> | export-captioned-output <workspace-id> <run-id> <format-id> <destination-mp4> | preview-caption-style <style-json> <width> <height> <text> <destination-png> | list-editing-guides | editing-guide <id> | render-frame-strip <workspace-id> <video-asset-id> <start> <end> <destination-png> | analyze-media <workspace-id> <asset-id> <pauses|sceneChanges|beats|loudness|said> <start> <end> | ",
+                "export-delivery <workspace-id> <run-id> <destination-zip> | export-captioned-output <workspace-id> <run-id> <format-id> <destination-mp4> | export-output-audio <workspace-id> <run-id> <format-id> <destination-m4a> | export-output-gif <workspace-id> <run-id> <format-id> <start> <end> <width> <destination-gif> | preview-caption-style <style-json> <width> <height> <text> <destination-png> | list-editing-guides | editing-guide <id> | render-frame-strip <workspace-id> <video-asset-id> <start> <end> <destination-png> | analyze-media <workspace-id> <asset-id> <pauses|sceneChanges|beats|loudness|said> <start> <end> | ",
                 "set-plugin-active <plugin-id> on|off | ",
                 "render-preview <workspace-id> <run-id> <attempt> <edit-json> | ",
                 "render-primary <workspace-id> <run-id> <attempt> | verify-delivery <workspace-id> <run-id> <attempt>"
