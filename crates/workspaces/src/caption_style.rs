@@ -242,7 +242,7 @@ pub fn caption_preview(
         ))
         .arg("-vf")
         .arg(format!(
-            "subtitles=filename=captions.srt:charenc=UTF-8:force_style='{}'",
+            "subtitles=filename=captions.srt:force_style='{}'",
             style.force_style(preview_width, preview_height)
         ))
         .args(["-frames:v", "1", "-y", "preview.png"])
