@@ -106,6 +106,13 @@ fn preview_edit(
         if cut.get("mute") == Some(&json!(true)) {
             kept_cut["muted"] = json!(true);
         }
+        if let Some(effects) = crate::picture_effects::from_answer(
+            cut.get("effects"),
+            f64::from(start_ms) / 1000.0,
+            f64::from(end_ms) / 1000.0,
+        ) {
+            kept_cut["effects"] = json!(effects);
+        }
         kept.push(kept_cut);
         origins.push(origin);
         let purpose: String = cut
@@ -1201,7 +1208,7 @@ impl WorkspaceStore {
             })
             .map(|result| {
                 let mut earlier = json!({
-                    "cuts": result.result["cuts"],
+                    "cuts": crate::picture_effects::cuts_for_agent(&result.result),
                     "animations": result.result["animations"],
                     "inserts": result.result["motion_inserts"]
                         .as_array()
@@ -1426,7 +1433,7 @@ impl WorkspaceStore {
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
-            schema = with_grade_schema(schema);
+            schema = crate::picture_effects::with_schema(with_grade_schema(schema));
             let labels: Vec<String> = frames
                 .iter()
                 .enumerate()
@@ -1439,7 +1446,11 @@ impl WorkspaceStore {
                     )
                 })
                 .collect();
-            prompt.push_str(&format!("\n\n{GRADE_GUIDE}\n{}", labels.join("\n")));
+            prompt.push_str(&format!(
+                "\n\n{GRADE_GUIDE}{}\n{}",
+                crate::picture_effects::GUIDE,
+                labels.join("\n")
+            ));
         }
         let images: Vec<std::path::PathBuf> = frames.into_iter().map(|(_, path, _)| path).collect();
         let scope = crate::agent_logs::AgentLogScope {
