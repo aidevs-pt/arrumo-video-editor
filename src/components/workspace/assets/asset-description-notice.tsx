@@ -13,7 +13,7 @@ export type DescribedAssets = { assets: Asset[]; organization: Record<number, As
 /** `label` is the asset's name when there is one, otherwise how many. */
 export type DescriptionState =
   | { phase: "running" | "done"; label: string | number; omitted: OmittedAsset[] }
-  | { phase: "none" | "error" | "unavailable"; omitted: OmittedAsset[] };
+  | { phase: "none" | "error" | "unavailable" | "diskFull"; omitted: OmittedAsset[] };
 
 /** Says what the agent is describing, which assets it left out and why, and how it went. */
 export function DescriptionNotice({ state, onClose }: { state: DescriptionState; onClose: () => void }) {
@@ -26,8 +26,9 @@ export function DescriptionNotice({ state, onClose }: { state: DescriptionState;
   const headline = state.phase === "running" ? counted(copy.describingOne, copy.describingMany, state.label)
     : state.phase === "done" ? counted(copy.describedOne, copy.describedMany, state.label)
       : state.phase === "none" ? copy.describeNone.replace("{list}", () => skipped)
-        : state.phase === "unavailable" ? copy.describeUnavailable : copy.describeError;
-  const warning = state.phase === "none" || state.phase === "error" || state.phase === "unavailable";
+        : state.phase === "unavailable" ? copy.describeUnavailable
+          : state.phase === "diskFull" ? copy.describeDiskFull : copy.describeError;
+  const warning = state.phase !== "running" && state.phase !== "done";
   const Icon = state.phase === "running" ? LoaderCircle : warning ? TriangleAlert : CircleCheck;
   return (
     <Alert role={warning ? "alert" : "status"} variant={state.phase === "error" ? "destructive" : "default"}>

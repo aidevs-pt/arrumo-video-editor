@@ -1748,6 +1748,7 @@
     "describeSkipped": "Ficaram de fora: {list}.",
     "describeNone": "Nenhum destes pode ser descrito: {list}.",
     "describeError": "O agente não conseguiu descrevê-los. Tenta novamente ou verifica o agente nas Definições.",
+    "describeDiskFull": "O teu disco está cheio, por isso o agente não conseguiu vê-los. Liberta algum espaço e tenta novamente.",
     "describeUnavailable": "O teu agente não está pronto. Verifica-o em Definições › Agente.",
     "skipReason": {
       "agent_cannot_see": "o teu agente não consegue ver imagens",
