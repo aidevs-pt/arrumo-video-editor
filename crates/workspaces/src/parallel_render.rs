@@ -162,8 +162,9 @@ mod tests {
         };
         assert_eq!(results, [0, 10, 20, 30, 40, 50, 60]);
         assert_eq!(most.load(Ordering::SeqCst), 3);
+        // One at a time would take at least 700 ms; a busy runner stretches the rest.
         assert!(
-            started.elapsed() < Duration::from_millis(600),
+            started.elapsed() < Duration::from_millis(700),
             "{:?}",
             started.elapsed()
         );
