@@ -62,10 +62,31 @@ jobs:
             gh repo clone "aidevs-pt/arrumo-plugin-$id" "plugins/$id" -- --depth 1
           done
       - if: needs.gate.outputs.run == 'true' && (runner.os == 'Linux')
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev ffmpeg bubblewrap
-      # Windows renders too, so its path handling reaches FFmpeg in the render tests.
-      - if: needs.gate.outputs.run == 'true' && (runner.os == 'Windows')
-        run: choco install ffmpeg --yes --no-progress
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev bubblewrap
+      # Every system renders with the FFmpeg build the app ships, pinned with its checksum in
+      # src-tauri/media-tools.txt, so the render tests check what creators run.
+      - if: needs.gate.outputs.run == 'true'
+        name: Fetch the bundled FFmpeg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUNNER_OS" in
+            Linux) asset=linux-x64 exe="" ;;
+            Windows) asset=windows-x64 exe=.exe ;;
+            macOS) asset=macos-universal exe="" ;;
+          esac
+          release=$(awk '$1 == "release" { print $2 }' src-tauri/media-tools.txt)
+          file=$(awk -v a="$asset" '$1 == a { print $2 }' src-tauri/media-tools.txt)
+          sha=$(awk -v a="$asset" '$1 == a { print $3 }' src-tauri/media-tools.txt)
+          gh release download "$release" --repo aidevs-pt/ffmpeg-builds --pattern "$file" --dir "$RUNNER_TEMP"
+          echo "$sha  $RUNNER_TEMP/$file" | sha256sum -c - 2>/dev/null || echo "$sha  $RUNNER_TEMP/$file" | shasum -a 256 -c -
+          tools="$RUNNER_TEMP/media-tools"
+          unzip -q "$RUNNER_TEMP/$file" -d "$tools"
+          chmod +x "$tools/ffmpeg$exe" "$tools/ffprobe$exe"
+          "$tools/ffmpeg$exe" -hide_banner -version | head -1
+          echo "ARRUMO_FFMPEG=$tools/ffmpeg$exe" >> "$GITHUB_ENV"
+          echo "ARRUMO_FFPROBE=$tools/ffprobe$exe" >> "$GITHUB_ENV"
+          echo "$tools" >> "$GITHUB_PATH"
       # Canvas layer tests drive a real headless browser, so the pipe and sandbox code runs on
       # each system; the same build the canvas plugin names.
       - if: needs.gate.outputs.run == 'true'
