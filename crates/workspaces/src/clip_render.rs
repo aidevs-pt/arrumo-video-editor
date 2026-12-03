@@ -3046,12 +3046,16 @@ impl ActiveRender<'_> {
             clips,
         };
         let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        // The joined video's parts may differ in colour tags. FFmpeg would rebuild the graph where
+        // they change and restart the logo input, so the logo would drop out for a few frames.
         command.args([
             "-nostdin",
             "-v",
             "error",
             "-protocol_whitelist",
             "file",
+            "-reinit_filter",
+            "0",
             "-i",
         ]);
         let staged = video.with_extension("plain.mp4");
@@ -4451,6 +4455,93 @@ mod tests {
         assert!(near(&pixel_at(&video, 3.0, (0.25, 0.5)), [255, 0, 0]));
         assert!(near(&pixel_at(&video, 3.0, (0.75, 0.5)), [0, 0, 0]));
         assert!(near(&pixel_at(&video, 4.5, (0.5, 0.5)), [255, 0, 0]));
+    }
+
+    #[test]
+    fn the_logo_stays_on_where_the_parts_differ_in_colour_tags() {
+        use serde_json::json;
+        if without_ffmpeg("logo over joined parts") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // Footage tagged BT.709, as phones record it; the animation before it carries no tags.
+        let footage = dir.path().join("tagged.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=640x360:r=30:d=6",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=6:sample_rate=48000",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-colorspace",
+                "bt709",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-color_range",
+                "tv",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        let logo = dir.path().join("logo.png");
+        assert!(make_media(
+            &logo,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=magenta:s=400x300",
+                "-frames:v",
+                "1",
+                "-y"
+            ],
+        ));
+        let edit = |ids: &[i64]| {
+            json!({
+                "summary": "Cut",
+                "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 4000}],
+                "animations": [card(2.0, "#FFFF00")],
+                "motion_inserts": [{"before_cut": 0, "animation": 0}],
+                "motion_overlays": [],
+                "video_overlays": {
+                    "logo": {"asset_id": ids[1], "spot": "bottom_right", "size": 200,
+                             "opacity": 100, "over_inserts": true},
+                },
+            })
+        };
+        let video = render_footage_edit(&dir.path().join("joined"), &[&footage, &logo], edit);
+        // The logo's colour at its spot in every frame, where the parts join and after.
+        let spots = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-v", "error", "-i"])
+            .arg(&video)
+            .args(["-vf", "crop=8:8:iw*0.861-4:ih*0.936-4,scale=1:1"])
+            .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        let frames: Vec<&[u8]> = spots.chunks(3).collect();
+        assert!(frames.len() > 150, "{}", frames.len());
+        let missing: Vec<usize> = frames
+            .iter()
+            .enumerate()
+            .filter(|(_, pixel)| !near(pixel, [255, 0, 255]))
+            .map(|(frame, _)| frame)
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "the logo is missing in frames {missing:?}"
+        );
     }
 
     #[test]
