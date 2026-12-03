@@ -737,6 +737,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "the macOS runner has no FFmpeg")]
     fn cuts_with_accented_titles_join_their_parts() {
         let directory = tempfile::tempdir().unwrap();
         let master = directory.path().join("master.mp4");
