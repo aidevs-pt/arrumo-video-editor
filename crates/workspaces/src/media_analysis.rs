@@ -89,11 +89,14 @@ fn measure(command: &mut Command, keep_alive: KeepAlive<'_>) -> io::Result<(Vec<
         }
         thread::sleep(Duration::from_millis(50));
     };
+    // A stopped measurement returns at once: on Windows its pipes can outlive FFmpeg when another
+    // process inherited them, and the readers end on their own.
+    let status = status?;
     let bytes = out
         .join()
         .map_err(|_panic| io::Error::other("The output was lost"))??;
     let text = err.join().unwrap_or_default();
-    if !status?.success() {
+    if !status.success() {
         return Err(io::Error::other("The media could not be read"));
     }
     Ok((bytes, text))
