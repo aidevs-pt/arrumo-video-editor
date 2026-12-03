@@ -94,6 +94,18 @@ fn preview_edit(
             kept_cut["grade"] = json!(grade);
         }
         kept_cut["framing"] = json!(framing(cut.get("framing")));
+        if let Some(db) = cut
+            .get("volumeDb")
+            .and_then(Value::as_f64)
+            .filter(|db| db.is_finite())
+            .map(|db| db.round().clamp(-40.0, 10.0) as i64)
+            .filter(|db| *db != 0)
+        {
+            kept_cut["volume_db"] = json!(db);
+        }
+        if cut.get("mute") == Some(&json!(true)) {
+            kept_cut["muted"] = json!(true);
+        }
         kept.push(kept_cut);
         origins.push(origin);
         let purpose: String = cut
@@ -1200,6 +1212,7 @@ impl WorkspaceStore {
                         }))
                         .collect::<Vec<_>>(),
                     "soundtrack": crate::soundtrack::for_agent(&result.result),
+                    "soundShifts": crate::sound_joins::for_agent(&result.result),
                     "footageAudio": result.result["footage_audio"],
                     "decision": result.decision,
                     "notes": result.review_notes,
@@ -1288,6 +1301,7 @@ impl WorkspaceStore {
             prompt.push_str(crate::soundtrack::guide(crate::soundtrack::Parts::Footage));
         }
         prompt.push_str(crate::part_transitions::GUIDE);
+        prompt.push_str(crate::sound_joins::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1408,6 +1422,7 @@ impl WorkspaceStore {
             crate::soundtrack::Parts::Footage,
         );
         schema = crate::part_transitions::with_schema(schema);
+        schema = crate::sound_joins::with_schema(schema);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1497,6 +1512,17 @@ impl WorkspaceStore {
             serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
         let inserts = place_motion(&mut edit, &answer, &animations);
         crate::part_transitions::place(&mut edit, &answer, &origins, &inserts);
+        let durations = clips
+            .iter()
+            .map(|(id, seconds, _)| (*id, *seconds))
+            .collect();
+        crate::sound_joins::place(
+            &mut edit,
+            &answer,
+            (&origins, &inserts),
+            &spoken,
+            &durations,
+        );
         crate::soundtrack::place(
             &mut edit,
             &answer,

@@ -481,6 +481,8 @@ pub(crate) struct CutSource {
     pub start: f64,
     /// The library audio the cut plays instead of the clip's own sound, if any.
     pub sound_id: Option<i64>,
+    /// Whether the cut is silent, so none of its words are heard.
+    pub muted: bool,
 }
 
 /// An accepted edit rendered again for a derivative, with what was measured on it.
@@ -504,6 +506,9 @@ pub(crate) struct RenderCheck {
     pub parts: Vec<RenderedPart>,
     /// The joins that pass through a transition: where, which, and for how long.
     pub transitions: Vec<(f64, crate::scene_transitions::Transition, f64)>,
+    /// The joins whose sound moves (J and L cuts): where, and by how much; positive carries the
+    /// part before over.
+    pub sound_shifts: Vec<(f64, f64)>,
 }
 
 impl RenderCheck {
@@ -531,6 +536,14 @@ impl RenderCheck {
                     .map(|(at, kind, seconds)| {
                         json!({"at": round(*at), "kind": kind, "seconds": round(*seconds)})
                     })
+                    .collect::<Vec<_>>()
+            );
+        }
+        if !self.sound_shifts.is_empty() {
+            check["sound_shifts"] = json!(
+                self.sound_shifts
+                    .iter()
+                    .map(|(at, seconds)| json!({"at": round(*at), "seconds": round(*seconds)}))
                     .collect::<Vec<_>>()
             );
         }
@@ -765,6 +778,10 @@ struct EditTimeline {
     placed: Vec<(crate::soundtrack::PlacedSound, PathBuf)>,
     joins: crate::part_transitions::Joins,
     cuts: Vec<(i64, u32, u32)>,
+    /// J and L cuts (see `sound_joins`).
+    shifts: Vec<crate::sound_joins::SoundShift>,
+    /// Each main cut's own level.
+    levels: Vec<crate::sound_joins::CutLevel>,
 }
 
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
@@ -1169,9 +1186,11 @@ impl WorkspaceStore {
             let motion = self.edit_motion(workspace_id, &edit)?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
-            // Pieces of this video become portrait cuts, which must never open mid-transition.
+            // Pieces of this video become portrait cuts, which must never open mid-transition
+            // nor carry another cut's sound.
             let sounds = EditTimeline {
                 joins: Default::default(),
+                shifts: Vec::new(),
                 ..self.edit_timeline(&root, workspace_id, &edit)?
             };
             let check = renderer.render_format(
@@ -1185,15 +1204,18 @@ impl WorkspaceStore {
                 &sounds,
                 default_framing,
             )?;
+            let levels = crate::sound_joins::read_levels(&edit);
             let sources = clips
                 .iter()
-                .map(|clip| CutSource {
+                .enumerate()
+                .map(|(index, clip)| CutSource {
                     asset_id: clip.asset_id,
                     start: clip
                         .cut
                         .as_ref()
                         .map_or(0.0, |cut| f64::from(cut.start_ms) / 1000.0),
                     sound_id: footage_audio(&edit).get(&clip.asset_id).copied(),
+                    muted: levels.get(index).is_some_and(|level| level.muted),
                 })
                 .collect();
             Ok(AcceptedRender {
@@ -1346,6 +1368,8 @@ impl WorkspaceStore {
             placed,
             joins: crate::part_transitions::read(edit)?,
             cuts,
+            shifts: crate::sound_joins::read_shifts(edit)?,
+            levels: crate::sound_joins::read_levels(edit),
         })
     }
 
@@ -2275,6 +2299,28 @@ impl ActiveRender<'_> {
         }
         let list = scratch.join(format!("{id}.ffconcat"));
         fs::write(&list, manifest).io_step("Writing a file")?;
+        let shifts = crate::sound_joins::plan(
+            &sounds.shifts,
+            &kinds
+                .iter()
+                .copied()
+                .zip(lengths.iter().copied())
+                .collect::<Vec<_>>(),
+            &inserts,
+            &sounds.cuts,
+            &footage,
+        );
+        let heard = crate::sound_joins::heard(
+            &kinds,
+            &shifts,
+            &crate::sound_joins::levels_for(&sounds.cuts, &sounds.levels, &footage),
+        );
+        // Parts heard as rendered keep the parts' own sound, joined as it was.
+        let rebuilt = if heard.iter().all(crate::sound_joins::Heard::is_plain) {
+            None
+        } else {
+            Some(self.rebuild_sound(scratch, *id, &jobs, &lengths, &heard, clips)?)
+        };
         // Parts joined through transitions are rendered together, picture only; their sound
         // keeps the straight cuts.
         let pictures = match &plan {
@@ -2364,7 +2410,12 @@ impl ActiveRender<'_> {
         };
         let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
         command.args(["-nostdin", "-v", "error"]);
-        if let Some(pictures) = &pictures {
+        let sound = rebuilt.as_ref().unwrap_or(&list);
+        let picture = pictures.as_ref().unwrap_or(&list);
+        for input in [Some(picture), (sound != picture).then_some(sound)]
+            .into_iter()
+            .flatten()
+        {
             command
                 .args([
                     "-protocol_whitelist",
@@ -2375,20 +2426,9 @@ impl ActiveRender<'_> {
                     "1",
                     "-i",
                 ])
-                .arg(pictures);
+                .arg(input);
         }
-        command
-            .args([
-                "-protocol_whitelist",
-                "file",
-                "-f",
-                "concat",
-                "-safe",
-                "1",
-                "-i",
-            ])
-            .arg(list);
-        if pictures.is_some() {
+        if sound != picture {
             command.args(["-map", "0:v:0", "-map", "1:a:0"]);
         }
         command
@@ -2414,17 +2454,32 @@ impl ActiveRender<'_> {
             self.lay_cues(&joined, &placed, &cued)?;
             joined = cued;
         }
+        // With every cut muted the music and placed sounds are the video's sound, so they are
+        // mastered with it instead of laid under silence mastered first.
+        let silent = kinds
+            .iter()
+            .zip(&heard)
+            .filter(|(kind, _)| matches!(kind, PartKind::Cut(_)))
+            .all(|(_, part)| part.muted)
+            && heard.iter().any(|part| part.muted);
         match music {
+            Some(music) if silent => self.lay_music(&joined, music, &output)?,
             Some(music) => {
                 let mastered = scratch.join(format!("{id}-mastered.mp4"));
                 self.master_audio(&joined, &mastered)?;
                 self.lay_music(&mastered, music, &output)?;
                 fs::remove_file(mastered).io_step("Removing a file")?;
             }
+            None if silent => fs::rename(&joined, &output).io_step("Moving a file")?,
             None => self.master_audio(&joined, &output)?,
         }
         if !sounds.placed.is_empty() {
             self.lay_sounds(&output, &parts, &kinds, &inserts, &footage, sounds)?;
+        }
+        if silent {
+            let unmastered = scratch.join(format!("{id}-unmastered.mp4"));
+            fs::rename(&output, &unmastered).io_step("Moving a file")?;
+            self.master_audio(&unmastered, &output)?;
         }
         if let Some(plan) = plan
             .as_ref()
@@ -2433,6 +2488,13 @@ impl ActiveRender<'_> {
             self.fade_sound(&output, plan.fade_in, plan.fade_out, parts.iter().sum())?;
         }
         let mut check = self.check_render(&output, &parts, &kinds)?;
+        check.sound_shifts = check
+            .joins
+            .iter()
+            .zip(&shifts)
+            .filter(|(_, seconds)| **seconds != 0.0)
+            .map(|(&at, &seconds)| (at, seconds))
+            .collect();
         if let Some(plan) = &plan {
             check.transitions = check
                 .joins
@@ -2443,6 +2505,98 @@ impl ActiveRender<'_> {
                 .collect();
         }
         Ok(check)
+    }
+
+    /// Writes the sound of a footage video whose parts are heard as `heard` says, as a concat list
+    /// of one sample-exact piece per part. A part whose sound starts or ends elsewhere is cut
+    /// again from its source, or its own sound trimmed for an animation; every boundary falls on
+    /// the sample the plain join would put it, moved by the shift.
+    fn rebuild_sound(
+        &self,
+        scratch: &Path,
+        id: i64,
+        jobs: &[(PartKind, String)],
+        lengths: &[f64],
+        heard: &[crate::sound_joins::Heard],
+        clips: &[RenderClip],
+    ) -> Result<PathBuf, Box<dyn Error>> {
+        const RATE: f64 = 48000.0;
+        let samples = |seconds: f64| (seconds * RATE).round() as i64;
+        let mut bounds = vec![0];
+        let mut elapsed = 0.0;
+        for length in lengths {
+            elapsed += length;
+            bounds.push(samples(elapsed));
+        }
+        let mut manifest = String::new();
+        for (at, ((kind, name), part)) in jobs.iter().zip(heard).enumerate() {
+            let count = bounds[at + 1] + samples(part.tail) - bounds[at] - samples(part.head);
+            if count <= 0 {
+                return Err(io::Error::other("A part's sound was shifted away").into());
+            }
+            let seconds = count as f64 / RATE;
+            let piece = format!("sound-{id}-{at}.wav");
+            let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+            command
+                .args(["-nostdin", "-v", "error"])
+                .current_dir(scratch);
+            let mut filter = Vec::new();
+            let recut = match *kind {
+                PartKind::Cut(index) if part.head != 0.0 || part.tail != 0.0 => Some(&clips[index]),
+                _ => None,
+            };
+            if let Some(clip) = recut {
+                let start =
+                    clip.cut.map_or(0.0, |cut| f64::from(cut.start_ms) / 1000.0) + part.head;
+                // A J cut never reaches before its source; any gap left is silence.
+                let lead = (-start).max(0.0);
+                command.args(["-ss", &format!("{:.6}", start.max(0.0))]);
+                command.args(["-t", &format!("{:.6}", seconds + 1.0)]);
+                match (&clip.audio, clip.has_audio) {
+                    (Some(audio), _) => command.arg("-i").arg(audio),
+                    (None, true) => command.arg("-i").arg(&clip.path),
+                    (None, false) => {
+                        command.args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
+                    }
+                };
+                filter.push("aformat=sample_rates=48000:channel_layouts=stereo".to_owned());
+                if lead > 0.0 {
+                    filter.push(format!("adelay=delays={}:all=1", (lead * 1000.0).round()));
+                }
+                filter.push(cut_audio_filter((seconds * 1000.0).round() as u32));
+            } else {
+                command.arg("-i").arg(name);
+                filter.push("aformat=sample_rates=48000:channel_layouts=stereo".to_owned());
+                if part.head > 0.0 {
+                    filter.push(format!(
+                        "atrim=start_sample={},asetpts=PTS-STARTPTS,afade=t=in:d=0.03",
+                        samples(part.head)
+                    ));
+                }
+                if part.tail < 0.0 {
+                    filter.push(format!(
+                        "afade=t=out:st={:.6}:d=0.03",
+                        (seconds - 0.03).max(0.0)
+                    ));
+                }
+                filter.push("apad".to_owned());
+            }
+            if part.muted {
+                filter.push("volume=0".to_owned());
+            } else if part.gain_db != 0.0 {
+                filter.push(format!("volume={:.1}dB", part.gain_db));
+            }
+            filter.push(format!("atrim=end_sample={count}"));
+            command
+                .args(["-map", "0:a:0", "-af", &filter.join(",")])
+                .args(["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-y"])
+                .arg(&piece);
+            self.run(&mut command, "shifting the sound of a cut")?;
+            manifest.push_str(&format!("file {piece}\n"));
+        }
+        let list = scratch.join(format!("{id}-sound.ffconcat"));
+        fs::write(&list, manifest).io_step("Writing a file")?;
+        Ok(list)
     }
 
     /// Fades `video`'s sound in over its first `fade_in` seconds and out over its last `fade_out`,
@@ -2819,6 +2973,7 @@ impl ActiveRender<'_> {
             joins,
             parts,
             transitions: Vec::new(),
+            sound_shifts: Vec::new(),
         })
     }
 }
@@ -3041,6 +3196,168 @@ mod tests {
             .arg(path)
             .status()
             .is_ok_and(|status| status.success())
+    }
+
+    #[test]
+    fn sound_shifts_carry_a_cut_over_the_join_and_levels_hold_per_cut() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        // 400 Hz for five seconds, then 500 Hz.
+        let footage = dir.path().join("tones.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=30:duration=10",
+                "-filter_complex",
+                "sine=f=400:d=5:sample_rate=48000[a];sine=f=500:d=5:sample_rate=48000[b];[a][b]concat=n=2:v=0:a=1[s]",
+                "-map",
+                "0:v",
+                "-map",
+                "[s]",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-y",
+            ],
+        ));
+        let edit = |shift: Option<i32>, levels: [serde_json::Value; 2]| {
+            move |ids: &[i64]| {
+                let mut cuts = json!([
+                    {"asset_id": ids[0], "start_ms": 1000, "end_ms": 3000},
+                    {"asset_id": ids[0], "start_ms": 6000, "end_ms": 8000},
+                ]);
+                for (cut, level) in cuts.as_array_mut().unwrap().iter_mut().zip(&levels) {
+                    if let Some(level) = level.as_object() {
+                        cut.as_object_mut().unwrap().extend(level.clone());
+                    }
+                }
+                let mut edit = json!({"summary": "Cut", "cuts": cuts});
+                if let Some(ms) = shift {
+                    edit["sound_shifts"] = json!([{"into": {"of": "cut", "index": 1}, "ms": ms}]);
+                }
+                edit
+            }
+        };
+        let plain = [json!(null), json!(null)];
+        let render = |name: &str, shift, levels| {
+            render_footage_edit(&dir.path().join(name), &[&footage], edit(shift, levels))
+        };
+        let straight = render("straight", None, plain.clone());
+        let late = render("l-cut", Some(300), plain.clone());
+        let early = render("j-cut", Some(-300), plain.clone());
+        let heard = |video: &std::path::Path, from: f64, hertz| band_level(video, from, hertz);
+        // An L cut keeps the first cut's 400 Hz over 2.0–2.3 s; a straight cut does not.
+        assert!(heard(&late, 2.02, 400) > heard(&straight, 2.05, 400) + 20.0);
+        assert!(
+            heard(&late, 2.4, 500) > heard(&late, 2.4, 400) + 20.0,
+            "then the next cut"
+        );
+        assert!(
+            heard(&late, 2.34, 400) < heard(&late, 2.02, 400) - 20.0,
+            "stopping at 2.3 s"
+        );
+        // A J cut brings the next cut's 500 Hz in at 1.7 s.
+        assert!(heard(&early, 1.72, 500) > heard(&straight, 1.65, 500) + 20.0);
+        assert!(
+            heard(&early, 1.3, 400) > heard(&early, 1.3, 500) + 20.0,
+            "the first cut before"
+        );
+        let length =
+            |video: &std::path::Path| crate::source_transcripts::media_duration(video).unwrap();
+        if let Ok(keep) = std::env::var("SHIFT_KEEP") {
+            for (name, video) in [("straight", &straight), ("late", &late), ("early", &early)] {
+                std::fs::copy(
+                    video,
+                    std::path::Path::new(&keep).join(format!("{name}.mp4")),
+                )
+                .unwrap();
+            }
+        }
+        assert!(
+            (length(&late) - length(&straight)).abs() < 0.03,
+            "{} {}",
+            length(&late),
+            length(&straight)
+        );
+        // A muted cut is silent and the other keeps its sound; a quieter cut drops against the
+        // other by its gain.
+        let muted = render("muted", None, [json!(null), json!({"muted": true})]);
+        assert!(
+            heard(&muted, 3.0, 500) < -80.0,
+            "{}",
+            heard(&muted, 3.0, 500)
+        );
+        assert!(heard(&muted, 1.0, 400) > -40.0);
+        let quieter = render("quieter", None, [json!({"volume_db": -12}), json!(null)]);
+        let gap = |video: &std::path::Path| heard(video, 3.0, 500) - heard(video, 1.0, 400);
+        let dropped = gap(&quieter) - gap(&straight);
+        assert!((dropped - 12.0).abs() < 1.5, "dropped {dropped} dB");
+    }
+
+    #[test]
+    fn music_under_muted_cuts_is_mastered_as_the_video_sound() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("talk.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=30:duration=8",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=2000:d=8:sample_rate=48000",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-y",
+            ],
+        ));
+        let music = dir.path().join("music.wav");
+        assert!(make_media(
+            &music,
+            &["-f", "lavfi", "-i", "sine=f=600:d=8", "-y"]
+        ));
+        let preview = render_footage_edit(&dir.path().join("render"), &[&footage, &music], |ids| {
+            json!({"summary": "Cut", "music": {"asset_id": ids[1]},
+                   "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 2500, "muted": true},
+                            {"asset_id": ids[0], "start_ms": 4000, "end_ms": 6500, "muted": true}]})
+        });
+        let (voice, bed) = (
+            band_level(&preview, 1.0, 2000),
+            band_level(&preview, 1.0, 600),
+        );
+        assert!(
+            voice < bed - 40.0,
+            "the cuts are silent: {voice} dB against {bed} dB"
+        );
+        assert!(bed > -30.0, "the music plays");
+        let report = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-nostdin", "-v", "info", "-i"])
+            .arg(&preview)
+            .args(["-af", "ebur128", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        let loudness: f64 = String::from_utf8_lossy(&report.stderr)
+            .rsplit("I:")
+            .next()
+            .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
+            .unwrap();
+        assert!((loudness + 14.0).abs() < 1.5, "mastered to {loudness} LUFS");
     }
 
     #[test]

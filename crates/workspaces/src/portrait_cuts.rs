@@ -411,7 +411,7 @@ impl WorkspaceStore {
             let PartKind::Cut(cut) = part.kind else {
                 continue;
             };
-            let Some(source) = render.sources.get(cut) else {
+            let Some(source) = render.sources.get(cut).filter(|source| !source.muted) else {
                 continue;
             };
             // A cut that plays other sound, such as its voice cleaned, is heard as that sound.
