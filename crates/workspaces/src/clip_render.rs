@@ -2175,13 +2175,20 @@ impl ActiveRender<'_> {
                 .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
                 .args(["-ss", &format!("{from_ms}ms"), "-i"])
                 .arg(&clip.path)
-                .args(["-t", &format!("{seconds:.4}"), "-an"])
-                .args(["-vf", &format!("{grade}{filter}")])
+                .args(["-an", "-vf", &format!("{grade}{filter}")])
+                .args(["-frames:v", &format!("{:.0}", seconds * 30.0)])
                 .args(["-c:v", "libx264", "-crf", "12", "-threads", &threads])
                 .args(["-pix_fmt", pixel_format, "-y"])
                 .arg(scratch.join(name));
             run_command(&mut command, "extending a cut for a transition", check)?;
-            probe_duration(&scratch.join(name))
+            // A source that ends sooner gives fewer frames, or none: the cut then holds its edge.
+            match probe_duration(&scratch.join(name)) {
+                Ok(seconds) if seconds > 0.0 => Ok(seconds),
+                _ => {
+                    let _ = fs::remove_file(scratch.join(name));
+                    Ok(0.0)
+                }
+            }
         };
         let frame = 1.0 / 30.0;
         let whole_frames = |seconds: f64| (seconds / frame + 1e-6).floor() * frame;
@@ -3197,9 +3204,14 @@ mod tests {
             edit(json!([]), 0),
         );
         let faded = render_footage_edit(&dir.path().join("faded"), &[&footage], edit(joined, 500));
+        // A dissolve of a tenth of a second gives each cut a single frame of the other.
+        let soft = json!([
+            {"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": 100},
+            {"into": {"of": "cut", "index": 2}, "kind": "fade", "ms": 100}]);
+        let soft = render_footage_edit(&dir.path().join("soft"), &[&footage], edit(soft, 0));
         let length =
             |video: &std::path::Path| crate::source_transcripts::media_duration(video).unwrap();
-        for video in [&smooth, &straight, &faded] {
+        for video in [&smooth, &straight, &faded, &soft] {
             assert!((length(video) - 7.5).abs() < 0.1, "{}", length(video));
         }
         // The dissolve into the blue cut blends the red cut's next frames with the white frames
