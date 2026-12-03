@@ -39,7 +39,7 @@ pub(crate) fn burn_captions(
         .arg(video)
         .arg("-vf")
         .arg(format!(
-            "subtitles=filename=captions.srt:charenc=UTF-8:force_style='{}'",
+            "subtitles=filename=captions.srt:force_style='{}'",
             style.force_style(width, height)
         ))
         .args([
@@ -167,5 +167,48 @@ mod tests {
             "1\n00:00:00,000 --> 00:00:00,600\nHi there\n\n2\n00:00:00,700 --> 00:00:01,000\nHello\n\n"
         );
         assert!(render_srt(&words, 1.0).is_err());
+    }
+
+    #[test]
+    fn accented_captions_are_drawn_into_the_picture() {
+        let ffmpeg = || crate::quiet_command(crate::media_tools::ffmpeg());
+        if ffmpeg().arg("-version").launch_output().is_err() {
+            return;
+        }
+        let work = tempfile::tempdir().unwrap();
+        let video = work.path().join("plain.mp4");
+        let made = ffmpeg()
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=320x180:r=30:d=1",
+            ])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-y"])
+            .arg(&video)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let output = work.path().join("captioned.mp4");
+        burn_captions(
+            &video,
+            "1\n00:00:00,000 --> 00:00:01,000\nOlá, ñandú ✓\n",
+            (320, 180),
+            &crate::CaptionStyle::default(),
+            &output,
+        )
+        .unwrap();
+        // Black stays black unless the caption is drawn.
+        let frame = ffmpeg()
+            .args(["-v", "error", "-ss", "0.5", "-i"])
+            .arg(&output)
+            .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        let lit = frame.iter().filter(|value| **value > 128).count();
+        assert!(lit > 50, "{lit} bright pixels");
     }
 }
