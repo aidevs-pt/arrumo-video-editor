@@ -824,6 +824,13 @@ mod tests {
 
     #[test]
     fn a_measurement_stops_when_its_run_does() {
+        let dir = tempfile::tempdir().unwrap();
+        if !make(
+            &dir.path().join("probe.wav"),
+            &["-f", "lavfi", "-i", "anullsrc", "-t", "0.1", "-y"],
+        ) {
+            return;
+        }
         let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
         command.args([
             "-v", "error", "-re", "-f", "lavfi", "-i", "anullsrc", "-t", "60", "-f", "null", "-",
