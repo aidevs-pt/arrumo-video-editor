@@ -67,10 +67,30 @@ pub(crate) struct PlacedSound {
     pub to: Option<Anchor>,
     pub fade_in_ms: Option<u32>,
     pub fade_out_ms: Option<u32>,
+    /// Decibels added to the sound's level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_db: Option<i8>,
+    /// Whether music gives way under speech; it does unless this is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck: Option<bool>,
+    /// Decibels added at points on the timeline, ramping in between: a swell or a dip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<Level>,
+}
+
+/// A change of a placed sound's level at a point on the timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+pub(crate) struct Level {
+    pub at: Anchor,
+    pub db: i8,
 }
 
 /// The longest fade or offset an edit may ask for, in milliseconds.
 const MAX_MS: i64 = 3_600_000;
+/// The quietest and loudest a sound's level may be moved, in decibels.
+const DB_RANGE: std::ops::RangeInclusive<i8> = -40..=10;
+/// The most level points one sound may have.
+const MAX_LEVELS: usize = 8;
 
 /// The sounds an edit places, checked for shape. Which parts exist is only known per format, so
 /// an anchor to a missing part leaves its sound out of that format.
@@ -85,7 +105,8 @@ pub(crate) fn read(edit: &Value) -> io::Result<Vec<PlacedSound>> {
         )
     })?;
     for sound in &sounds {
-        let anchors = std::iter::once(&sound.from).chain(&sound.to);
+        let levels = sound.levels.iter().map(|level| &level.at);
+        let anchors = std::iter::once(&sound.from).chain(&sound.to).chain(levels);
         if anchors
             .into_iter()
             .any(|anchor| anchor.offset_ms.abs() > MAX_MS)
@@ -93,6 +114,12 @@ pub(crate) fn read(edit: &Value) -> io::Result<Vec<PlacedSound>> {
                 .into_iter()
                 .flatten()
                 .any(|fade| i64::from(fade) > MAX_MS)
+            || sound.levels.len() > MAX_LEVELS
+            || sound
+                .volume_db
+                .into_iter()
+                .chain(sound.levels.iter().map(|level| level.db))
+                .any(|db| !DB_RANGE.contains(&db))
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -190,6 +217,10 @@ pub(crate) struct Laid {
     pub end: Option<f64>,
     pub fade_in: f64,
     pub fade_out: f64,
+    pub volume_db: f64,
+    pub duck: bool,
+    /// Decibels added at moments of the video, in order.
+    pub levels: Vec<(f64, f64)>,
 }
 
 /// Places each sound on this format's layout. A sound whose part is missing here, or that would
@@ -214,6 +245,12 @@ pub(crate) fn lay(sounds: &[(PlacedSound, PathBuf)], layout: &Layout<'_>) -> Vec
                     .min(length / 2.0)
             };
             let music = sound.role.music();
+            let mut levels: Vec<(f64, f64)> = sound
+                .levels
+                .iter()
+                .filter_map(|level| Some((layout.seconds(&level.at)?, f64::from(level.db))))
+                .collect();
+            levels.sort_by(|one, other| one.0.total_cmp(&other.0));
             Some(Laid {
                 path: path.clone(),
                 role: sound.role,
@@ -234,9 +271,34 @@ pub(crate) fn lay(sounds: &[(PlacedSound, PathBuf)], layout: &Layout<'_>) -> Vec
                         0.0
                     },
                 ),
+                volume_db: sound.volume_db.map_or(0.0, f64::from),
+                duck: music && sound.duck != Some(false),
+                levels,
             })
         })
         .collect()
+}
+
+/// A gain in decibels that ramps between `levels`, as an FFmpeg expression of the time `t`.
+fn envelope(levels: &[(f64, f64)]) -> String {
+    let mut expression = format!("{:.2}", levels.last().map_or(0.0, |level| level.1));
+    for pair in levels.windows(2).rev() {
+        let ((from, low), (to, high)) = (pair[0], pair[1]);
+        let ramp = if to - from > 0.001 {
+            format!(
+                "{low:.2}+({:.2})*(t-{from:.3})/{:.3}",
+                high - low,
+                to - from
+            )
+        } else {
+            format!("{high:.2}")
+        };
+        expression = format!("if(lt(t,{to:.3}),{ramp},{expression})");
+    }
+    if let Some((first, db)) = levels.first() {
+        expression = format!("if(lt(t,{first:.3}),{db:.2},{expression})");
+    }
+    format!("volume='pow(10,({expression})/20)':eval=frame")
 }
 
 /// The `filter_complex` that lays `sounds` (inputs `1..`, music looped) over input 0, a video
@@ -259,6 +321,9 @@ pub(crate) fn mix_graph(sounds: &[Laid]) -> String {
             ));
         }
         chain.push_str(&format!(",{level},{stereo}"));
+        if sound.volume_db.abs() > 0.01 {
+            chain.push_str(&format!(",volume={:.1}dB", sound.volume_db));
+        }
         if sound.fade_in > 0.0 {
             chain.push_str(&format!(",afade=t=in:d={:.3}", sound.fade_in));
         }
@@ -270,9 +335,14 @@ pub(crate) fn mix_graph(sounds: &[Laid]) -> String {
             ));
         }
         let delay = (sound.start * 1000.0).round() as u64;
-        chain.push_str(&format!(",adelay=delays={delay}:all=1[s{index}];"));
+        chain.push_str(&format!(",adelay=delays={delay}:all=1"));
+        if !sound.levels.is_empty() {
+            chain.push_str(&format!(",{}", envelope(&sound.levels)));
+        }
+        chain.push_str(&format!("[s{index}];"));
         graph.push_str(&chain);
-        if sound.role.music() {
+        // Music that does not give way under speech joins the mix as an effect does.
+        if sound.duck {
             music.push(format!("[s{index}]"));
         } else {
             effects.push(format!("[s{index}]"));
@@ -332,7 +402,8 @@ pub(crate) fn with_schema(mut schema: Value, audio: &[i64], parts: Parts) -> Val
     until["type"] = json!(["object", "null"]);
     schema["properties"]["soundtrack"] = json!({"type": "array", "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["assetId", "role", "from", "to", "fadeInSeconds", "fadeOutSeconds"],
+        "required": ["assetId", "role", "from", "to", "fadeInSeconds", "fadeOutSeconds",
+                     "volumeDb", "duck", "levels"],
         "properties": {
             "assetId": {"enum": audio},
             "role": {"enum": ["backgroundMusic", "featuredMusic", "effect"]},
@@ -340,6 +411,16 @@ pub(crate) fn with_schema(mut schema: Value, audio: &[i64], parts: Parts) -> Val
             "to": until,
             "fadeInSeconds": {"type": ["number", "null"], "minimum": 0, "maximum": 30},
             "fadeOutSeconds": {"type": ["number", "null"], "minimum": 0, "maximum": 30},
+            "volumeDb": {"type": ["number", "null"], "minimum": -40, "maximum": 10},
+            "duck": {"type": ["boolean", "null"]},
+            "levels": {"type": "array", "maxItems": MAX_LEVELS, "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["at", "db"],
+                "properties": {
+                    "at": anchor,
+                    "db": {"type": "number", "minimum": -40, "maximum": 10},
+                },
+            }},
         },
     }});
     if let Some(required) = schema["required"].as_array_mut() {
@@ -359,7 +440,11 @@ pub(crate) fn guide(parts: Parts) -> &'static str {
              of the video and for an effect to play to its own end. Use it for music under an intro or end \
              card alone, a second track for one stretch, a track that stops before the end, or an effect on \
              an animation; music is lowered while anyone speaks. Fades are in seconds; leave them null for \
-             Arrumo's: music eases in and out. Music for the whole video can stay in music. Return an empty \
+             Arrumo's: music eases in and out. Music for the whole video can stay in music. volumeDb raises or lowers a sound by decibels (null keeps Arrumo's level). Set duck to false \
+             for music that should hold its level while someone speaks (null lets it give way). levels \
+             moves a sound's level over time: each point sets decibels at an anchor, ramping between \
+             points and holding before the first and after the last; use it to swell music into a \
+             reveal or dip it under one line. Return an empty \
              list when nothing needs placing."
         }
         Parts::Storyboard => {
@@ -369,7 +454,11 @@ pub(crate) fn guide(parts: Parts) -> &'static str {
              music to play to the end of the video and for an effect to play to its own end. Use it for \
              music under the first or last scene alone, a track that stops before the end, or an effect at \
              a moment of a scene; music is lowered under narration. Fades are in seconds; leave them null \
-             for Arrumo's: music eases in and out. Return an empty list when nothing needs placing."
+             for Arrumo's: music eases in and out. volumeDb raises or lowers a sound by decibels (null keeps Arrumo's level). Set duck to false \
+             for music that should hold its level while someone speaks (null lets it give way). levels \
+             moves a sound's level over time: each point sets decibels at an anchor, ramping between \
+             points and holding before the first and after the last; use it to swell music into a \
+             reveal or dip it under one line. Return an empty list when nothing needs placing."
         }
     }
 }
@@ -413,6 +502,12 @@ pub(crate) fn place(
             .filter(|fade| fade.is_finite())
             .map(|fade| (fade.clamp(0.0, 30.0) * 1000.0).round() as u32)
     };
+    let decibels = |value: &Value| {
+        value
+            .as_f64()
+            .filter(|db| db.is_finite())
+            .map(|db| db.round().clamp(-40.0, 10.0) as i8)
+    };
     let sounds: Vec<Value> = answer["soundtrack"]
         .as_array()
         .into_iter()
@@ -429,11 +524,31 @@ pub(crate) fn place(
                 Value::Null => Value::Null,
                 to => anchor(to)?,
             };
-            Some(json!({
+            let mut sound = json!({
                 "asset_id": asset, "role": role, "from": anchor(&entry["from"])?, "to": to,
                 "fade_in_ms": fade(&entry["fadeInSeconds"]),
                 "fade_out_ms": fade(&entry["fadeOutSeconds"]),
-            }))
+            });
+            if let Some(db) = decibels(&entry["volumeDb"]).filter(|db| *db != 0) {
+                sound["volume_db"] = json!(db);
+            }
+            if entry["duck"] == json!(false) && role != "effect" {
+                sound["duck"] = json!(false);
+            }
+            // A point whose part was left out is dropped with it.
+            let levels: Vec<Value> = entry["levels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(MAX_LEVELS)
+                .filter_map(|level| {
+                    Some(json!({"at": anchor(&level["at"])?, "db": decibels(&level["db"])?}))
+                })
+                .collect();
+            if !levels.is_empty() {
+                sound["levels"] = json!(levels);
+            }
+            Some(sound)
         })
         .collect();
     if !sounds.is_empty() {
@@ -473,6 +588,11 @@ pub(crate) fn for_agent(edit: &Value) -> Value {
                 "to": sound.to.as_ref().map(anchor),
                 "fadeInSeconds": seconds(sound.fade_in_ms),
                 "fadeOutSeconds": seconds(sound.fade_out_ms),
+                "volumeDb": sound.volume_db,
+                "duck": sound.duck,
+                "levels": sound.levels.iter()
+                    .map(|level| json!({"at": anchor(&level.at), "db": level.db}))
+                    .collect::<Vec<_>>(),
             }))
             .collect::<Vec<_>>()
     )
@@ -593,6 +713,9 @@ mod tests {
             to: None,
             fade_in_ms: None,
             fade_out_ms: None,
+            volume_db: None,
+            duck: None,
+            levels: Vec::new(),
         };
         let effect = PlacedSound {
             asset_id: 5,
@@ -633,6 +756,22 @@ mod tests {
                  "from": {"of": "video", "index": null, "edge": "start", "offsetSeconds": 0}},
                 {"assetId": 8, "role": "effect", "to": null, "fadeInSeconds": null, "fadeOutSeconds": null,
                  "from": {"of": "animation", "index": 1, "edge": "start", "offsetSeconds": 0}}]});
+        // Gain, ducking and level points are kept, rounded and clamped; a point on a missing
+        // part is dropped.
+        let mut shaped = json!({});
+        let at = |index: u32| json!({"of": "video", "index": null, "edge": "start", "offsetSeconds": index});
+        let levelled = json!({"soundtrack": [
+            {"assetId": 7, "role": "backgroundMusic", "to": null, "fadeInSeconds": null,
+             "fadeOutSeconds": null, "volumeDb": 99.4, "duck": false,
+             "from": at(0),
+             "levels": [{"at": at(2), "db": -12.4},
+                        {"at": {"of": "cut", "index": 9, "edge": "start", "offsetSeconds": 0}, "db": 0}]}]});
+        place(&mut shaped, &levelled, &[7], &[0], &[], &[]);
+        let sound = &read(&shaped).unwrap()[0];
+        assert_eq!((sound.volume_db, sound.duck), (Some(10), Some(false)));
+        assert_eq!(sound.levels.len(), 1);
+        assert_eq!(sound.levels[0].db, -12);
+        assert_eq!(for_agent(&shaped)[0]["levels"][0]["db"], json!(-12));
         // A storyboard's scenes are renumbered when one cannot be drawn.
         let mut board = json!({});
         let scored = json!({"soundtrack": [
