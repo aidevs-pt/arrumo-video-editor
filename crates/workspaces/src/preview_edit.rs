@@ -1439,6 +1439,11 @@ impl WorkspaceStore {
         schema = crate::part_transitions::with_schema(schema);
         schema = crate::sound_joins::with_schema(schema);
         schema = crate::cut_timing::with_schema(schema);
+        let layer_clips: Vec<i64> = sources.iter().chain(&clip_ids).copied().collect();
+        schema = crate::cut_layers::with_schema(schema, &layer_clips, &image_ids);
+        if !layer_clips.is_empty() || !image_ids.is_empty() {
+            prompt.push_str(crate::cut_layers::GUIDE);
+        }
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1528,6 +1533,7 @@ impl WorkspaceStore {
         let mut edit =
             preview_edit(&answer, &clips, &spoken, &provider.id).map_err(io::Error::other)?;
         place_cues(&mut edit, &answer, &sound_ids);
+        crate::cut_layers::place(&mut edit, &answer, &layer_clips, &image_ids);
         let origins: Vec<usize> =
             serde_json::from_value(edit["cut_origins"].clone()).unwrap_or_default();
         let inserts = place_motion(&mut edit, &answer, &animations);
