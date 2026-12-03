@@ -2436,6 +2436,18 @@ fn probe_duration(path: &Path) -> Result<f64, Box<dyn Error>> {
 
 #[cfg(test)]
 mod tests {
+    /// Whether FFmpeg cannot run here, as on CI runners without it; a render check then skips.
+    fn without_ffmpeg(check: &str) -> bool {
+        let missing = crate::quiet_command(crate::media_tools::ffmpeg())
+            .arg("-version")
+            .output()
+            .is_err();
+        if missing {
+            eprintln!("FFmpeg is unavailable; skipping the {check} check");
+        }
+        missing
+    }
+
     #[test]
     fn music_loses_the_silence_at_both_ends() {
         if crate::quiet_command(crate::media_tools::ffmpeg())
@@ -2539,6 +2551,9 @@ mod tests {
 
     #[test]
     fn storyboard_scenes_render_side_by_side_and_play_in_order() {
+        if without_ffmpeg("storyboard") {
+            return;
+        }
         use super::{Dimensions, PartKind, SceneMusic};
         use crate::{
             DraftSettings, RunOptions, WorkspaceStore, motion_spec::MotionSpec,
