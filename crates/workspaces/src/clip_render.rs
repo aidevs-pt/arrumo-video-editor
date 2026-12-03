@@ -2840,7 +2840,12 @@ impl ActiveRender<'_> {
         let threads = crate::render_memory::budget().encode_threads.to_string();
         command
             .args(crate::motion_spec::graph_argument(
-                scratch, "overlays", graph,
+                scratch,
+                &format!(
+                    "overlays-{}",
+                    video.file_stem().unwrap_or_default().to_string_lossy()
+                ),
+                graph,
             )?)
             .args(["-map", "[video]", "-map", "0:a:0?", "-c:a", "copy"])
             .args([
