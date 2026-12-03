@@ -696,6 +696,36 @@ struct SceneMusic<'a> {
 const TRIM_SILENCE: &str = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,\
      silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse";
 
+/// Writes `track` as it plays under a video, without the silence at either end, to `output`.
+pub(crate) fn trim_music(track: &Path, output: &Path) -> io::Result<()> {
+    let status = crate::quiet_command(crate::media_tools::ffmpeg())
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-i",
+        ])
+        .arg(track)
+        .args([
+            "-map",
+            "0:a:0",
+            "-af",
+            TRIM_SILENCE,
+            "-c:a",
+            "pcm_s16le",
+            "-y",
+        ])
+        .arg(output)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other("The music could not be read"))
+    }
+}
+
 /// Seconds two music tracks overlap where the music changes.
 const MUSIC_CROSSFADE: f64 = 2.0;
 

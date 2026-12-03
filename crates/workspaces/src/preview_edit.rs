@@ -408,6 +408,22 @@ fn placeable(tracks: &[i64], sounds: &[i64]) -> Vec<i64> {
     audio
 }
 
+/// How to cut on the music's beat with the questions and drafts the agent can ask for.
+const CUT_ON_BEAT: &str = "\n\nTO CUT ON THE BEAT, when the notes or the video's style call for it: ask `beats` \
+     about the music you choose (its `music:` id), then set each cut's length so the joins land on \
+     beat times, counting inserts, speed changes and transitions. Never end a cut inside a word: \
+     when a beat falls mid-word, use the beat before or after. To check, send your answer with a \
+     `sceneChanges` question on the draft; its changes are your joins. Stretches with no speech \
+     keep the footage's own room sound; mute only when the notes ask for silence.";
+
+/// The music tracks' ids and names, for the agent to ask about.
+fn music_names(tracks: &[(i64, Value)]) -> Vec<(i64, String)> {
+    tracks
+        .iter()
+        .map(|(id, track)| (*id, track["name"].as_str().unwrap_or("Music").to_owned()))
+        .collect()
+}
+
 /// Workspace videos the approved asset plan names, in plan order.
 fn planned_clips(approved: Option<&Value>) -> Vec<i64> {
     let mut clips = Vec::new();
@@ -1059,7 +1075,10 @@ impl WorkspaceStore {
             ),
             AGENT_TIMEOUT,
             &[],
-            None,
+            crate::agent_explore::Extras {
+                draft: None,
+                music: music_names(&tracks),
+            },
             || {
                 self.renew_generation_lease(workspace_id, run_id, attempt)
                     .map(|_| ())
@@ -1290,6 +1309,7 @@ impl WorkspaceStore {
             ));
         }
         if !tracks.is_empty() {
+            prompt.push_str(CUT_ON_BEAT);
             let summaries: Vec<&Value> = tracks.iter().map(|(_, summary)| summary).collect();
             prompt.push_str(&format!(
                 "\n\nThese audio tracks are in the creator's library, approved ones first. If one is meant as \
@@ -1536,7 +1556,10 @@ impl WorkspaceStore {
             &schema,
             AGENT_TIMEOUT,
             &images,
-            Some(&mut draft),
+            crate::agent_explore::Extras {
+                draft: Some(&mut draft),
+                music: music_names(&tracks),
+            },
             || {
                 self.renew_generation_lease(workspace_id, run_id, attempt)
                     .map(|_| ())

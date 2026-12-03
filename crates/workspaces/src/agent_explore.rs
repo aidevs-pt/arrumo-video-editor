@@ -55,6 +55,26 @@ const DRAFT: &str = "draft";
 pub(crate) type DraftRender<'a> =
     &'a mut dyn FnMut(&Value, &Path) -> Result<(PathBuf, f64), Box<dyn Error>>;
 
+/// The id prefix of music the agent may ask about as it plays under the video.
+const MUSIC: &str = "music:";
+
+/// What a stage adds to what the agent may look at and ask about.
+#[derive(Default)]
+pub(crate) struct Extras<'a> {
+    pub draft: Option<DraftRender<'a>>,
+    /// Music the agent may choose, by asset id and name.
+    pub music: Vec<(i64, String)>,
+}
+
+/// The videos among `listed` that have a picture to show frames of.
+fn with_picture(listed: &[Watchable]) -> Vec<Watchable> {
+    listed
+        .iter()
+        .filter(|video| !video.id.starts_with(MUSIC))
+        .cloned()
+        .collect()
+}
+
 /// What the agent may ask about a stretch of a video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Question {
@@ -317,7 +337,9 @@ fn questions_note() -> String {
          second or more), `sceneChanges` (where the picture cuts to another shot), `beats` (the \
          music's tempo and beat times, or none when it has no clear beat), `loudness` \
          (integrated and per-second short-term LUFS) or `said` (timed phrase lines from the \
-         transcript, for footage only). Times are seconds of that video.",
+         transcript, for footage only). Times are seconds of that video. Music listed with a \
+         `music:` id has no picture and is measured as it plays under the video: from its first \
+         sound, so its beat times are the video's own times until the track loops.",
         crate::media_analysis::LONGEST_SPAN
     )
 }
@@ -716,11 +738,11 @@ impl WorkspaceStore {
         schema: &Value,
         timeout: Duration,
         images: &[PathBuf],
-        draft: Option<DraftRender<'_>>,
+        extras: Extras<'_>,
         tick: impl FnMut() -> Result<(), Box<dyn Error>>,
     ) -> Result<Value, AgentRunError> {
         let result = self.explore(
-            database, scope, provider, prompt, schema, timeout, images, draft, tick,
+            database, scope, provider, prompt, schema, timeout, images, extras, tick,
         );
         // A run's sessions wait for the run to be over; others are not needed after this.
         self.release_agent_sessions(scope);
@@ -737,7 +759,7 @@ impl WorkspaceStore {
         schema: &Value,
         timeout: Duration,
         images: &[PathBuf],
-        mut draft: Option<DraftRender<'_>>,
+        Extras { mut draft, music }: Extras<'_>,
         mut tick: impl FnMut() -> Result<(), Box<dyn Error>>,
     ) -> Result<Value, AgentRunError> {
         let catalogue = self
@@ -746,6 +768,23 @@ impl WorkspaceStore {
         let mut videos = self
             .watchable_videos(database, scope.workspace_id, scope.run_id)
             .unwrap_or_default();
+        let root = crate::asset_root(database);
+        for (id, name) in music {
+            let path = crate::asset_path(&root, scope.workspace_id, id);
+            if videos.len() >= MAX_WATCHABLE {
+                break;
+            }
+            if let Ok(seconds) = crate::source_transcripts::media_duration(&path) {
+                videos.push(Watchable {
+                    id: format!("{MUSIC}{id}"),
+                    title: name,
+                    seconds,
+                    path,
+                });
+            }
+        }
+        // Music is measured as it plays under the video: from its first sound.
+        let mut trimmed: Vec<String> = Vec::new();
         let mut drafts = 0;
         let shows_frames = accepts_images(provider);
         if catalogue.is_empty() && videos.is_empty() {
@@ -774,8 +813,9 @@ impl WorkspaceStore {
             // With nothing left to ask for, this run must answer.
             let remaining = still_askable(&ids, &asked);
             let can_draft = draft.is_some() && drafts < MAX_DRAFTS;
+            let pictured = with_picture(&videos);
             let viewable: &[Watchable] = if shows_frames && attached.len() < MAX_IMAGES {
-                &videos
+                &pictured
             } else {
                 &[]
             };
@@ -959,8 +999,9 @@ impl WorkspaceStore {
                     }
                 }
             }
+            let pictured = with_picture(&videos);
             let viewable: &[Watchable] = if shows_frames && attached.len() < MAX_IMAGES {
-                &videos
+                &pictured
             } else {
                 &[]
             };
@@ -1028,6 +1069,20 @@ impl WorkspaceStore {
                 }
             }
             for request in &questions {
+                if videos[request.video].id.starts_with(MUSIC)
+                    && !trimmed.contains(&videos[request.video].id)
+                {
+                    let video = &mut videos[request.video];
+                    let into = folder
+                        .path()
+                        .join(format!("{}.wav", video.id.replace(':', "-")));
+                    if crate::clip_render::trim_music(&video.path, &into).is_ok() {
+                        video.seconds = crate::source_transcripts::media_duration(&into)
+                            .unwrap_or(video.seconds);
+                        video.path = into;
+                    }
+                    trimmed.push(video.id.clone());
+                }
                 let video = &videos[request.video];
                 let transcript = match (request.about, video.id.strip_prefix("footage:")) {
                     (Question::Said, Some(id)) => id.parse().ok().and_then(|id| {
@@ -1324,5 +1379,28 @@ mod tests {
         let videos = [watchable("draft:1", 3.5)];
         assert_eq!(question_requests(&answer, &videos).len(), 1);
         assert_eq!(strip_requests(&answer, &videos).len(), 1);
+    }
+
+    #[test]
+    fn music_is_asked_about_as_it_plays_and_shows_no_frames() {
+        let listed = [watchable("footage:4", 30.0), watchable("music:7", 120.0)];
+        assert_eq!(with_picture(&listed), [watchable("footage:4", 30.0)]);
+        let dir = tempfile::tempdir().unwrap();
+        let track = dir.path().join("song.wav");
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("aevalsrc='0.4*sin(2*PI*440*t)*gte(t,1.5)':s=48000:d=4")
+            .arg(&track)
+            .status()
+            .is_ok_and(|status| status.success());
+        if !made {
+            eprintln!("FFmpeg is unavailable; skipping the music check");
+            return;
+        }
+        let trimmed = dir.path().join("trimmed.wav");
+        crate::clip_render::trim_music(&track, &trimmed).unwrap();
+        let seconds = crate::source_transcripts::media_duration(&trimmed).unwrap();
+        // The silent first second and a half is gone, as in the render.
+        assert!((seconds - 2.55).abs() < 0.1, "{seconds}");
     }
 }

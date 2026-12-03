@@ -689,7 +689,7 @@ impl WorkspaceStore {
                     &answer_schema(&requests),
                     AGENT_TIMEOUT,
                     &attached,
-                    None,
+                    Default::default(),
                     renew,
                 )?;
                 let sorted = sort_answer(&answer, &requests).map_err(StageFailure)?;

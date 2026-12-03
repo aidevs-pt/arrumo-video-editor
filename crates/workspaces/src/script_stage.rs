@@ -270,7 +270,7 @@ impl WorkspaceStore {
             &answer_schema(),
             AGENT_TIMEOUT,
             &[],
-            None,
+            Default::default(),
             || {
                 self.renew_generation_lease(workspace_id, run_id, attempt)?;
                 Ok(())
