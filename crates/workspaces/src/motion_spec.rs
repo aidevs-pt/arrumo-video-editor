@@ -1150,7 +1150,7 @@ pub(crate) fn ensure_fonts(directory: &Path, fonts: &BrandKit) -> io::Result<()>
     Ok(())
 }
 
-fn font_name(role: FontRole, weight: FontWeight) -> String {
+pub(crate) fn font_name(role: FontRole, weight: FontWeight) -> String {
     format!("font-{}-{}", role.as_str(), weight.as_str())
 }
 

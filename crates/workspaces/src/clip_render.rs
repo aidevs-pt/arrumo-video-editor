@@ -790,6 +790,8 @@ struct EditTimeline {
     timings: Vec<crate::cut_timing::Timing>,
     /// What each main cut shows over it (see `cut_layers`).
     layers: Vec<Vec<crate::cut_layers::Layer>>,
+    /// What the whole video shows (see `video_overlays`).
+    overlays: crate::video_overlays::VideoOverlays,
 }
 
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
@@ -1195,11 +1197,12 @@ impl WorkspaceStore {
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
             // Pieces of this video become portrait cuts, which must never open mid-transition
-            // nor carry another cut's sound.
+            // nor carry another cut's sound, nor the whole video's logo or progress bar.
             let sounds = EditTimeline {
                 joins: Default::default(),
                 shifts: Vec::new(),
                 timings: Vec::new(),
+                overlays: Default::default(),
                 ..self.edit_timeline(&root, workspace_id, &edit)?
             };
             let check = renderer.render_format(
@@ -1382,6 +1385,7 @@ impl WorkspaceStore {
             effects: crate::picture_effects::read(edit),
             timings: crate::cut_timing::read(edit),
             layers: crate::cut_layers::read(edit),
+            overlays: crate::video_overlays::read(edit),
         })
     }
 
@@ -2040,13 +2044,16 @@ impl ActiveRender<'_> {
             ))
         };
         let groups = plan.as_ref().map(|plan| plan.groups()).unwrap_or_default();
+        let overlaid = !sounds.overlays.is_empty();
         let joined_again = |job: usize| groups.iter().any(|group| group.contains(&job));
         let render_cut = |index: usize, check: crate::parallel_render::Check<'_>| {
             let clip = &clips[index];
-            let smooth = jobs
-                .iter()
-                .position(|(kind, _)| *kind == PartKind::Cut(index))
-                .is_some_and(joined_again);
+            // A cut drawn over again for the video's overlays is compressed once, then.
+            let smooth = overlaid
+                || jobs
+                    .iter()
+                    .position(|(kind, _)| *kind == PartKind::Cut(index))
+                    .is_some_and(joined_again);
             let filename = format!("clip-{id}-{index}.mov");
             let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
             command.args([
@@ -2514,7 +2521,7 @@ impl ActiveRender<'_> {
                             },
                         };
                         let threads = crate::render_memory::budget().encode_threads.to_string();
-                        let encode: Vec<String> = [
+                        let mut encode: Vec<String> = [
                             "-c:v",
                             "libx264",
                             "-threads",
@@ -2524,6 +2531,9 @@ impl ActiveRender<'_> {
                         ]
                         .map(String::from)
                         .to_vec();
+                        if overlaid {
+                            encode.extend(["-crf".to_owned(), "12".to_owned()]);
+                        }
                         let output = format!("group-{id}-{number}.mov");
                         crate::scene_transitions::join_footage(
                             scratch,
@@ -2633,6 +2643,18 @@ impl ActiveRender<'_> {
             .filter(|plan| plan.fade_in > 0.0 || plan.fade_out > 0.0)
         {
             self.fade_sound(&output, plan.fade_in, plan.fade_out, parts.iter().sum())?;
+        }
+        if overlaid {
+            self.draw_overlays(
+                root,
+                scratch,
+                &output,
+                (&parts, &kinds, &inserts),
+                &footage,
+                sounds,
+                (*width, *height, pixel_format),
+                fonts.colors().first().map(String::as_str),
+            )?;
         }
         let mut check = self.check_render(&output, &parts, &kinds)?;
         check.sound_shifts = check
@@ -2748,6 +2770,96 @@ impl ActiveRender<'_> {
 
     /// Fades `video`'s sound in over its first `fade_in` seconds and out over its last `fade_out`,
     /// in step with its picture fading from and to black.
+    /// Draws the edit's video-wide overlays over the finished `video` on its own timeline,
+    /// copying its sound.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_overlays(
+        &self,
+        root: &Path,
+        scratch: &Path,
+        video: &Path,
+        (parts, kinds, inserts): (&[f64], &[PartKind], &[usize]),
+        clips: &[(i64, u32, u32)],
+        sounds: &EditTimeline,
+        (width, height, pixel_format): (u32, u32, &str),
+        brand_color: Option<&str>,
+    ) -> Result<(), Box<dyn Error>> {
+        let overlays = &sounds.overlays;
+        let mut at = 0.0;
+        let timeline: Vec<RenderedPart> = kinds
+            .iter()
+            .zip(parts)
+            .map(|(&kind, &length)| {
+                let start = at;
+                at += length;
+                RenderedPart {
+                    kind,
+                    start,
+                    end: at,
+                }
+            })
+            .collect();
+        let layout = crate::soundtrack::Layout {
+            parts: &timeline,
+            inserts,
+            cuts: &sounds.cuts,
+            clips,
+        };
+        let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        command.args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-i",
+        ]);
+        let staged = video.with_extension("plain.mp4");
+        fs::rename(video, &staged).io_step("Moving a file")?;
+        command.arg(&staged);
+        let mut logo = None;
+        if let Some(chosen) = &overlays.logo {
+            let path = dunce::canonicalize(asset_path(root, self.workspace_id, chosen.asset_id))
+                .io_step("Finding the logo image")?;
+            let size = crate::cut_layers::picture_size(&path)?;
+            command
+                .args(["-loop", "1", "-framerate", "30", "-i"])
+                .arg(&path);
+            logo = Some((1, size));
+        }
+        let font = crate::motion_spec::font_name(
+            crate::brand_fonts::FontRole::Heading,
+            crate::brand_fonts::FontWeight::Bold,
+        );
+        let drawing = crate::video_overlays::Drawing {
+            logo,
+            font: &font,
+            brand_color,
+        };
+        let graph = crate::video_overlays::graph(overlays, &layout, (width, height), &drawing);
+        let threads = crate::render_memory::budget().encode_threads.to_string();
+        command
+            .args(crate::motion_spec::graph_argument(
+                scratch, "overlays", graph,
+            )?)
+            .args(["-map", "[video]", "-map", "0:a:0?", "-c:a", "copy"])
+            .args([
+                "-c:v",
+                "libx264",
+                "-threads",
+                &threads,
+                "-pix_fmt",
+                pixel_format,
+            ])
+            .args(["-frames:v", &format!("{:.0}", at * 30.0)])
+            .args(["-movflags", "+faststart", "-y"])
+            .arg(video)
+            .current_dir(scratch);
+        let made = self.run(&mut command, "drawing the video's overlays");
+        let _ = fs::remove_file(&staged);
+        made
+    }
+
     fn fade_sound(
         &self,
         video: &Path,
@@ -3928,6 +4040,133 @@ mod tests {
                 "silent at {at} s"
             );
         }
+    }
+
+    #[test]
+    fn video_overlays_keep_a_logo_run_a_progress_bar_and_count_down() {
+        use serde_json::json;
+        if without_ffmpeg("video overlay") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("halves.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=360x640:r=30:d=7",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=180x640:r=30:d=7",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=7:sample_rate=48000",
+                "-filter_complex",
+                "[0:v][1:v]overlay=180:0[v]",
+                "-map",
+                "[v]",
+                "-map",
+                "2:a",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        let logo = dir.path().join("logo.png");
+        assert!(make_media(
+            &logo,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=magenta:s=400x300",
+                "-frames:v",
+                "1",
+                "-y"
+            ],
+        ));
+        let edit = |ids: &[i64]| {
+            json!({
+                "summary": "Cut",
+                "cuts": [
+                    {"asset_id": ids[0], "start_ms": 500, "end_ms": 4500,
+                     "framing": {"fill": true, "x": 500, "y": 500}},
+                    {"asset_id": ids[0], "start_ms": 4500, "end_ms": 6500,
+                     "framing": {"fill": true, "x": 500, "y": 500}},
+                ],
+                "animations": [], "motion_inserts": [], "motion_overlays": [],
+                "video_overlays": {
+                    "logo": {"asset_id": ids[1], "spot": "bottom_right", "size": 200,
+                             "opacity": 100,
+                             "from": {"of": "cut", "index": 1, "edge": "start"}},
+                    "progress": {"edge": "bottom", "color": "#00FF00", "thickness": 20},
+                    "countdowns": [{"at": {"of": "cut", "index": 1, "edge": "start",
+                                           "offset_ms": -2000},
+                                    "seconds": 2, "spot": "centre", "size": 300}],
+                },
+            })
+        };
+        let video = render_footage_edit(&dir.path().join("overlaid"), &[&footage, &logo], edit);
+        let length = crate::source_transcripts::media_duration(&video).unwrap();
+        assert!((length - 6.0).abs() < 0.1, "{length}");
+        // The sound is kept.
+        let streams = crate::quiet_command(crate::media_tools::ffprobe())
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&video)
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&streams.stdout).contains("audio"));
+        // The logo, 80 by 60 pixels 16 from the corner, appears with the second cut.
+        assert!(near(&pixel_at(&video, 2.0, (0.861, 0.936)), [0, 0, 255]));
+        let shown = pixel_at(&video, 5.0, (0.861, 0.936));
+        assert!(near(&shown, [255, 0, 255]), "{shown:?}");
+        // The bar fills along the bottom as the video plays.
+        let bar = |at: f64, x: f64| pixel_at(&video, at, (x, 0.995));
+        assert!(near(&bar(1.0, 0.05), [0, 255, 0]), "{:?}", bar(1.0, 0.05));
+        assert!(near(&bar(1.0, 0.3), [255, 0, 0]), "{:?}", bar(1.0, 0.3));
+        assert!(near(&bar(5.5, 0.85), [0, 255, 0]), "{:?}", bar(5.5, 0.85));
+        // The countdown draws in the middle only in the two seconds before the second cut.
+        let middle = |at: f64| -> Vec<u8> {
+            crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-ss", &format!("{at:.3}"), "-i"])
+                .arg(&video)
+                .args([
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    "crop=iw*0.4:ih*0.2:iw*0.3:ih*0.4,scale=1:1",
+                ])
+                .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let plain = middle(1.0);
+        let counting = middle(3.0);
+        let after = middle(4.5);
+        let distance = |a: &[u8], b: &[u8]| {
+            a.iter()
+                .zip(b)
+                .map(|(a, b)| (i32::from(*a) - i32::from(*b)).abs())
+                .sum::<i32>()
+        };
+        assert!(distance(&plain, &counting) > 30, "{plain:?} {counting:?}");
+        assert!(distance(&plain, &after) < 15, "{plain:?} {after:?}");
     }
 
     #[test]

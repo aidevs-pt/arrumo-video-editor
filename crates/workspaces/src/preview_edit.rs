@@ -1226,6 +1226,7 @@ impl WorkspaceStore {
                         }))
                         .collect::<Vec<_>>(),
                     "soundtrack": crate::soundtrack::for_agent(&result.result),
+                    "videoOverlays": crate::video_overlays::for_agent(&result.result),
                     "soundShifts": crate::sound_joins::for_agent(&result.result),
                     "footageAudio": result.result["footage_audio"],
                     "decision": result.decision,
@@ -1444,6 +1445,8 @@ impl WorkspaceStore {
         if !layer_clips.is_empty() || !image_ids.is_empty() {
             prompt.push_str(crate::cut_layers::GUIDE);
         }
+        schema = crate::video_overlays::with_schema(schema, &image_ids);
+        prompt.push_str(crate::video_overlays::GUIDE);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
@@ -1557,6 +1560,7 @@ impl WorkspaceStore {
             &inserts,
             &[],
         );
+        crate::video_overlays::place(&mut edit, &answer, &image_ids, &origins, &inserts);
         place_music(&mut edit, &answer, &track_ids);
         let sound = self.choose_footage_audio(
             database,
