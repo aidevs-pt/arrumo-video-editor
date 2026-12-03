@@ -83,11 +83,6 @@ mod tests {
             .set_workspace_context(workspace.id, "Changed context")
             .unwrap();
 
-        let restored = WorkspaceStore::open(&destination).unwrap();
-        assert_eq!(
-            restored.workspace_context(workspace.id).unwrap().as_deref(),
-            Some("Captured context")
-        );
         let original_bytes = std::fs::read(&destination).unwrap();
         assert_eq!(snapshot.byte_length, original_bytes.len() as u64);
         assert_eq!(
@@ -100,6 +95,12 @@ mod tests {
         assert_eq!(
             store.workspace_context(workspace.id).unwrap().as_deref(),
             Some("Changed context")
+        );
+        // Opening it switches the copy to write-ahead logging, so this comes after the byte checks.
+        let restored = WorkspaceStore::open(&destination).unwrap();
+        assert_eq!(
+            restored.workspace_context(workspace.id).unwrap().as_deref(),
+            Some("Captured context")
         );
     }
 }

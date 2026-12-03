@@ -36,11 +36,11 @@ impl WorkspaceStore {
         &self,
         request: &PluginActionJobRequest,
     ) -> io::Result<PluginActionJob> {
-        let input = serde_json::to_string(&request.input).map_err(|_| job_error())?;
+        let input = serde_json::to_string(&request.input).map_err(job_error)?;
         let envelope = serde_json::to_vec(&serde_json::json!({
             "action": request.action_id, "input": request.input,
         }))
-        .map_err(|_| job_error())?;
+        .map_err(job_error)?;
         if envelope.len() > MAX_PLUGIN_IO_BYTES {
             return Err(io::Error::other(
                 "Plugin job input exceeds the action limit",
@@ -52,7 +52,7 @@ impl WorkspaceStore {
             .map_err(|_| io::Error::other("Invalid plugin job ID"))?;
         let id = job_id.to_string();
         let transaction = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)
-            .map_err(|_| job_error())?;
+            .map_err(job_error)?;
         let existing: Option<bool> = transaction
             .query_row(
                 "SELECT workspace_id IS ?2 AND plugin_id = ?3 AND action_id = ?4
@@ -68,7 +68,7 @@ impl WorkspaceStore {
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|_| job_error())?;
+            .map_err(job_error)?;
         if let Some(same) = existing {
             if !same {
                 return Err(io::Error::other(
@@ -92,8 +92,8 @@ impl WorkspaceStore {
             "INSERT INTO plugin_action_jobs(id, workspace_id, plugin_id, action_id, package_sha256, input)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![id, request.workspace_id, request.plugin_id, request.action_id, request.package_sha256, input],
-        ).map_err(|_| job_error())?;
-        transaction.commit().map_err(|_| job_error())?;
+        ).map_err(job_error)?;
+        transaction.commit().map_err(job_error)?;
         self.plugin_action_job(request.workspace_id, job_id)
     }
 
@@ -107,7 +107,7 @@ impl WorkspaceStore {
              FROM plugin_action_jobs WHERE id = ?1 AND workspace_id IS ?2",
             params![id.to_string(), workspace_id],
             read_job,
-        ).map_err(|_| job_error())
+        ).map_err(job_error)
     }
 
     pub fn list_plugin_action_jobs(
@@ -117,12 +117,12 @@ impl WorkspaceStore {
         let mut query = self.0.prepare(
             "SELECT id, workspace_id, plugin_id, action_id, package_sha256, state, attempt, result
              FROM plugin_action_jobs WHERE workspace_id IS ?1 ORDER BY created_at DESC, rowid DESC LIMIT 10",
-        ).map_err(|_| job_error())?;
+        ).map_err(job_error)?;
         query
             .query_map([workspace_id], read_job)
-            .map_err(|_| job_error())?
+            .map_err(job_error)?
             .collect::<rusqlite::Result<_>>()
-            .map_err(|_| job_error())
+            .map_err(job_error)
     }
 
     pub fn process_next_plugin_action_job(&self) -> io::Result<Option<PluginActionJob>> {
@@ -145,6 +145,21 @@ impl WorkspaceStore {
         id: Option<Uuid>,
         workspace_id: Option<i64>,
     ) -> io::Result<Option<PluginActionJob>> {
+        // The worker polls twice a second; reading first keeps it from taking the write lock
+        // when nothing is waiting.
+        let waiting: bool = self
+            .0
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM plugin_action_jobs
+                 WHERE (?1 IS NULL OR (id = ?1 AND workspace_id IS ?2))
+                     AND (state = 'queued' OR (state = 'running' AND lease_until <= unixepoch())))",
+                params![id.map(|id| id.to_string()), workspace_id],
+                |row| row.get(0),
+            )
+            .map_err(job_error)?;
+        if !waiting {
+            return Ok(None);
+        }
         let claim = self
             .0
             .query_row(
@@ -171,13 +186,13 @@ impl WorkspaceStore {
                 },
             )
             .optional()
-            .map_err(|_| job_error())?;
+            .map_err(job_error)?;
         let Some((id, workspace_id, plugin, action, digest, input, attempt)) = claim else {
             return Ok(None);
         };
-        let input = serde_json::from_str::<Value>(&input).map_err(|_| job_error())?;
+        let input = serde_json::from_str::<Value>(&input).map_err(job_error)?;
         let (state, result) = match self.invoke_reviewed_plugin_action(&plugin, &action, &digest, workspace_id, &input) {
-                Ok(result) => ("completed", serde_json::to_string(&result).map_err(|_| job_error())?),
+                Ok(result) => ("completed", serde_json::to_string(&result).map_err(job_error)?),
                 Err(_) => ("failed", serde_json::json!({"error": "Plugin action could not run for the reviewed package"}).to_string()),
             };
         self.0
@@ -186,8 +201,8 @@ impl WorkspaceStore {
                  WHERE id = ?1 AND workspace_id IS ?2 AND attempt = ?3 AND state = 'running'",
                 params![id, workspace_id, attempt, state, result],
             )
-            .map_err(|_| job_error())?;
-        let id = id.parse().map_err(|_| job_error())?;
+            .map_err(job_error)?;
+        let id = id.parse().map_err(job_error)?;
         self.plugin_action_job(workspace_id, id).map(Some)
     }
 }
@@ -208,8 +223,24 @@ fn read_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<PluginActionJob> {
     })
 }
 
-fn job_error() -> io::Error {
-    io::Error::other("Could not access plugin action job")
+#[derive(Debug)]
+struct JobError(Option<Box<dyn std::error::Error + Send + Sync>>);
+
+impl std::fmt::Display for JobError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Could not access plugin action job")
+    }
+}
+
+impl std::error::Error for JobError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.as_deref().map(|cause| cause as _)
+    }
+}
+
+/// Keeps the cause as the source, so crash reports show it while messages stay generic.
+fn job_error(cause: impl std::error::Error + Send + Sync + 'static) -> io::Error {
+    io::Error::other(JobError(Some(Box::new(cause))))
 }
 
 #[cfg(test)]
@@ -217,6 +248,45 @@ mod tests {
     use std::{sync::Barrier, thread};
 
     use super::*;
+
+    #[test]
+    fn workers_open_and_poll_past_a_writer_and_busy_claims_keep_their_cause() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("workspaces.sqlite");
+        let store = WorkspaceStore::open(&database).unwrap();
+        let journal: String = store
+            .0
+            .pragma_query_value(None, "journal_mode", |row| row.get(0))
+            .unwrap();
+        assert_eq!(journal, "wal");
+        store.0.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let writer = rusqlite::Connection::open(&database).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let started = std::time::Instant::now();
+        WorkspaceStore::open(&database).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "an up-to-date database opens without waiting for the writer"
+        );
+
+        assert!(store.process_next_plugin_action_job().unwrap().is_none());
+
+        writer.execute_batch("COMMIT").unwrap();
+        store
+            .0
+            .execute(
+                "INSERT INTO plugin_action_jobs (id, plugin_id, action_id, package_sha256, input)
+             VALUES (?1, 'missing-plugin', 'example', ?2, '{}')",
+                params![Uuid::new_v4().to_string(), "0".repeat(64)],
+            )
+            .unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let Err(error) = store.process_next_plugin_action_job() else {
+            panic!("a claim must wait for the writer");
+        };
+        assert_eq!(error.to_string(), "Could not access plugin action job");
+        assert!(crate::is_database_busy(&error));
+    }
 
     #[test]
     fn workers_claim_one_attempt_and_recover_only_expired_leases() {

@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use arrumo_workspaces::WorkspaceStore;
@@ -143,30 +143,25 @@ impl DesktopJobWorkers {
         let stopped = Arc::clone(&self.0);
         let worker = name.to_owned();
         thread::Builder::new().name(name.into()).spawn(move || {
-            // Workers retry every few seconds, so each failure is reported once, until it changes.
-            let mut last_failure = String::new();
-            let mut failed = |error: &(dyn Error + 'static)| {
-                let chain = arrumo_workspaces::error_chain(error);
-                if chain != last_failure {
-                    arrumo_workspaces::report_error("background", error, &[("worker", &worker)]);
-                    last_failure = chain;
-                }
-            };
+            let mut failures = Failures::default();
             while !stopped.load(Ordering::Relaxed) {
                 match WorkspaceStore::open(&database) {
                     Ok(store) => {
                         while !stopped.load(Ordering::Relaxed) {
                             match process(&store) {
-                                Ok(true) => {}
-                                Ok(false) => thread::sleep(idle_delay),
+                                Ok(true) => failures.busy_since = None,
+                                Ok(false) => {
+                                    failures.busy_since = None;
+                                    thread::sleep(idle_delay);
+                                }
                                 Err(error) => {
-                                    failed(&*error);
+                                    failures.report(&worker, &*error);
                                     break;
                                 }
                             }
                         }
                     }
-                    Err(error) => failed(&error),
+                    Err(error) => failures.report(&worker, &error),
                 }
                 if !stopped.load(Ordering::Relaxed) {
                     thread::sleep(Duration::from_secs(2));
@@ -178,6 +173,34 @@ impl DesktopJobWorkers {
 
     pub fn stop(&self) {
         self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Workers retry every few seconds, so each failure is reported once, until it changes. Another
+/// connection holding the database is reported only when it lasts, since the retry clears it.
+#[derive(Default)]
+struct Failures {
+    last: String,
+    busy_since: Option<Instant>,
+}
+
+impl Failures {
+    const BUSY_GRACE: Duration = Duration::from_secs(60);
+
+    fn report(&mut self, worker: &str, error: &(dyn Error + 'static)) {
+        if arrumo_workspaces::is_database_busy(error) {
+            let since = *self.busy_since.get_or_insert_with(Instant::now);
+            if since.elapsed() < Self::BUSY_GRACE {
+                return;
+            }
+        } else {
+            self.busy_since = None;
+        }
+        let chain = arrumo_workspaces::error_chain(error);
+        if chain != self.last {
+            arrumo_workspaces::report_error("background", error, &[("worker", worker)]);
+            self.last = chain;
+        }
     }
 }
 

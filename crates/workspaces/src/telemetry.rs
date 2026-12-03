@@ -434,6 +434,23 @@ pub fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
     lines.join("\n")
 }
 
+/// Whether the error, or one of its causes, is SQLite waiting on another connection's lock.
+pub fn is_database_busy(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut current = Some(error);
+    while let Some(error) = current {
+        if let Some(error) = error.downcast_ref::<rusqlite::Error>()
+            && matches!(
+                error.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+            )
+        {
+            return true;
+        }
+        current = error.source();
+    }
+    false
+}
+
 /// Redacts every line of a longer text, such as an error chain or tool output.
 pub(crate) fn redact_lines(text: &str) -> String {
     text.lines()
