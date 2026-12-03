@@ -106,29 +106,8 @@ pub(crate) fn plan(
     let mut seconds = vec![0.0; parts.len().saturating_sub(1)];
     let mut kinds = vec![Transition::None; seconds.len()];
     for transition in &joins.transitions {
-        let into = match transition.into {
-            Into::Cut(index)
-                if cuts.get(index).is_some() && cuts.get(index) == clips.get(index) =>
-            {
-                parts
-                    .iter()
-                    .position(|(kind, _)| *kind == PartKind::Cut(index))
-            }
-            Into::Cut(_) => None,
-            Into::Insert(number) => inserts.get(number).and_then(|&before| {
-                let nth = inserts[..number]
-                    .iter()
-                    .filter(|&&other| other == before)
-                    .count();
-                parts
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, (kind, _))| *kind == PartKind::Insert { before_cut: before })
-                    .nth(nth)
-                    .map(|(at, _)| at)
-            }),
-        };
-        let Some(at) = into.filter(|&at| at > 0) else {
+        let Some(at) = part_at(transition.into, parts, inserts, cuts, clips).filter(|&at| at > 0)
+        else {
             continue;
         };
         let wanted = transition
@@ -165,6 +144,36 @@ pub(crate) fn plan(
         kinds,
         fade_in: edge(joins.fade_in_ms, parts.first()),
         fade_out: edge(joins.fade_out_ms, parts.last()),
+    }
+}
+
+/// Where in `parts` the part `into` names plays, unless it is a cut this format plays differently.
+pub(crate) fn part_at(
+    into: Into,
+    parts: &[(PartKind, f64)],
+    inserts: &[usize],
+    cuts: &[Footage],
+    clips: &[Footage],
+) -> Option<usize> {
+    match into {
+        Into::Cut(index) if cuts.get(index).is_some() && cuts.get(index) == clips.get(index) => {
+            parts
+                .iter()
+                .position(|(kind, _)| *kind == PartKind::Cut(index))
+        }
+        Into::Cut(_) => None,
+        Into::Insert(number) => inserts.get(number).and_then(|&before| {
+            let nth = inserts[..number]
+                .iter()
+                .filter(|&&other| other == before)
+                .count();
+            parts
+                .iter()
+                .enumerate()
+                .filter(|(_, (kind, _))| *kind == PartKind::Insert { before_cut: before })
+                .nth(nth)
+                .map(|(at, _)| at)
+        }),
     }
 }
 
