@@ -986,26 +986,30 @@ mod tests {
 
     #[test]
     fn secrets_never_reach_a_report() {
-        let text = "error sending request for url (https://generativelanguage.googleapis.com/v1/models?key=AIzaSyA1234567890abcdefghijklmnopqrstu&alt=sse)\n\
-            Authorization: Bearer abcdefghijklmnop1234\n\
-            {\"api_key\": \"sk-proj-abcdefghijklmnopqrstuv\", \"model\": \"tts\"}\n\
-            xi-api-key: 0123456789abcdef0123\n\
-            https://ana:hunter22@example.com/feed and sk-ant-api03-abcdefghijklmnop";
-        let masked = mask_report_text(text);
-        for secret in [
-            "AIzaSyA1234567890",
-            "abcdefghijklmnop1234",
-            "sk-proj-abc",
-            "0123456789abcdef0123",
-            "hunter22",
-            "sk-ant-api03",
-        ] {
-            assert!(!masked.contains(secret), "{secret} leaked in {masked}");
-        }
-        assert!(
-            masked.contains("alt=sse"),
-            "other parameters stay: {masked}"
+        // Made-up secrets, built here so no key-shaped text sits in the source.
+        let filler = |length: usize| "x7".repeat(length / 2);
+        let secrets = [
+            format!("AIza{}", filler(36)),
+            filler(20),
+            format!("sk-proj-{}", filler(22)),
+            filler(20),
+            filler(8),
+            format!("sk-ant-api03-{}", filler(16)),
+        ];
+        let text = format!(
+            "error sending request for url (https://generativelanguage.googleapis.com/v1/models?key={}&alt=sse)\n\
+             Authorization: Bearer {}\n\
+             {{\"api_key\": \"{}\", \"model\": \"tts\"}}\n\
+             xi-api-key: {}\n\
+             https://ana:{}@example.com/feed and {}",
+            secrets[0], secrets[1], secrets[2], secrets[3], secrets[4], secrets[5]
         );
+        let masked = mask_report_text(&text);
+        for (index, secret) in secrets.iter().enumerate() {
+            // Names only which secret leaked, so a failing test never prints it.
+            assert!(!masked.contains(secret.as_str()), "secret {index} leaked");
+        }
+        assert!(masked.contains("alt=sse"));
         assert!(masked.contains("\"model\": \"tts\""));
     }
 
