@@ -9,6 +9,7 @@ mod agent_connect;
 mod app_presence;
 mod lease_keeper;
 mod quiet_process;
+mod reported;
 mod revision_media;
 pub(crate) use quiet_process::{IoStep, Launch, Step, quiet_command};
 mod agent_explore;
@@ -225,6 +226,7 @@ pub use profile_formats::{DimensionOverrides, ProfileFormat};
 pub use profile_organization::{AssetProfileShare, MAX_PROFILE_DESCRIPTION, ProfileAsset};
 pub use provider_preferences::{CapabilityProvider, ProviderPreferences};
 pub use render_memory::{RenderMemory, RenderMemorySettings};
+pub use reported::{Failed, OrReport, because, refused};
 pub use source_pages::SourceProblem;
 pub use speech_synthesis::SpeechProviderStatus;
 pub use subtitle_revisions::{SubtitleRevision, read_subtitle_file};
@@ -234,11 +236,12 @@ pub use supplemental_review::{
     SupplementalRevisionRequest,
 };
 pub use telemetry::{
-    Diagnostics, FailureReport, Handled, PrivacySettings, Timing, TimingEnd, allow_crash_reports,
-    already_handled, crash_dsn, crash_report_id, crash_reports_allowed, error_chain,
-    install_crash_reporter, is_database_busy, mask_report_text, redact_report_text, report_error,
-    report_failure, report_failure_with, set_diagnostics, set_failure_sink, set_usage_sink,
-    time_step, usage_data_allowed, usage_key, warn,
+    Diagnostics, FailureReport, Handled, PrivacySettings, ReportedError, Timing, TimingEnd,
+    allow_crash_reports, already_handled, crash_dsn, crash_report_id, crash_reports_allowed,
+    error_chain, flush_reports, install_crash_reporter, is_database_busy, mask_report_text,
+    mask_secrets, redact_report_text, report_error, report_failure, report_failure_with,
+    set_diagnostics, set_failure_sink, set_usage_sink, start_headless_reports, time_step,
+    usage_data_allowed, usage_key, warn,
 };
 pub use transcription::{ProviderTranscript, Transcript, TranscriptWord};
 pub use video_drafts::{DraftSettings, VideoDraft};

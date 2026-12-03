@@ -272,6 +272,13 @@ fn with_database(
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let result = run();
+    // A failure reported on the way out still needs to leave before the process ends.
+    arrumo_workspaces::flush_reports(std::time::Duration::from_secs(3));
+    result
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
     if env::var_os(arrumo_workspaces::AGENT_RUN_MARK).is_some() {
         return Err(
             "Arrumo's own agent runs can't drive Arrumo. Use the review screens in the app".into(),
@@ -290,6 +297,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         {
             *database = folder.join(name).into_os_string();
         }
+    }
+    if let Some(database) = arguments.first() {
+        arrumo_workspaces::start_headless_reports(Path::new(database));
     }
     // Runs only advance while the app runs: start it for commands that move one.
     if let [database, command, ..] = arguments.as_slice()

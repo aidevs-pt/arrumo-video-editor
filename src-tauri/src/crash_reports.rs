@@ -1,10 +1,10 @@
 //! Crash and error reports through Sentry, for Rust panics and errors and for the web frontend,
 //! plus step timings and warnings ([`SentryDiagnostics`]). Builds without `ARRUMO_CRASH_DSN` start
 //! nothing. Reports are dropped while the creator has crash reports turned off, timings and
-//! warnings while usage data is off. Reports keep whole errors and program output, with the home
-//! folder written as `~`, and no user or machine name or breadcrumbs; their only ID is a random
-//! one of their own, never the usage install ID. Native crash dumps are not
-//! collected: they hold raw memory that could include the creator's content.
+//! warnings while usage data is off. Reports keep whole errors and program output, with secrets
+//! written as `[secret]` and the home folder as `~`, and no user or machine name or breadcrumbs;
+//! their only ID is a random one of their own, never the usage install ID. Native crash dumps are
+//! not collected: they hold raw memory that could include the creator's content.
 
 use std::{borrow::Cow, path::Path, sync::Arc, time::Duration};
 
@@ -68,13 +68,69 @@ fn options() -> sentry::ClientOptions {
     options
 }
 
+/// Sends a handled failure as an error event: its chain as linked exceptions, innermost first,
+/// with the reporting code's stack on the outermost one; short details as searchable tags and
+/// the rest, such as program output, in a `failure` context.
+pub fn send_failure(report: &arrumo_workspaces::FailureReport<'_>) {
+    let mut event = failure_event(report);
+    if let Some(outer) = event.exception.values.last_mut() {
+        outer.stacktrace = sentry::integrations::backtrace::current_stacktrace();
+    }
+    sentry::capture_event(event);
+}
+
+fn failure_event(
+    report: &arrumo_workspaces::FailureReport<'_>,
+) -> sentry::protocol::Event<'static> {
+    use sentry::protocol::{Context, Event, Exception, Level, Mechanism};
+    let mut event = Event {
+        level: Level::Error,
+        message: Some(report.title.clone()),
+        fingerprint: report.fingerprint.iter().cloned().map(Cow::Owned).collect(),
+        ..Default::default()
+    };
+    event.tags.insert("area".to_owned(), report.area.to_owned());
+    let mut failure = std::collections::BTreeMap::new();
+    for (key, value) in &report.details {
+        if value.len() <= 64 && !value.contains('\n') {
+            event.tags.insert((*key).to_owned(), value.clone());
+        } else {
+            failure.insert((*key).to_owned(), Value::from(value.clone()));
+        }
+    }
+    if !failure.is_empty() {
+        event
+            .contexts
+            .insert("failure".to_owned(), Context::Other(failure));
+    }
+    event.exception.values = report
+        .errors
+        .iter()
+        .map(|error| Exception {
+            ty: error.kind.clone(),
+            value: Some(error.message.clone()),
+            ..Default::default()
+        })
+        .collect();
+    if let Some(outer) = event.exception.values.last_mut() {
+        outer.mechanism = Some(Mechanism {
+            ty: "arrumo.failure".to_owned(),
+            handled: Some(true),
+            ..Default::default()
+        });
+    }
+    event
+}
+
 /// The address reports give in place of the sender's, so the crash service has none to locate.
 const NO_ADDRESS: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED);
 
 /// The contexts a report keeps: the app, its WebView, the computer's type, processor and memory,
 /// and the operating system. The trace context is left out so a report cannot be joined to the
 /// usage data of the same step.
-const KEPT_CONTEXTS: &[&str] = &["app", "browser", "device", "os", "runtime", "rust"];
+const KEPT_CONTEXTS: &[&str] = &[
+    "app", "browser", "device", "os", "runtime", "rust", "failure",
+];
 const KEPT_DEVICE: &[&str] = &[
     "type",
     "family",
@@ -434,6 +490,55 @@ mod tests {
 {"type":"attachment","length":5,"filename":"notes.txt"}
 hello
 "#;
+
+    #[test]
+    fn failures_arrive_as_linked_exceptions_with_their_context() {
+        let report = arrumo_workspaces::FailureReport {
+            area: "command",
+            title: "Could not save the subtitles: permission denied".to_owned(),
+            details: vec![
+                ("command", "subtitle_revision_save_failed".to_owned()),
+                (
+                    "cause",
+                    "Could not save the subtitles\npermission denied".to_owned(),
+                ),
+            ],
+            fingerprint: vec![
+                "command".to_owned(),
+                "subtitle_revision_save_failed".to_owned(),
+            ],
+            errors: vec![
+                arrumo_workspaces::ReportedError {
+                    kind: "Os".to_owned(),
+                    message: "permission denied".to_owned(),
+                },
+                arrumo_workspaces::ReportedError {
+                    kind: "std::io::Error".to_owned(),
+                    message: "Could not save the subtitles".to_owned(),
+                },
+            ],
+        };
+        let mut event = failure_event(&report);
+        scrub(&mut event);
+        let types: Vec<&str> = event
+            .exception
+            .values
+            .iter()
+            .map(|e| e.ty.as_str())
+            .collect();
+        assert_eq!(types, ["Os", "std::io::Error"], "innermost first");
+        let outer = event.exception.values.last().unwrap();
+        assert_eq!(outer.mechanism.as_ref().unwrap().handled, Some(true));
+        assert_eq!(event.tags["command"], "subtitle_revision_save_failed");
+        assert_eq!(event.fingerprint.len(), 2);
+        let Some(sentry::protocol::Context::Other(failure)) = event.contexts.get("failure") else {
+            panic!("the failure context survives scrubbing");
+        };
+        assert_eq!(
+            failure["cause"],
+            Value::from("Could not save the subtitles\npermission denied")
+        );
+    }
 
     fn events(bytes: &[u8]) -> Vec<Value> {
         let text = std::str::from_utf8(bytes).unwrap();

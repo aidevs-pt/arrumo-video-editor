@@ -1966,25 +1966,7 @@ fn main() {
             }
             if arrumo_workspaces::crash_dsn().is_some() {
                 arrumo_workspaces::set_diagnostics(crash_reports::SentryDiagnostics);
-                arrumo_workspaces::set_failure_sink(|report| {
-                    sentry::with_scope(
-                        |scope| {
-                            scope.set_tag("area", report.area);
-                            let fingerprint: Vec<&str> =
-                                report.fingerprint.iter().map(String::as_str).collect();
-                            scope.set_fingerprint(Some(&fingerprint));
-                            for (key, value) in &report.details {
-                                // Short values can be searched as tags; longer ones read as data.
-                                if value.len() <= 64 && !value.contains('\n') {
-                                    scope.set_tag(key, value);
-                                } else {
-                                    scope.set_extra(key, value.clone().into());
-                                }
-                            }
-                        },
-                        || sentry::capture_message(&report.title, sentry::Level::Error),
-                    );
-                });
+                arrumo_workspaces::set_failure_sink(crash_reports::send_failure);
             }
             if arrumo_workspaces::usage_key().is_some() {
                 use tauri_plugin_aptabase::EventTracker;
