@@ -110,6 +110,13 @@ pub(crate) struct CutReplacement {
 const MIN_PIECE_SECONDS: f64 = 0.4;
 /// Pieces this close together in the video play as one stretch, without a join.
 const JOIN_GAP_SECONDS: f64 = 0.35;
+/// How far a piece's edge moves to reach the start or end of a phrase.
+const PHRASE_REACH_SECONDS: f64 = 1.5;
+/// A pause this long between words ends a phrase.
+const PHRASE_PAUSE_SECONDS: f64 = 0.35;
+/// Padding before a phrase's first word and after its last, as cuts keep around words.
+const PHRASE_LEAD_SECONDS: f64 = 0.05;
+const PHRASE_TAIL_SECONDS: f64 = 0.08;
 /// How much of the transcript a prompt carries.
 const TRANSCRIPT_CHARS: usize = 40_000;
 
@@ -202,6 +209,69 @@ impl MasterTimeline {
     }
 
     /// A piece whose edges leave the half-words the approved edit plays at its joins.
+    /// The quiet stretches between phrases on the master, from the end of one phrase's last
+    /// word to the start of the next one's first. A phrase ends with a sentence, at a pause, or
+    /// where one part of the video joins the next; the parts' own edges count as stretches too.
+    fn phrase_gaps(&self) -> Vec<(f64, f64)> {
+        let part_of = |time: f64| {
+            self.parts
+                .iter()
+                .position(|part| time >= part.start && time < part.end)
+        };
+        let mut gaps: Vec<(f64, f64)> = self
+            .parts
+            .iter()
+            .flat_map(|part| [(part.start, part.start), (part.end, part.end)])
+            .collect();
+        let Some(first) = self.words.first() else {
+            return gaps;
+        };
+        gaps.push((0.0, first.start));
+        for (index, word) in self.words.iter().enumerate() {
+            let Some(next) = self.words.get(index + 1) else {
+                gaps.push((word.end, self.duration));
+                break;
+            };
+            let sentence = word
+                .text
+                .trim_end_matches(['"', '\'', '”', '’', '»', ')'])
+                .ends_with(['.', '?', '!', '…', '。', '？', '！']);
+            if sentence
+                || next.start - word.end >= PHRASE_PAUSE_SECONDS
+                || part_of(next.start) != part_of(word.start)
+            {
+                gaps.push((word.end, next.start.max(word.end)));
+            }
+        }
+        gaps
+    }
+
+    /// A piece whose edges, where they fall in running speech, move to the nearest start and end
+    /// of a phrase within reach. Edges already between phrases stay.
+    fn on_phrases(&self, (start, end): (f64, f64)) -> (f64, f64) {
+        let gaps = self.phrase_gaps();
+        let quiet = |at: f64| gaps.iter().any(|&(from, to)| at >= from && at <= to);
+        let nearest = |at: f64, edge: &dyn Fn(f64, f64) -> f64| {
+            if quiet(at) {
+                return at;
+            }
+            gaps.iter()
+                .map(|&(from, to)| edge(from, to))
+                .filter(|moved| (moved - at).abs() <= PHRASE_REACH_SECONDS)
+                .min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()))
+                .unwrap_or(at)
+        };
+        let moved = (
+            nearest(start, &|from, to| (to - PHRASE_LEAD_SECONDS).max(from)),
+            nearest(end, &|from, to| (from + PHRASE_TAIL_SECONDS).min(to)),
+        );
+        if moved.1 - moved.0 >= MIN_SEGMENT_SECONDS {
+            moved
+        } else {
+            (start, end)
+        }
+    }
+
     fn past_fragments(&self, (mut start, mut end): (f64, f64)) -> (f64, f64) {
         for &(from, to) in &self.fragments {
             if start >= from - MIN_SEGMENT_SECONDS && start < to {
@@ -259,7 +329,8 @@ impl MasterTimeline {
                 ))
             })
             // Snapping pads a piece's first and last word, which must not reach into a card.
-            .flat_map(|(start, end)| {
+            .flat_map(|piece| {
+                let (start, end) = self.on_phrases(piece);
                 let snapped = crate::source_transcripts::snap_cut(&self.words, start, end);
                 self.without_cards(self.past_fragments(snapped))
             })
@@ -993,6 +1064,42 @@ mod tests {
     }
 
     #[test]
+    fn pieces_start_and_end_with_phrases_not_inside_running_speech() {
+        let mut timeline = plain(20.0);
+        timeline.words = vec![
+            word("más.", 5.64, 5.88),
+            word("Ahora,", 7.32, 7.42),
+            word("lo", 7.42, 7.48),
+            word("que", 7.5, 7.54),
+            word("no", 7.56, 7.6),
+            word("me", 7.64, 7.68),
+            word("gusta", 7.7, 7.86),
+            word("es", 7.88, 7.94),
+            word("eso,", 7.98, 8.12),
+            word("esa", 8.62, 8.74),
+            word("pieza", 8.78, 8.94),
+            word("de", 8.96, 9.02),
+            word("en", 9.04, 9.1),
+            word("medio.", 9.14, 9.36),
+            word("Bueno", 15.0, 15.3),
+        ];
+        // Ending in the 20 ms between "que" and "no" carries on to the pause after "eso,".
+        let tidy = timeline.tidy(&[(7.0, 7.56)]);
+        assert_eq!(tidy.len(), 1);
+        assert!((tidy[0].1 - 8.2).abs() < 1e-9, "{tidy:?}");
+        // Starting inside the sentence goes back to "Ahora,".
+        let tidy = timeline.tidy(&[(7.5, 9.5)]);
+        assert!((tidy[0].0 - 7.27).abs() < 1e-9, "{tidy:?}");
+        assert!(
+            (tidy[0].1 - 9.5).abs() < 1e-9,
+            "an edge in a pause stays: {tidy:?}"
+        );
+        // With no phrase edge within reach, only words are kept whole.
+        let tidy = timeline.tidy(&[(11.0, 13.0)]);
+        assert_eq!(tidy, vec![(11.0, 13.0)]);
+    }
+
+    #[test]
     fn transcript_lines_break_where_the_speech_jumps() {
         let part = |kind, start, end| RenderedPart { kind, start, end };
         let timeline = MasterTimeline {
@@ -1014,15 +1121,16 @@ mod tests {
     #[test]
     fn pieces_keep_whole_words_and_stay_out_of_cards() {
         let timeline = with_cards();
-        // Starts inside "Hello" (2.7–3.1), ends inside "cube" (6.9–7.4).
+        // Starts inside "Hello" (2.7–3.1), ends inside "cube" (6.9–7.4): the piece grows to the
+        // sentences they belong to.
         let tidy = timeline.tidy(&[(2.95, 7.0)]);
         assert_eq!(tidy.len(), 1);
         let (start, end) = tidy[0];
         assert!(
-            (3.1..=3.2).contains(&start),
-            "drops the half-heard word: {start}"
+            (start - 2.65).abs() < 1e-9,
+            "keeps all of \"Hello\": {start}"
         );
-        assert!(end <= 6.9, "drops the barely-started word: {end}");
+        assert!((end - 8.18).abs() < 1e-9, "finishes \"turns.\": {end}");
         // A piece that begins in the intro card and ends in the chapter card stays in the cut.
         assert_eq!(timeline.tidy(&[(1.0, 14.0)]), vec![(2.5, 12.5)]);
         // A piece running over the chapter card plays around it.
