@@ -375,15 +375,15 @@ pub(crate) fn guide(parts: Parts) -> &'static str {
 }
 
 /// Records the sounds the agent placed in `edit["soundtrack"]`, keeping offered audio and parts
-/// that exist. `cuts` maps the agent's cut numbers to the edit's (dropped cuts are missing),
-/// `inserts` its insert numbers to the edit's, and `scenes` counts a storyboard's scenes.
+/// that exist. `cuts` maps the agent's cut numbers to the edit's (dropped cuts are missing), and
+/// `inserts` and `scenes` its insert and scene numbers to the edit's.
 pub(crate) fn place(
     edit: &mut Value,
     answer: &Value,
     audio: &[i64],
     cuts: &[usize],
     inserts: &[Option<usize>],
-    scenes: usize,
+    scenes: &[Option<usize>],
 ) {
     let anchor = |value: &Value| -> Option<Value> {
         let index = value["index"].as_u64().map(|index| index as usize);
@@ -394,7 +394,7 @@ pub(crate) fn place(
                 cuts.iter().position(|&origin| Some(origin) == index)?,
             ),
             "animation" => ("insert", (*inserts.get(index?)?)?),
-            "scene" => ("scene", index.filter(|&index| index < scenes)?),
+            "scene" => ("scene", (*scenes.get(index?)?)?),
             _ => return None,
         };
         let edge = value["edge"]
@@ -633,11 +633,28 @@ mod tests {
                  "from": {"of": "video", "index": null, "edge": "start", "offsetSeconds": 0}},
                 {"assetId": 8, "role": "effect", "to": null, "fadeInSeconds": null, "fadeOutSeconds": null,
                  "from": {"of": "animation", "index": 1, "edge": "start", "offsetSeconds": 0}}]});
+        // A storyboard's scenes are renumbered when one cannot be drawn.
+        let mut board = json!({});
+        let scored = json!({"soundtrack": [
+            {"assetId": 7, "role": "featuredMusic", "to": null, "fadeInSeconds": null, "fadeOutSeconds": null,
+             "from": {"of": "scene", "index": 2, "edge": "start", "offsetSeconds": 0}},
+            {"assetId": 7, "role": "featuredMusic", "to": null, "fadeInSeconds": null, "fadeOutSeconds": null,
+             "from": {"of": "scene", "index": 1, "edge": "start", "offsetSeconds": 0}}]});
+        place(
+            &mut board,
+            &scored,
+            &[7],
+            &[],
+            &[],
+            &[Some(0), None, Some(1)],
+        );
+        assert_eq!(board["soundtrack"].as_array().unwrap().len(), 1);
+        assert_eq!(board["soundtrack"][0]["from"]["index"], json!(1));
         // As place_motion numbers them: the second insert names a missing animation.
         let inserts = [Some(0), None, Some(1)];
         let mut edit = json!({});
         // The agent's cut 1 was dropped, so its cut 2 is the edit's cut 1.
-        place(&mut edit, &answer, &[7, 8], &[0, 2], &inserts, 0);
+        place(&mut edit, &answer, &[7, 8], &[0, 2], &inserts, &[]);
         assert_eq!(
             edit["soundtrack"],
             json!([

@@ -3063,6 +3063,18 @@ mod tests {
         std::fs::create_dir_all(dir).unwrap();
         let database = dir.join("arrumo.db");
         let mut store = WorkspaceStore::open(&database).unwrap();
+        // STRESS_MEMORY and STRESS_EDGE render at a chosen level and preview size.
+        if let Ok(level) = std::env::var("STRESS_MEMORY") {
+            store
+                .set_render_memory(Some(serde_json::from_value(json!(level)).unwrap()))
+                .unwrap();
+        }
+        if let Some(edge) = std::env::var("STRESS_EDGE")
+            .ok()
+            .and_then(|edge| edge.parse().ok())
+        {
+            store.set_preview_max_edge(Some(edge)).unwrap();
+        }
         let workspace = store.create("Studio").unwrap().id;
         let root = crate::asset_root(&database);
         let ids: Vec<i64> = media
@@ -3221,9 +3233,12 @@ mod tests {
             {"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": 100},
             {"into": {"of": "cut", "index": 2}, "kind": "fade", "ms": 100}]);
         let soft = render_footage_edit(&dir.path().join("soft"), &[&footage], edit(soft, 0));
+        // Fades alone re-render only the first cut and the end card.
+        let plain_fades =
+            render_footage_edit(&dir.path().join("fades"), &[&footage], edit(json!([]), 500));
         let length =
             |video: &std::path::Path| crate::source_transcripts::media_duration(video).unwrap();
-        for video in [&smooth, &straight, &faded, &soft] {
+        for video in [&smooth, &straight, &faded, &soft, &plain_fades] {
             assert!((length(video) - 7.5).abs() < 0.1, "{}", length(video));
         }
         // The dissolve into the blue cut blends the red cut's next frames with the white frames
@@ -3272,6 +3287,19 @@ mod tests {
                 .stdout
         };
         assert_eq!(sound(&smooth), sound(&straight));
+        assert!(near(&pixel(&plain_fades, 0.0), [0, 0, 0]));
+        assert!(near(&pixel(&plain_fades, 7.45), [0, 0, 0]));
+        assert!(
+            near(&pixel(&plain_fades, 6.8), [255, 255, 0]),
+            "the card before its fade"
+        );
+        for at in [1.0, 2.05, 3.0, 5.0] {
+            assert_eq!(
+                pixel(&plain_fades, at),
+                pixel(&straight, at),
+                "untouched at {at} s"
+            );
+        }
         // Fades open and close on black, picture and sound together.
         assert!(
             near(&pixel(&faded, 0.0), [0, 0, 0]),
@@ -3287,6 +3315,73 @@ mod tests {
         // The loudest moment of the first 0.3 s is 60 % of the way up a half-second fade.
         assert!(band_level(&faded, 0.0, 400) < band_level(&smooth, 0.0, 400) - 3.0);
         assert!((band_level(&faded, 1.0, 400) - band_level(&smooth, 1.0, 400)).abs() < 1.0);
+    }
+
+    /// A dissolve at every join of a long edit, to measure memory at each level and check the
+    /// picture stays in step with the straight cut. STRESS_KEEP keeps both renders in a folder.
+    #[test]
+    #[ignore = "a stress run; run it under a memory cap"]
+    fn a_dissolve_at_every_join_stays_in_step() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        // STRESS_SOURCE reuses footage made beforehand, so making it is not measured.
+        let footage = std::env::var("STRESS_SOURCE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| dir.path().join("long.mp4"));
+        assert!(
+            footage.is_file()
+                || make_media(
+                    &footage,
+                    &[
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        "testsrc2=size=1920x1080:rate=30:duration=70",
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        "sine=f=440:d=70:sample_rate=48000",
+                        "-c:v",
+                        "libx264",
+                        "-preset",
+                        "veryfast",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-c:a",
+                        "aac",
+                        "-shortest",
+                        "-y",
+                    ],
+                )
+        );
+        let edit = |dissolves: bool| {
+            move |ids: &[i64]| {
+                let cuts: Vec<serde_json::Value> = (0..16)
+                    .map(|cut| json!({"asset_id": ids[0], "start_ms": 1000 + cut * 4000, "end_ms": 3500 + cut * 4000}))
+                    .collect();
+                let transitions: Vec<serde_json::Value> = (1..16)
+                    .filter(|_| dissolves)
+                    .map(|cut| json!({"into": {"of": "cut", "index": cut}, "kind": "fade", "ms": 500}))
+                    .collect();
+                json!({"summary": "Cut", "cuts": cuts, "transitions": transitions})
+            }
+        };
+        // STRESS_ONLY=smooth or straight renders one of them, to measure it alone.
+        let only = std::env::var("STRESS_ONLY").unwrap_or_default();
+        if !only.is_empty() {
+            render_footage_edit(&dir.path().join(&only), &[&footage], edit(only == "smooth"));
+            return;
+        }
+        let smooth = render_footage_edit(&dir.path().join("smooth"), &[&footage], edit(true));
+        let straight = render_footage_edit(&dir.path().join("straight"), &[&footage], edit(false));
+        let length =
+            |video: &std::path::Path| crate::source_transcripts::media_duration(video).unwrap();
+        assert!((length(&smooth) - length(&straight)).abs() < 0.04);
+        if let Ok(keep) = std::env::var("STRESS_KEEP") {
+            std::fs::create_dir_all(&keep).unwrap();
+            std::fs::copy(&smooth, std::path::Path::new(&keep).join("smooth.mp4")).unwrap();
+            std::fs::copy(&straight, std::path::Path::new(&keep).join("straight.mp4")).unwrap();
+        }
     }
 
     #[test]

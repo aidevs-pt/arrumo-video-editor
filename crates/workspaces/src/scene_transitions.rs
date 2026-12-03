@@ -309,10 +309,16 @@ fn join_pieces(
     depth: usize,
     check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
-    // Each open scene holds decoder buffers (about 50 MB at 1080p with one decoding thread), so
+    // Each open file holds decoder buffers (about 50 MB at 1080p with one decoding thread), so
     // longer storyboards join in batches as large as the render memory allows, and the batches are
-    // joined again, keeping memory flat however many scenes there are.
-    let batch = crate::render_memory::budget().join_batch;
+    // joined again, keeping memory flat however many scenes there are. A footage piece may open
+    // its source frames on either side too, so batches count files rather than pieces.
+    let files = pieces
+        .iter()
+        .map(|piece| piece.names.len())
+        .max()
+        .unwrap_or(1);
+    let batch = (crate::render_memory::budget().join_batch / files).max(2);
     if pieces.len() <= batch {
         let mut args: Vec<String> = ["-nostdin", "-v", "error"].map(String::from).to_vec();
         for piece in &pieces {

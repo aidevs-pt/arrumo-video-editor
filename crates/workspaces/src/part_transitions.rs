@@ -131,17 +131,19 @@ pub(crate) fn plan(
         let Some(at) = into.filter(|&at| at > 0) else {
             continue;
         };
-        if let (PartKind::Cut(before), PartKind::Cut(after)) = (parts[at - 1].0, parts[at].0)
-            && let (Some(&(one, _, end)), Some(&(other, start, _))) =
-                (clips.get(before), clips.get(after))
-            && one == other
-            && end == start
-        {
-            continue;
-        }
         let wanted = transition
             .ms
             .map_or(transition.kind.seconds(), |ms| f64::from(ms) / 1000.0);
+        // Cuts that follow on in the same footage, or come back to it within the transition,
+        // would show the same moments on both sides of it.
+        if let (PartKind::Cut(before), PartKind::Cut(after)) = (parts[at - 1].0, parts[at].0)
+            && let (Some(&(one, from, end)), Some(&(other, start, to))) =
+                (clips.get(before), clips.get(after))
+            && one == other
+            && f64::from(start.max(from)) < f64::from(end.min(to)) + wanted * 1000.0
+        {
+            continue;
+        }
         let longest = wanted.min(parts[at - 1].1 / 2.0).min(parts[at].1 / 2.0);
         let length = if transition.kind.is_none() {
             0.0
@@ -327,6 +329,19 @@ mod tests {
             (PartKind::Insert { before_cut: 3 }, 3.0),
         ];
         let cuts = [(7, 0, 5000), (7, 5000, 5500), (7, 9000, 15000)];
+        // A cut that comes back to its footage within the transition counts as following on.
+        let near = [(7, 0, 5000), (7, 5300, 5800), (7, 9000, 15000)];
+        let close = plan(
+            &Joins {
+                transitions: vec![fade_into(Into::Cut(1), None)],
+                ..Joins::default()
+            },
+            &parts,
+            &[0, 3],
+            &near,
+            &near,
+        );
+        assert_eq!(close.seconds[1], 0.0);
         let joins = Joins {
             transitions: vec![
                 fade_into(Into::Cut(0), None),
