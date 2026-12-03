@@ -741,7 +741,7 @@ pub(super) fn call(
             match store.agent_log(args.workspace_id, args.log_id) {
                 Ok(Some(log)) => Ok(json!({"log": log})),
                 Ok(None) => Err("No such agent log in this workspace"),
-                Err(_) => Err("Could not read the agent log"),
+                Err(error) => Err(error).or_report("Could not read the agent log"),
             }
         }),
         "claim_generation" => parse(arguments).and_then(|args: WorkspaceInput| {

@@ -173,20 +173,46 @@ fn report_code(code: &str, error: &(dyn Error + 'static), at: &Location<'_>) {
     }
 }
 
-/// Answers that are not failures: input the store refused, or a record or file that is gone, as
-/// when a screen asks for something just deleted.
+/// Answers that are not failures: a refusal the app wrote itself, input the store refused, a
+/// name already taken, or a record that is gone, as when a screen asks for something just deleted.
 fn expected(error: &(dyn Error + 'static)) -> bool {
-    crate::quiet_process::error_sources(error).any(|error| {
-        matches!(
-            error.downcast_ref::<rusqlite::Error>(),
-            Some(rusqlite::Error::QueryReturnedNoRows | rusqlite::Error::InvalidQuery)
-        ) || error.downcast_ref::<io::Error>().is_some_and(|error| {
-            matches!(
-                error.kind(),
-                io::ErrorKind::InvalidInput | io::ErrorKind::NotFound
-            )
-        })
-    })
+    let refused = crate::quiet_process::error_sources(error).any(|error| {
+        error
+            .downcast_ref::<rusqlite::Error>()
+            .is_some_and(|error| {
+                matches!(
+                    error,
+                    rusqlite::Error::QueryReturnedNoRows | rusqlite::Error::InvalidQuery
+                ) || matches!(
+                    error.sqlite_error().map(|error| error.extended_code),
+                    Some(
+                        rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                            | rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+                    )
+                )
+            })
+            || error
+                .downcast_ref::<io::Error>()
+                .is_some_and(|error| error.kind() == io::ErrorKind::InvalidInput)
+    });
+    refused
+        || crate::quiet_process::error_sources(error)
+            .last()
+            .is_some_and(plain_message)
+}
+
+/// Whether an error is only a message, such as `Err("Name is too long".into())` or
+/// `io::Error::other("…")`, with nothing from the system or a library beneath it: the app
+/// refusing something on purpose.
+fn plain_message(error: &(dyn Error + 'static)) -> bool {
+    let error = match error.downcast_ref::<io::Error>() {
+        Some(error) => match error.get_ref() {
+            Some(inner) => inner as &dyn Error,
+            None => return false,
+        },
+        None => error,
+    };
+    format!("{error:?}").starts_with('"')
 }
 
 #[cfg(test)]
@@ -215,6 +241,30 @@ mod tests {
         assert!(expected(&rusqlite::Error::QueryReturnedNoRows));
         let refused_input = io::Error::new(io::ErrorKind::InvalidInput, "title too long");
         assert!(expected(&Failed::new("Could not save", refused_input)));
-        assert!(!expected(&Failed::new("Could not save", "disk full")));
+        assert!(expected(&Failed::new(
+            "Could not save",
+            "Use 144 to 2160 pixels"
+        )));
+        assert!(expected(&*Box::<dyn Error>::from("Name is too long")));
+        assert!(expected(&io::Error::other(
+            "The sound is too large for this provider"
+        )));
+        let missing = io::Error::from(io::ErrorKind::NotFound);
+        assert!(!expected(&Failed::new("Could not start FFmpeg", missing)));
+        let denied = io::Error::from_raw_os_error(13);
+        assert!(!expected(&io::Error::other(Failed::new(
+            "Could not save",
+            denied
+        ))));
+        let broken = rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY),
+            None,
+        );
+        assert!(!expected(&broken));
+        let taken = rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE),
+            None,
+        );
+        assert!(expected(&taken));
     }
 }

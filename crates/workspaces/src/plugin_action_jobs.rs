@@ -191,10 +191,26 @@ impl WorkspaceStore {
             return Ok(None);
         };
         let input = serde_json::from_str::<Value>(&input).map_err(job_error)?;
-        let (state, result) = match self.invoke_reviewed_plugin_action(&plugin, &action, &digest, workspace_id, &input) {
-                Ok(result) => ("completed", serde_json::to_string(&result).map_err(job_error)?),
-                Err(_) => ("failed", serde_json::json!({"error": "Plugin action could not run for the reviewed package"}).to_string()),
-            };
+        let (state, result) = match self.invoke_reviewed_plugin_action(
+            &plugin,
+            &action,
+            &digest,
+            workspace_id,
+            &input,
+        ) {
+            Ok(result) => (
+                "completed",
+                serde_json::to_string(&result).map_err(job_error)?,
+            ),
+            Err(error) => {
+                crate::report_error(
+                    "plugin_action",
+                    &error,
+                    &[("plugin", &plugin), ("action", &action)],
+                );
+                ("failed", serde_json::json!({"error": "Plugin action could not run for the reviewed package"}).to_string())
+            }
+        };
         self.0
             .execute(
                 "UPDATE plugin_action_jobs SET state = ?4, result = ?5, lease_until = NULL

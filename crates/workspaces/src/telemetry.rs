@@ -6,7 +6,10 @@
 //!
 //! The desktop app sends usage through the Aptabase Tauri plugin (see [`set_usage_sink`]) and
 //! crashes through the Sentry SDK, which checks [`crash_reports_allowed`]. Headless processes
-//! (CLI, MCP, A2A) fall back to small adapters (`usage_request`, `crash_request`).
+//! (CLI, MCP, A2A) fall back to small adapters (`usage_request`, `crash_request`) and send panics
+//! and handled failures once [`start_headless_reports`] runs, checking the setting before each one.
+//! Failures arrive as their whole error chain with secrets, provider replies and the home folder
+//! masked (see [`mask_report_text`]).
 //!
 //! Usage data also covers step timings and warnings ([`time_step`], [`warn`]), which the desktop
 //! app sends through [`set_diagnostics`]; headless processes send none.
@@ -229,6 +232,11 @@ pub fn report_error(
     let root = root_cause(error);
     let mut details = details.to_vec();
     details.extend([("cause", cause.as_str()), ("root", root.as_str())]);
+    deliver(area, &error.to_string(), &details, reported_errors(error));
+}
+
+/// `error`'s chain as reports carry it: innermost first, each message masked.
+fn reported_errors(error: &(dyn Error + 'static)) -> Vec<ReportedError> {
     let mut errors: Vec<ReportedError> = crate::quiet_process::error_sources(error)
         .map(|error| ReportedError {
             kind: error_kind(error),
@@ -236,7 +244,7 @@ pub fn report_error(
         })
         .collect();
     errors.reverse();
-    deliver(area, &error.to_string(), &details, errors);
+    errors
 }
 
 /// The type of an error as its `Debug` output names it, the way Sentry's own SDK tells it, with
@@ -844,9 +852,16 @@ pub fn flush_reports(limit: Duration) {
 /// Sends a handled failure from a headless process (CLI, MCP, A2A) through Sentry's store API:
 /// the chain as linked exceptions, short details as tags and the rest as a context.
 fn send_headless_report(report: &FailureReport<'_>) {
-    let Some(dsn) = CRASH_DSN else {
+    let (Some(dsn), Some(database)) = (CRASH_DSN, HEADLESS_DATABASE.get()) else {
         return;
     };
+    // A long-running MCP or A2A server must stop at once when crash reports are turned off.
+    let allowed = WorkspaceStore::open(database)
+        .and_then(|store| store.privacy_settings())
+        .is_ok_and(|settings| settings.crash_reports);
+    if !allowed {
+        return;
+    }
     if let Some((endpoint, auth, body)) = headless_event(dsn, report) {
         send(&endpoint, vec![("X-Sentry-Auth".to_owned(), auth)], body);
     }
@@ -883,10 +898,15 @@ fn headless_event(dsn: &str, report: &FailureReport<'_>) -> Option<(String, Stri
     Some((endpoint, auth, body))
 }
 
+/// The database whose setting a headless process checks before each report.
+static HEADLESS_DATABASE: OnceLock<std::path::PathBuf> = OnceLock::new();
+
 /// Starts crash reports for a headless process: panics and handled failures, sent while the
-/// creator allows crash reports in the database at `database`.
+/// creator allows crash reports in the database at `database`. Nothing starts if that database
+/// does not exist yet.
 pub fn start_headless_reports(database: &std::path::Path) {
-    if CRASH_DSN.is_none() {
+    if CRASH_DSN.is_none() || !database.is_file() || HEADLESS_DATABASE.set(database.into()).is_err()
+    {
         return;
     }
     if let Ok(store) = WorkspaceStore::open(database) {
@@ -1023,17 +1043,15 @@ mod tests {
 
     #[test]
     fn reported_errors_carry_their_chain_innermost_first() {
-        let error = Err::<(), _>(std::io::Error::other("disk full"))
-            .map_err(crate::because("Could not write the cut"))
+        let provider = std::io::Error::other(provider_text("Refused: a cat in /home/ana/cat.png"));
+        let error = Err::<(), _>(provider)
+            .map_err(crate::because("Could not make the image"))
             .unwrap_err();
-        let errors: Vec<ReportedError> = crate::quiet_process::error_sources(&error)
-            .map(|error| ReportedError {
-                kind: error_kind(error),
-                message: error.to_string(),
-            })
-            .collect();
-        assert_eq!(errors[0].message, "Could not write the cut");
-        assert_eq!(errors[1].message, "disk full");
+        let errors = reported_errors(&error);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(errors[0].message, "«provider text»");
+        assert_eq!(errors[1].message, "Could not make the image");
+        assert_eq!(errors[1].kind, "std::io::Error");
         assert_eq!(
             error_kind(&rusqlite::Error::QueryReturnedNoRows),
             "rusqlite::Error"

@@ -35,6 +35,27 @@ pub enum AgentRunError {
     TimedOut,
     /// The agent exited with an error, reported failure, or returned something unreadable.
     Failed(&'static str),
+    /// Arrumo could not prepare the run or read its answer, for the reason the cause gives.
+    Broke(&'static str, RunCause),
+}
+
+/// What made an agent run break, kept for crash reports. Runs compare equal whatever the cause.
+#[derive(Debug)]
+pub struct RunCause(Box<dyn Error + Send + Sync>);
+
+impl PartialEq for RunCause {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for RunCause {}
+
+/// For `map_err`: the run broke for `reason`, because of the error.
+pub(crate) fn broke<E: Into<Box<dyn Error + Send + Sync>>>(
+    reason: &'static str,
+) -> impl FnOnce(E) -> AgentRunError {
+    move |cause| AgentRunError::Broke(reason, RunCause(cause.into()))
 }
 
 impl fmt::Display for AgentRunError {
@@ -43,12 +64,19 @@ impl fmt::Display for AgentRunError {
             Self::Unsupported => "The selected agent cannot run production stages",
             Self::Unavailable => "The selected agent's command line tool was not found",
             Self::TimedOut => "The agent did not answer in time",
-            Self::Failed(reason) => reason,
+            Self::Failed(reason) | Self::Broke(reason, _) => reason,
         })
     }
 }
 
-impl Error for AgentRunError {}
+impl Error for AgentRunError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Broke(_, cause) => Some(&*cause.0 as _),
+            _ => None,
+        }
+    }
+}
 
 /// What one agent run was asked and printed, readable while it is still running.
 #[derive(Default)]
@@ -162,17 +190,11 @@ pub(crate) fn run_structured_session(
     };
     let executable = find_agent_cli(plugin).ok_or(AgentRunError::Unavailable)?;
     let failed = |reason| AgentRunError::Failed(reason);
-    let directory = tempfile::tempdir().map_err(crate::report_as(
-        "agent_run_failed",
-        failed("Could not prepare the agent run"),
-    ))?;
+    let directory = tempfile::tempdir().map_err(broke("Could not prepare the agent run"))?;
     let schema_text = schema.to_string();
     let schema_path = directory.path().join("schema.json");
     let output_path = directory.path().join("answer.json");
-    fs::write(&schema_path, &schema_text).map_err(crate::report_as(
-        "agent_run_failed",
-        failed("Could not prepare the agent run"),
-    ))?;
+    fs::write(&schema_path, &schema_text).map_err(broke("Could not prepare the agent run"))?;
     let places = Placeholders {
         template,
         keep,
@@ -190,10 +212,9 @@ pub(crate) fn run_structured_session(
     let stdin = match (&run.image_input, images.is_empty()) {
         (Some(input), false) => {
             args.extend(input.args.iter().map(std::ffi::OsString::from));
-            image_stdin(input, prompt, images).map_err(crate::report_as(
-                "agent_run_failed",
-                failed("Could not attach the images for the agent"),
-            ))?
+            image_stdin(input, prompt, images).map_err(|error| {
+                broke("Could not attach the images for the agent")(crate::copied(error))
+            })?
         }
         _ => prompt.to_owned(),
     };
@@ -226,17 +247,11 @@ pub(crate) fn run_structured_session(
             .map(|bytes| last_line(&bytes).to_vec())
             .map_err(crate::refused(failed("Could not read the agent's answer")))?,
         StructuredSource::OutputFile => {
-            let file = fs::File::open(&output_path).map_err(crate::report_as(
-                "agent_run_failed",
-                failed("The agent wrote no answer"),
-            ))?;
+            let file = fs::File::open(&output_path).map_err(broke("The agent wrote no answer"))?;
             let mut buffer = Vec::new();
             file.take(MAX_ANSWER_BYTES + 1)
                 .read_to_end(&mut buffer)
-                .map_err(crate::report_as(
-                    "agent_run_failed",
-                    failed("Could not read the agent's answer"),
-                ))?;
+                .map_err(broke("Could not read the agent's answer"))?;
             buffer
         }
     };
@@ -321,10 +336,9 @@ pub(crate) fn run_agent_process(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
-    let mut process = command.launch().map_err(crate::report_as(
-        "agent_run_failed",
-        failed("Could not start the agent"),
-    ))?;
+    let mut process = command
+        .launch()
+        .map_err(broke("Could not start the agent"))?;
     let mut stdin = process
         .stdin
         .take()

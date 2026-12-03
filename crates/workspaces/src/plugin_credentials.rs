@@ -165,7 +165,10 @@ fn read_credential(key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
     match credential_entry(key)?.get_secret() {
         Ok(secret) => Ok(Some(Zeroizing::new(secret)).filter(|value| !value.is_empty())),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(io::Error::other("Could not access system credential store")),
+        Err(error) => Err(io::Error::other(crate::Failed::new(
+            "Could not access system credential store",
+            error,
+        ))),
     }
 }
 

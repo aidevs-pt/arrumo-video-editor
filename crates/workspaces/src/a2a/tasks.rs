@@ -28,7 +28,7 @@ pub(super) fn handle(store: &WorkspaceStore, method: &str, params: &Value) -> Ta
                 }
                 latest
             }
-            Err(_) => return Err(INTERNAL),
+            Err(error) => return Err(crate::report_as("a2a_task_failed", INTERNAL)(error)),
         };
     }
     render(store, workspace_id, &run, true)
