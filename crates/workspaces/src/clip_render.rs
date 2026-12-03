@@ -440,9 +440,11 @@ fn loudness_pass(report: &str, limiter: &str) -> Option<String> {
     let loudness = Loudness::parse(report)?;
     // loudnorm stays linear only when the measured range fits the target range; a voice over
     // music with pauses often measures wider than 11 LU, so the range is kept, not compressed.
+    // loudnorm can jump its output's timestamps by one of its 100 ms frames, which would put the
+    // sound after the jump out of step with the picture, so they are counted again from samples.
     let range = loudness.range.clamp(MASTER_RANGE_LU, MAX_RANGE_LU);
     Some(format!(
-        "{limiter}loudnorm=I={MASTER_TARGET_LUFS}:TP={MASTER_PEAK_DB}:LRA={range}:measured_I={}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true,aresample=48000",
+        "{limiter}loudnorm=I={MASTER_TARGET_LUFS}:TP={MASTER_PEAK_DB}:LRA={range}:measured_I={}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true,aresample=48000,asetpts=N/SR/TB",
         loudness.integrated,
         loudness.true_peak,
         loudness.range,
@@ -4563,7 +4565,7 @@ mod tests {
         assert_eq!(
             super::loudness_pass(loud, "").as_deref(),
             Some(
-                "loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.1:measured_TP=-6.02:measured_LRA=3.4:measured_thresh=-33.3:offset=0.12:linear=true,aresample=48000"
+                "loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.1:measured_TP=-6.02:measured_LRA=3.4:measured_thresh=-33.3:offset=0.12:linear=true,aresample=48000,asetpts=N/SR/TB"
             )
         );
         let silent = "{\"input_i\" : \"-inf\", \"input_tp\" : \"-inf\", \"input_lra\" : \"0.00\", \"input_thresh\" : \"-70.00\", \"target_offset\" : \"inf\"}";
