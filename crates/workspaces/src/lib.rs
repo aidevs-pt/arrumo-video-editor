@@ -8,6 +8,7 @@ mod agent_cli;
 mod agent_connect;
 mod app_presence;
 mod lease_keeper;
+mod parallel_render;
 mod quiet_process;
 mod reported;
 mod revision_media;
@@ -394,6 +395,7 @@ impl WorkspaceStore {
             include_str!("../migrations/075-motion-versions.sql"),
             include_str!("../migrations/076-canvas-components.sql"),
             include_str!("../migrations/077-render-settings.sql"),
+            include_str!("../migrations/078-render-memory-maximum.sql"),
         ];
         // Every worker opens its own connection, so an up-to-date database is opened without
         // waiting for the write lock; the version is read again under the lock before migrating.
