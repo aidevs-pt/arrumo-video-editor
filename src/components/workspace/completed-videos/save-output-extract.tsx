@@ -60,7 +60,7 @@ export function SaveOutputExtract({ workspaceId, runId, formatId, seconds, disab
   }
 
   return <>
-    <div className="grid grid-cols-2 gap-2">
+    <div className="flex flex-col gap-2">
       <Button type="button" size="sm" variant="outline" disabled={disabled || Boolean(pending)} onClick={() => void save({ kind: "audio" })}>
         <Music data-icon="inline-start" />{pending === "audio" ? copy.savingExtract : copy.saveSound}
       </Button>

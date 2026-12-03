@@ -191,11 +191,18 @@ pub async fn export_output_extract(
         };
         let destination = destination.into_path().or_report("extract_export_failed")?;
         // The dialog already confirmed any overwrite, so the finished file replaces it.
-        let pending = destination
-            .with_file_name(format!(".arrumo-extract-{}.{extension}", std::process::id()));
+        let pending = destination.with_file_name(format!(
+            ".arrumo-extract-{}.{extension}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&pending);
         let written = store
-            .export_output_extract(&database, (workspace_id, run_id, format_id), extract, &pending)
+            .export_output_extract(
+                &database,
+                (workspace_id, run_id, format_id),
+                extract,
+                &pending,
+            )
             .and_then(|()| Ok(std::fs::rename(&pending, &destination)?));
         if written.is_err() {
             let _ = std::fs::remove_file(&pending);

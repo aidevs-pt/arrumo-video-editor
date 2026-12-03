@@ -372,7 +372,7 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                     {error === "captionedError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
                     {notice === "captionedSaved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
                   </>}
-                  <SaveOutputExtract key={selected.format_id} workspaceId={workspaceId} runId={runId}
+                  <SaveOutputExtract key={`extract-${selected.format_id}`} workspaceId={workspaceId} runId={runId}
                     formatId={selected.format_id} seconds={selected.duration_seconds} disabled={Boolean(action)} />
                   <Separator />
                   <OutputDateField key={selected.format_id} workspaceId={workspaceId} runId={runId}
