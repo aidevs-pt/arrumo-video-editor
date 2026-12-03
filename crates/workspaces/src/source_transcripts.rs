@@ -16,7 +16,7 @@ const MAX_SOURCE_SECONDS: f64 = 4.0 * 60.0 * 60.0;
 /// A pause this long or longer ends a transcript line; such pauses are the cleanest cut points.
 const PHRASE_PAUSE_SECONDS: f64 = 0.5;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct SourceTranscript {
     pub provider: String,
     pub language_code: String,

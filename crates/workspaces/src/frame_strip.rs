@@ -103,11 +103,12 @@ fn draw_strip(
             "error",
             "-ss",
             &format!("{start:.3}"),
-            "-t",
-            &format!("{span:.3}"),
             "-i",
         ])
         .arg(video)
+        // After the input, the length limits what is written; before it, a span starting on a
+        // keyframe could run past its end.
+        .args(["-t", &format!("{span:.3}")])
         .args([
             "-filter_complex",
             &graph,
@@ -272,6 +273,26 @@ impl WorkspaceStore {
         workspace_id: i64,
         source: FrameStripSource,
     ) -> Result<PathBuf, Box<dyn Error>> {
+        self.media_source(database, workspace_id, source, &["video"])
+    }
+
+    /// The local file behind a video or sound to measure, checked to belong to the workspace.
+    pub fn analysis_source(
+        &self,
+        database: &Path,
+        workspace_id: i64,
+        source: FrameStripSource,
+    ) -> Result<PathBuf, Box<dyn Error>> {
+        self.media_source(database, workspace_id, source, &["video", "audio"])
+    }
+
+    fn media_source(
+        &self,
+        database: &Path,
+        workspace_id: i64,
+        source: FrameStripSource,
+        kinds: &[&str],
+    ) -> Result<PathBuf, Box<dyn Error>> {
         let path = match source {
             FrameStripSource::Asset(asset_id) => {
                 let kind: String = self.0.query_row(
@@ -279,8 +300,13 @@ impl WorkspaceStore {
                     rusqlite::params![workspace_id, asset_id],
                     |row| row.get(0),
                 )?;
-                if kind != "video" {
-                    return Err(io::Error::other("That asset is not a video").into());
+                if !kinds.contains(&kind.as_str()) {
+                    let wanted = if kinds.len() > 1 {
+                        "a video or a sound"
+                    } else {
+                        "a video"
+                    };
+                    return Err(io::Error::other(format!("That asset is not {wanted}")).into());
                 }
                 crate::asset_path(&crate::asset_root(database), workspace_id, asset_id)
             }

@@ -228,7 +228,7 @@ fn card(endpoint: &str) -> Value {
     })
 }
 
-fn dispatch(
+pub(crate) fn dispatch(
     store: &mut WorkspaceStore,
     database: &Path,
     version: Option<&str>,

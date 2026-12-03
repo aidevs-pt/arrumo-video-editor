@@ -8,6 +8,7 @@ mod agent_cli;
 mod agent_connect;
 mod app_presence;
 mod lease_keeper;
+mod parallel_render;
 mod quiet_process;
 mod reported;
 mod revision_media;
@@ -56,10 +57,12 @@ mod completed_video;
 mod completed_video_feedback;
 mod context_import;
 mod context_research;
+mod custom_filter;
 mod database_snapshot;
 mod delivery_captions;
 mod delivery_cleanup;
 mod delivery_export;
+pub use delivery_export::{GIF_LONGEST, GIF_WIDTHS, OutputExtract};
 mod delivery_verification;
 mod format_deliveries;
 mod generation_notifications;
@@ -67,9 +70,13 @@ mod generation_plan;
 mod generation_queue;
 mod generation_worker;
 mod image_generation;
+mod video_overlays;
 pub use image_generation::ASSET_ASPECT_RATIOS;
+mod chapters;
 mod mcp;
+mod media_analysis;
 mod media_tools;
+mod room_tone;
 pub use media_tools::{MediaToolsStatus, media_tools_status};
 mod media_worker;
 mod motion_artifacts;
@@ -113,6 +120,10 @@ mod preview_review;
 mod preview_settings;
 mod render_memory;
 pub use media_order_limits::MediaOrderLimits;
+mod cut_layers;
+mod cut_timing;
+mod part_transitions;
+mod picture_effects;
 mod production_progress;
 mod profile_deliveries;
 mod profile_drafting;
@@ -124,6 +135,8 @@ mod provider_preferences;
 mod provider_usage;
 mod scene_transitions;
 mod script_stage;
+mod sound_joins;
+mod soundtrack;
 pub(crate) mod source_pages;
 mod source_transcripts;
 mod speech_synthesis;
@@ -189,6 +202,7 @@ pub use generation_queue::{
 };
 pub use generation_worker::{GenerationActivity, GenerationClaim, RunControl};
 pub use mcp::serve_mcp;
+pub use media_analysis::QUESTIONS as MEDIA_QUESTIONS;
 pub use media_worker::MediaWork;
 pub use motion_artifacts::MotionArtifact;
 pub use motion_library::{MotionKind, MotionLibraryItem, MotionLibrarySettings};
@@ -394,6 +408,7 @@ impl WorkspaceStore {
             include_str!("../migrations/075-motion-versions.sql"),
             include_str!("../migrations/076-canvas-components.sql"),
             include_str!("../migrations/077-render-settings.sql"),
+            include_str!("../migrations/078-render-memory-maximum.sql"),
         ];
         // Every worker opens its own connection, so an up-to-date database is opened without
         // waiting for the write lock; the version is read again under the lock before migrating.

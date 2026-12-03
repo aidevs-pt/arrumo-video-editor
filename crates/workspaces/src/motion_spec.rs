@@ -1126,14 +1126,31 @@ pub(crate) fn ensure_fonts(directory: &Path, fonts: &BrandKit) -> io::Result<()>
                     io::Error::other("No system font was found for animation text")
                 })?,
             };
-            fs::copy(source, directory.join(font_name(role, weight)))
-                .io_step("Copying a font for animation text")?;
+            let copy = directory.join(font_name(role, weight));
+            // Another part may be reading the copy already; it holds the same font.
+            if fs::metadata(&copy)
+                .is_ok_and(|kept| fs::metadata(&source).is_ok_and(|font| font.len() == kept.len()))
+            {
+                continue;
+            }
+            static STAGED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let staged = directory.join(format!(
+                "{}.{}-{}.part",
+                font_name(role, weight),
+                std::process::id(),
+                STAGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            fs::copy(&source, &staged).io_step("Copying a font for animation text")?;
+            if fs::rename(&staged, &copy).is_err() && !copy.exists() {
+                return Err(io::Error::other("Could not copy a font for animation text"));
+            }
+            let _ = fs::remove_file(&staged);
         }
     }
     Ok(())
 }
 
-fn font_name(role: FontRole, weight: FontWeight) -> String {
+pub(crate) fn font_name(role: FontRole, weight: FontWeight) -> String {
     format!("font-{}-{}", role.as_str(), weight.as_str())
 }
 
@@ -2723,11 +2740,18 @@ fn pass_arguments(
             first_input = 3;
         }
     }
+    // Files a layer writes are named after the output, so parts rendering side by side in one
+    // folder keep their own.
+    let prefix: String = output
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .chain(['_'])
+        .collect();
     let layers = LayerTarget {
         width,
         height,
         directory,
-        prefix: "",
+        prefix: &prefix,
         shift: 0.0,
         length: duration,
         fonts,
@@ -2917,7 +2941,10 @@ fn run_ffmpeg_once(
             .map_or(0, |meta| meta.len())
     };
     let mut grown = (size(), Instant::now());
-    let log = directory.join("ffmpeg-errors.txt");
+    let log = directory.join(format!(
+        "{}.errors.txt",
+        args.last().map_or("ffmpeg", String::as_str)
+    ));
     let mut process = crate::quiet_command(crate::media_tools::ffmpeg())
         .args(args)
         .current_dir(directory)
@@ -2931,10 +2958,11 @@ fn run_ffmpeg_once(
     let mut last = Instant::now();
     loop {
         if let Some(status) = process.try_wait()? {
+            let errors = fs::read_to_string(&log).unwrap_or_default();
+            let _ = fs::remove_file(&log);
             if status.success() {
                 return Ok(Some(()));
             }
-            let errors = fs::read_to_string(&log).unwrap_or_default();
             return Err(crate::render_memory::ffmpeg_error(
                 status,
                 &format!("FFmpeg could not render ({})", describe_exit(status)),
@@ -2947,6 +2975,7 @@ fn run_ffmpeg_once(
             if let Err(error) = check() {
                 let _ = process.kill();
                 let _ = process.wait();
+                let _ = fs::remove_file(&log);
                 return Err(error);
             }
             let now = size();
@@ -2955,6 +2984,7 @@ fn run_ffmpeg_once(
             } else if grown.1.elapsed() >= STALL {
                 let _ = process.kill();
                 let _ = process.wait();
+                let _ = fs::remove_file(&log);
                 return Ok(None);
             }
         }

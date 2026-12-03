@@ -253,6 +253,19 @@ struct ImportCompletedVideoVariant {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AnalysisInput {
+    workspace_id: i64,
+    asset_id: Option<i64>,
+    run_id: Option<i64>,
+    format_id: Option<i64>,
+    preview_attempt: Option<i64>,
+    about: String,
+    start: f64,
+    end: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FrameStripInput {
     workspace_id: i64,
     asset_id: Option<i64>,
@@ -270,7 +283,7 @@ fn default_frames() -> u32 {
     8
 }
 
-pub(super) fn definitions() -> [Value; 37] {
+pub(super) fn definitions() -> [Value; 38] {
     let id = json!({"type": "integer", "minimum": 1});
     let assignment = json!({"type": "object", "properties": {
         "workspaceId": id, "assetId": id, "role": {"enum": ["identity", "style"]}
@@ -497,6 +510,13 @@ pub(super) fn definitions() -> [Value; 37] {
                 "destination": {"type": "string", "description": "Absolute path of a new .png file."}
             }, "required": ["workspaceId", "start", "end", "destination"], "additionalProperties": false},
             "annotations": {"destructiveHint": false}}),
+        json!({"name": "analyze_media", "description": "Measure a stretch of up to 180 seconds of a video or sound: where its pauses fall (quieter than -35 dB for a quarter second or more), where the picture changes shot, the music's tempo and beat times (none when there is no clear beat), its integrated and per-second loudness, or what is said in it (footage with a transcript, as timed phrase lines). Name an asset with assetId, or a run's final video with runId and formatId (add previewAttempt for that attempt's preview). Times are seconds of that medium.",
+            "inputSchema": {"type": "object", "properties": {
+                "workspaceId": id, "assetId": id, "runId": id, "formatId": id, "previewAttempt": id,
+                "about": {"enum": crate::MEDIA_QUESTIONS},
+                "start": {"type": "number", "minimum": 0}, "end": {"type": "number", "exclusiveMinimum": 0}
+            }, "required": ["workspaceId", "about", "start", "end"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}}),
     ]
 }
 
@@ -587,6 +607,23 @@ pub(super) fn call(
     arguments: &Map<String, Value>,
 ) -> Option<Result<Value, &'static str>> {
     Some(match name {
+        "analyze_media" => serde_json::from_value(Value::Object(arguments.clone()))
+            .map_err(refused("Invalid media analysis arguments"))
+            .and_then(|args: AnalysisInput| {
+                let source = match (args.asset_id, args.run_id, args.format_id) {
+                    (Some(asset), None, None) if args.preview_attempt.is_none() => crate::FrameStripSource::Asset(asset),
+                    (None, Some(run_id), Some(format_id)) => crate::FrameStripSource::Output {
+                        run_id, format_id, preview_attempt: args.preview_attempt,
+                    },
+                    _ => return Err("Name either assetId, or runId with formatId"),
+                };
+                store
+                    .analysis_source(database, args.workspace_id, source)
+                    .map_err(refused("That medium was not found in the workspace"))?;
+                store
+                    .analyze_media(database, args.workspace_id, source, &args.about, (args.start, args.end))
+                    .or_report("Could not answer that. Use a stretch inside the medium, at least 0.1 seconds long; what is said needs footage with a transcript")
+            }),
         "render_frame_strip" => serde_json::from_value(Value::Object(arguments.clone()))
             .map_err(refused("Invalid frame strip arguments"))
             .and_then(|args: FrameStripInput| {

@@ -135,6 +135,16 @@ struct VerifyDeliveryInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ExportExtractInput {
+    workspace_id: i64,
+    run_id: i64,
+    format_id: i64,
+    extract: crate::OutputExtract,
+    destination: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ExportCaptionedInput {
     workspace_id: i64,
     run_id: i64,
@@ -268,7 +278,7 @@ struct CalendarInput {
     end: String,
 }
 
-pub(super) fn definitions() -> [Value; 43] {
+pub(super) fn definitions() -> [Value; 44] {
     let id = json!({"type": "integer", "minimum": 1});
     let workspace = json!({"type": "object", "properties": {"workspaceId": id},
         "required": ["workspaceId"], "additionalProperties": false});
@@ -374,6 +384,18 @@ pub(super) fn definitions() -> [Value; 43] {
             "inputSchema": {"type": "object", "properties": {
                 "workspaceId": id, "runId": id, "formatId": id, "destination": {"type": "string", "minLength": 1}
             }, "required": ["workspaceId", "runId", "formatId", "destination"], "additionalProperties": false}}),
+        json!({"name": "export_output_extract", "description": "Write a smaller file from one completed format's video to a new file at an absolute local path: its sound alone as M4A (extract {\"kind\": \"audio\"}), or a silent looping GIF of up to 15 seconds at 160 to 720 pixels wide (extract {\"kind\": \"gif\", \"start\", \"end\", \"width\"}).",
+            "inputSchema": {"type": "object", "properties": {
+                "workspaceId": id, "runId": id, "formatId": id,
+                "extract": {"oneOf": [
+                    {"type": "object", "properties": {"kind": {"const": "audio"}}, "required": ["kind"], "additionalProperties": false},
+                    {"type": "object", "properties": {"kind": {"const": "gif"},
+                        "start": {"type": "number", "minimum": 0}, "end": {"type": "number", "exclusiveMinimum": 0},
+                        "width": {"type": "integer", "minimum": crate::GIF_WIDTHS.0, "maximum": crate::GIF_WIDTHS.1}},
+                     "required": ["kind", "start", "end", "width"], "additionalProperties": false}
+                ]},
+                "destination": {"type": "string", "minLength": 1}
+            }, "required": ["workspaceId", "runId", "formatId", "extract", "destination"], "additionalProperties": false}}),
         json!({"name": "rename_completed_video", "description": "Change the display title of a completed video.",
             "inputSchema": {"type": "object", "properties": {
                 "workspaceId": id, "runId": id, "title": {"type": "string", "minLength": 1}
@@ -639,6 +661,16 @@ pub(super) fn call(
                 .export_captioned_output(database, args.workspace_id, args.run_id, args.format_id, destination)
                 .map(|()| json!({"destination": args.destination}))
                 .or_report("Could not save the captioned video. Check that the format asks for captions in the picture and choose a new destination")
+        }),
+        "export_output_extract" => parse(arguments).and_then(|args: ExportExtractInput| {
+            let destination = Path::new(&args.destination);
+            if !destination.is_absolute() {
+                return Err("Export destination must be an absolute local path");
+            }
+            store
+                .export_output_extract(database, (args.workspace_id, args.run_id, args.format_id), args.extract, destination)
+                .map(|()| json!({"destination": args.destination}))
+                .or_report("Could not save that file. Use a verified format, a GIF of up to 15 seconds inside the video at 160 to 720 pixels wide, and a new destination")
         }),
         "rename_completed_video" => parse(arguments).and_then(|args: RenameCompletedInput| {
             store

@@ -1,9 +1,10 @@
-//! Transitions between storyboard scenes.
+//! Transitions between storyboard scenes, and between the parts of a footage video.
 //!
-//! A transition never changes the video's length or when a scene starts: the outgoing scene holds
-//! its last frame and the incoming scene its first for half the transition each, and the two
-//! padded scenes overlap by the transition's length. Narration, subtitles and render checks keep
-//! the timings of the plain join.
+//! A transition never changes the video's length or when a scene starts: the outgoing scene runs
+//! on for half the transition and the incoming scene starts half the transition early, and the
+//! two overlap by the transition's length. A scene holds its last or first frame for that half;
+//! footage plays the source frames around the cut where there are some. Narration, subtitles and
+//! render checks keep the timings of the plain join.
 
 use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt::Write, path::Path};
@@ -43,7 +44,7 @@ impl Transition {
         *self == Self::None
     }
 
-    fn seconds(self) -> f64 {
+    pub(crate) fn seconds(self) -> f64 {
         match self {
             Self::None => 0.0,
             Self::Fade | Self::Push | Self::Blur => 0.5,
@@ -103,9 +104,29 @@ pub(crate) fn join_pads(joins: &[f64], scenes: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// How a joined video is finished: its pixel format, and how long it fades in from black and out
+/// to black.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Look {
+    pub pixel_format: &'static str,
+    pub fade_in: f64,
+    pub fade_out: f64,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            pixel_format: "yuv420p",
+            fade_in: 0.0,
+            fade_out: 0.0,
+        }
+    }
+}
+
 /// The join of inputs `0..lengths.len()`, each padded by `pads[i]` (before, after) and handed to
 /// the next through `joins[i]` seconds of `transitions[i]`. A run of scenes joined with their own
 /// pads can be joined again with no pads at all, so long storyboards join in batches.
+#[cfg(test)]
 pub(crate) fn chain_graph(
     lengths: &[f64],
     pads: &[(f64, f64)],
@@ -114,16 +135,50 @@ pub(crate) fn chain_graph(
     width: u32,
     height: u32,
 ) -> String {
+    chain_graph_of(
+        &vec![1; lengths.len()],
+        lengths,
+        pads,
+        joins,
+        transitions,
+        (width, height),
+        Look::default(),
+    )
+}
+
+/// `chain_graph` for pieces made of `files[i]` inputs each, played one after another, finished
+/// with `look`.
+fn chain_graph_of(
+    files: &[usize],
+    lengths: &[f64],
+    pads: &[(f64, f64)],
+    joins: &[f64],
+    transitions: &[Transition],
+    (width, height): (u32, u32),
+    look: Look,
+) -> String {
     let mut graph = String::new();
+    let mut input = 0;
     let full: Vec<f64> = lengths
         .iter()
         .zip(pads)
         .map(|(length, (before, after))| before + length + after)
         .collect();
     for (index, (length, (before, after))) in lengths.iter().zip(pads).enumerate() {
+        let count = files[index];
+        let source = if count == 1 {
+            format!("[{input}:v]")
+        } else {
+            let labels: String = (input..input + count)
+                .map(|file| format!("[{file}:v]"))
+                .collect();
+            format!("{labels}concat=n={count}:v=1:a=0,")
+        };
+        input += count;
+        let pixels = look.pixel_format;
         write!(
             graph,
-            "[{index}:v]settb=1/{FPS},fps={FPS},setpts=PTS-STARTPTS,format=yuv420p,setsar=1,\
+            "{source}settb=1/{FPS},fps={FPS},setpts=PTS-STARTPTS,format={pixels},setsar=1,\
              trim=duration={length:.4},setpts=PTS-STARTPTS,\
              tpad=start_mode=clone:start_duration={before:.4}:stop_mode=clone:stop_duration={after:.4}[p{index}];"
         )
@@ -158,16 +213,30 @@ pub(crate) fn chain_graph(
         elapsed += full[index + 1] - if seconds > 0.0 { seconds } else { 0.0 };
         current = label;
     }
-    write!(graph, "[{current}]format=yuv420p[out]").ok();
+    let mut fades = String::new();
+    if look.fade_in > 0.0 {
+        write!(fades, "fade=t=in:st=0:d={:.4},", look.fade_in).ok();
+    }
+    if look.fade_out > 0.0 {
+        write!(
+            fades,
+            "fade=t=out:st={:.4}:d={:.4},",
+            (elapsed - look.fade_out).max(0.0),
+            look.fade_out
+        )
+        .ok();
+    }
+    write!(graph, "[{current}]{fades}format={}[out]", look.pixel_format).ok();
     graph
 }
 
-/// One video to join: its file in the render folder, its length, and its padding (before, after).
+/// One video to join: its files in the render folder, played one after another, their length
+/// together, and its padding (before, after).
 #[derive(Clone)]
-struct Piece {
-    name: String,
-    length: f64,
-    pads: (f64, f64),
+pub(crate) struct Piece {
+    pub names: Vec<String>,
+    pub length: f64,
+    pub pads: (f64, f64),
 }
 
 /// Joins the scene files `names` (in `directory`, `lengths[i]` seconds each) through their
@@ -187,7 +256,7 @@ pub(crate) fn join_scene_video(
         .zip(lengths)
         .zip(join_pads(&joins, lengths.len()))
         .map(|((name, &length), pads)| Piece {
-            name: name.clone(),
+            names: vec![name.clone()],
             length,
             pads,
         })
@@ -197,7 +266,32 @@ pub(crate) fn join_scene_video(
         pieces,
         &joins,
         transitions,
-        size,
+        (size, Look::default()),
+        (output, encode),
+        0,
+        check,
+    )
+}
+
+/// Joins `pieces` (files in `directory`) through `joins[i]` seconds of `transitions[i]` into the
+/// video-only file `output`, finished with `look` and encoded with `encode`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn join_footage(
+    directory: &Path,
+    pieces: Vec<Piece>,
+    joins: &[f64],
+    transitions: &[Transition],
+    size: (u32, u32),
+    look: Look,
+    (output, encode): (&str, &[String]),
+    check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    join_pieces(
+        directory,
+        pieces,
+        joins,
+        transitions,
+        (size, look),
         (output, encode),
         0,
         check,
@@ -210,25 +304,44 @@ fn join_pieces(
     pieces: Vec<Piece>,
     joins: &[f64],
     transitions: &[Transition],
-    (width, height): (u32, u32),
+    ((width, height), look): ((u32, u32), Look),
     (output, encode): (&str, &[String]),
     depth: usize,
     check: &mut dyn FnMut() -> Result<(), Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
-    // Each open scene holds decoder buffers (about 50 MB at 1080p with one decoding thread), so
+    // Each open file holds decoder buffers (about 50 MB at 1080p with one decoding thread), so
     // longer storyboards join in batches as large as the render memory allows, and the batches are
-    // joined again, keeping memory flat however many scenes there are.
-    let batch = crate::render_memory::budget().join_batch;
+    // joined again, keeping memory flat however many scenes there are. A footage piece may open
+    // its source frames on either side too, so batches count files rather than pieces.
+    let files = pieces
+        .iter()
+        .map(|piece| piece.names.len())
+        .max()
+        .unwrap_or(1);
+    let batch = (crate::render_memory::budget().join_batch / files).max(2);
     if pieces.len() <= batch {
         let mut args: Vec<String> = ["-nostdin", "-v", "error"].map(String::from).to_vec();
         for piece in &pieces {
-            args.extend(["-threads", "1", "-i", &piece.name].map(String::from));
+            for name in &piece.names {
+                args.extend(["-threads", "1", "-i", name].map(String::from));
+            }
         }
         let lengths: Vec<f64> = pieces.iter().map(|piece| piece.length).collect();
         let pads: Vec<(f64, f64)> = pieces.iter().map(|piece| piece.pads).collect();
         args.extend([
             "-filter_complex".into(),
-            chain_graph(&lengths, &pads, joins, transitions, width, height),
+            chain_graph_of(
+                &pieces
+                    .iter()
+                    .map(|piece| piece.names.len())
+                    .collect::<Vec<_>>(),
+                &lengths,
+                &pads,
+                joins,
+                transitions,
+                (width, height),
+                look,
+            ),
             "-map".into(),
             "[out]".into(),
             "-an".into(),
@@ -239,8 +352,18 @@ fn join_pieces(
     }
     let threads = crate::render_memory::budget().encode_threads.to_string();
     let intermediate: Vec<String> = [
-        "-r", "30", "-c:v", "libx264", "-crf", "12", "-preset", "fast", "-threads", &threads,
-        "-pix_fmt", "yuv420p",
+        "-r",
+        "30",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "12",
+        "-preset",
+        "fast",
+        "-threads",
+        &threads,
+        "-pix_fmt",
+        look.pixel_format,
     ]
     .map(String::from)
     .to_vec();
@@ -254,14 +377,22 @@ fn join_pieces(
             pieces[start..end].to_vec(),
             &joins[start..end - 1],
             &transitions[start..end - 1],
-            (width, height),
+            // Batches are faded, if at all, once they are joined.
+            (
+                (width, height),
+                Look {
+                    fade_in: 0.0,
+                    fade_out: 0.0,
+                    ..look
+                },
+            ),
             (&name, &intermediate),
             depth + 1,
             check,
         )?;
         let length = crate::source_transcripts::media_duration(&directory.join(&name))?;
         batches.push(Piece {
-            name,
+            names: vec![name],
             length,
             pads: (0.0, 0.0),
         });
@@ -275,13 +406,15 @@ fn join_pieces(
         batches.clone(),
         &outer_joins,
         &outer_transitions,
-        (width, height),
+        ((width, height), look),
         (output, encode),
         depth + 1,
         check,
     );
     for batch in batches {
-        let _ = std::fs::remove_file(directory.join(batch.name));
+        for name in batch.names {
+            let _ = std::fs::remove_file(directory.join(name));
+        }
     }
     joined
 }

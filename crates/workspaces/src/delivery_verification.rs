@@ -1137,4 +1137,132 @@ mod readiness_tests {
         let error = probe(temp.path(), "2.srt", "srt", "packet=pts", &[]).unwrap_err();
         assert_eq!(error.to_string(), "Missing delivery file: 2.srt");
     }
+
+    #[test]
+    fn a_delivered_video_gives_its_sound_and_a_gif() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("workspace.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                DraftSettings {
+                    title: "Clip".into(),
+                    intent: "A short".into(),
+                    profile_id: None,
+                    source_ids: Vec::new(),
+                },
+            )
+            .unwrap();
+        let options = RunOptions {
+            generate_delivery_subtitles: false,
+            ..RunOptions::default()
+        };
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &options)
+            .unwrap();
+        let format_id = run.snapshot["formats"][0]["format"]["id"].as_i64().unwrap();
+        let plan = json!({"steps": [{"stage": "verify_delivery", "review_required": false}]});
+        store
+            .0
+            .execute(
+                "UPDATE generation_runs SET plan_json = ?1, snapshot_json = json_set(snapshot_json,
+                   '$.formats', json_array(json_set(json_extract(snapshot_json, '$.formats[0]'),
+                   '$.format.width', 320, '$.format.height', 180))) WHERE id = ?2",
+                params![plan.to_string(), run.id],
+            )
+            .unwrap();
+        let directory = delivery_directory(&database, workspace, run.id);
+        fs::create_dir_all(&directory).unwrap();
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=320x180:r=30:d=4",
+            ])
+            .args(["-f", "lavfi", "-i", "sine=f=440:d=4:sample_rate=48000"])
+            .args([
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+            ])
+            .arg(directory.join(format!("{format_id}.mp4")))
+            .launch_status()
+            .is_ok_and(|status| status.success());
+        if !made {
+            eprintln!("FFmpeg is unavailable; skipping the extract check");
+            return;
+        }
+        assert!(store.process_next_ready_delivery(&database).unwrap());
+        let scope = (workspace, run.id, format_id);
+        let sound = temp.path().join("sound.m4a");
+        store
+            .export_output_extract(&database, scope, crate::OutputExtract::Audio, &sound)
+            .unwrap();
+        let probe = |path: &Path| {
+            let output = crate::quiet_command(crate::media_tools::ffprobe())
+                .args([
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type,codec_name,width",
+                    "-of",
+                    "csv=p=0",
+                ])
+                .arg(path)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        };
+        assert_eq!(probe(&sound), "aac,audio");
+        let gif = temp.path().join("clip.gif");
+        let extract = |start, end, width| crate::OutputExtract::Gif { start, end, width };
+        store
+            .export_output_extract(&database, scope, extract(1.0, 2.5, 240), &gif)
+            .unwrap();
+        assert_eq!(probe(&gif), "gif,video,240");
+        let seconds = crate::source_transcripts::media_duration(&gif).unwrap();
+        assert!((seconds - 1.5).abs() < 0.15, "{seconds}");
+        // Nothing is overwritten, and ranges and widths stay inside the limits.
+        assert!(
+            store
+                .export_output_extract(&database, scope, extract(1.0, 2.5, 240), &gif)
+                .is_err()
+        );
+        let other = temp.path().join("other.gif");
+        for wrong in [
+            extract(0.0, 20.0, 240),
+            extract(2.0, 1.0, 240),
+            extract(3.0, 9.0, 240),
+            extract(0.0, 1.0, 100),
+            extract(f64::NAN, 1.0, 240),
+        ] {
+            assert!(
+                store
+                    .export_output_extract(&database, scope, wrong, &other)
+                    .is_err(),
+                "{wrong:?}"
+            );
+            assert!(!other.exists());
+        }
+        assert!(
+            store
+                .export_output_extract(
+                    &database,
+                    (workspace, run.id, format_id + 99),
+                    crate::OutputExtract::Audio,
+                    &other
+                )
+                .is_err()
+        );
+    }
 }
