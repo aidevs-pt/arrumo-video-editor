@@ -71,6 +71,7 @@ mod generation_worker;
 mod image_generation;
 mod video_overlays;
 pub use image_generation::ASSET_ASPECT_RATIOS;
+mod chapters;
 mod mcp;
 mod media_analysis;
 mod media_tools;

@@ -15,6 +15,9 @@ use crate::{
     supplemental_review::supplemental_revision_request,
 };
 
+/// YouTube's longest description, in characters.
+const MAX_DESCRIPTION: usize = 5000;
+
 /// What one format asks for, read from the run's frozen delivery settings.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct OutputRequest {
@@ -483,6 +486,11 @@ fn revised_draft(answer: &Value, slots: &[Slot]) -> Result<Draft, &'static str> 
                 .thumbnails
                 .push((slot.format_id, text, slot.aspect_ratio.clone()));
         } else {
+            let text = if slot.kind == "description" {
+                crate::chapters::keep(&slot.previous, text)
+            } else {
+                text
+            };
             draft
                 .text
                 .push(json!({"kind": slot.kind, "format_id": slot.format_id, "text": text}));
@@ -670,6 +678,15 @@ impl WorkspaceStore {
                     &requests,
                     crate::agent_run::accepts_images(provider).then_some(shown.path()),
                 )?;
+                let timelines = match self.approved_stage_result(run_id, "preview")? {
+                    Some(preview) => crate::chapters::timelines(&preview, |asset| {
+                        self.source_transcript(workspace_id, asset).ok().flatten()
+                    }),
+                    None => BTreeMap::new(),
+                };
+                let mut prompt =
+                    supplemental_prompt(snapshot, script, &requests, notes.as_deref(), &references);
+                prompt.push_str(&crate::chapters::note(&timelines));
                 let answer = self.run_exploring_agent(
                     database,
                     crate::agent_logs::AgentLogScope {
@@ -679,20 +696,46 @@ impl WorkspaceStore {
                         attempt: Some(attempt),
                     },
                     provider,
-                    &supplemental_prompt(
-                        snapshot,
-                        script,
-                        &requests,
-                        notes.as_deref(),
-                        &references,
-                    ),
-                    &answer_schema(&requests),
+                    &prompt,
+                    &crate::chapters::with_schema(answer_schema(&requests), &timelines),
                     AGENT_TIMEOUT,
                     &attached,
                     Default::default(),
                     renew,
                 )?;
-                let sorted = sort_answer(&answer, &requests).map_err(StageFailure)?;
+                let mut sorted = sort_answer(&answer, &requests).map_err(StageFailure)?;
+                for (format, timeline) in &timelines {
+                    let chosen = &answer["formats"][format.to_string()]["chapters"];
+                    match crate::chapters::block(chosen, timeline) {
+                        Ok(Some(block)) => {
+                            let mut too_long = false;
+                            for entry in sorted.text.iter_mut().filter(|entry| {
+                                entry["kind"] == "description" && entry["format_id"] == *format
+                            }) {
+                                let text = entry["text"].as_str().unwrap_or_default();
+                                if text.chars().count() + block.chars().count() > MAX_DESCRIPTION {
+                                    too_long = true;
+                                } else {
+                                    entry["text"] = json!(format!("{text}{block}"));
+                                }
+                            }
+                            if too_long {
+                                let note = format!(
+                                    "A description of format {format} had no room left for its chapters."
+                                );
+                                sorted.summary =
+                                    format!("{} {note}", sorted.summary).trim().to_owned();
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(reason) => {
+                            let note = format!(
+                                "I left the chapters out of format {format}'s descriptions because {reason}."
+                            );
+                            sorted.summary = format!("{} {note}", sorted.summary).trim().to_owned();
+                        }
+                    }
+                }
                 Draft {
                     summary: sorted.summary,
                     text: sorted.text,
