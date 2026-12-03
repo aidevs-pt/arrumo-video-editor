@@ -311,7 +311,7 @@ pub(crate) fn place(
     words: &BTreeMap<i64, Vec<TranscriptWord>>,
     durations: &BTreeMap<i64, f64>,
 ) {
-    let befores: Vec<usize> = edit["inserts"]
+    let befores: Vec<usize> = edit["motion_inserts"]
         .as_array()
         .into_iter()
         .flatten()
@@ -541,7 +541,7 @@ mod tests {
         let mut edit = json!({
             "cuts": [{"asset_id": 1, "start_ms": 1000, "end_ms": 4000},
                      {"asset_id": 2, "start_ms": 2000, "end_ms": 6000}],
-            "inserts": [{"before_cut": 2, "animation": 0}],
+            "motion_inserts": [{"before_cut": 2, "animation": 0}],
         });
         let answer = json!({"soundShifts": [
             {"into": {"of": "cut", "index": 2}, "seconds": 0.5},
