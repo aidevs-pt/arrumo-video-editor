@@ -726,6 +726,14 @@ struct RenderClip {
     audio: Option<PathBuf>,
 }
 
+/// The sounds an edit places on its timeline (see `soundtrack`), with each main cut's footage and
+/// range, to find a cut in a format that cuts the video its own way.
+#[derive(Default)]
+struct EditSounds {
+    placed: Vec<(crate::soundtrack::PlacedSound, PathBuf)>,
+    cuts: Vec<(i64, u32, u32)>,
+}
+
 /// The library audio each footage clip plays instead of its own sound, by the clip's asset ID.
 pub(crate) fn footage_audio(edit: &Value) -> std::collections::BTreeMap<i64, i64> {
     edit["footage_audio"]
@@ -880,6 +888,9 @@ impl WorkspaceStore {
         let music_changes = self
             .edit_music_changes(&asset_root(database), workspace_id, &edit)
             .step("Finding the music changes")?;
+        let sounds = self
+            .edit_sounds(&asset_root(database), workspace_id, &edit)
+            .step("Finding the placed sounds")?;
 
         let revision = if stage == ProductionStage::Preview {
             crate::preview_review::preview_revision(&self.0, run_id, index)?
@@ -949,6 +960,7 @@ impl WorkspaceStore {
                                 changes: &music_changes,
                                 featured: edit["music_level"] == "featured",
                             },
+                            &sounds,
                         )
                         .step("Rendering the storyboard scenes")?;
                     checks.insert(format.id.to_string(), check.to_json());
@@ -998,6 +1010,7 @@ impl WorkspaceStore {
                         &motion,
                         music.as_deref(),
                         &cues,
+                        &sounds,
                         None,
                     )
                     .step("Rendering the cut")?;
@@ -1103,6 +1116,7 @@ impl WorkspaceStore {
                     changes: &changes,
                     featured: edit["music_level"] == "featured",
                 },
+                &self.edit_sounds(&root, workspace_id, &edit)?,
             )?;
             Ok(AcceptedRender {
                 video: directory.join("0.mp4"),
@@ -1122,6 +1136,7 @@ impl WorkspaceStore {
             let motion = self.edit_motion(workspace_id, &edit)?;
             let music = self.edit_music(&root, workspace_id, &edit)?;
             let cues = self.edit_cues(database, workspace_id, run_id, &edit)?;
+            let sounds = self.edit_sounds(&root, workspace_id, &edit)?;
             let check = renderer.render_format(
                 &root,
                 directory,
@@ -1130,6 +1145,7 @@ impl WorkspaceStore {
                 &motion,
                 music.as_deref(),
                 &cues,
+                &sounds,
                 default_framing,
             )?;
             let sources = clips
@@ -1260,6 +1276,36 @@ impl WorkspaceStore {
             });
         }
         Ok(cues)
+    }
+
+    /// The sounds an edit places on its timeline, each with its workspace audio file.
+    fn edit_sounds(
+        &self,
+        root: &Path,
+        workspace_id: i64,
+        edit: &Value,
+    ) -> Result<EditSounds, Box<dyn Error>> {
+        let placed = crate::soundtrack::read(edit)?
+            .into_iter()
+            .map(|sound| {
+                let path =
+                    self.music_track(root, workspace_id, &json!({"asset_id": sound.asset_id}))?;
+                Ok((sound, path))
+            })
+            .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+        let cuts = edit["cuts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|cut| {
+                Some((
+                    cut["asset_id"].as_i64()?,
+                    u32::try_from(cut["start_ms"].as_u64()?).ok()?,
+                    u32::try_from(cut["end_ms"].as_u64()?).ok()?,
+                ))
+            })
+            .collect();
+        Ok(EditSounds { placed, cuts })
     }
 
     /// The workspace audio file an edit lays under the video as background music, if any.
@@ -1397,6 +1443,7 @@ impl WorkspaceStore {
 
 impl ActiveRender<'_> {
     /// Renders each scene at the format's size and joins them into `<format id>.mp4`.
+    #[allow(clippy::too_many_arguments)]
     fn render_scenes(
         &self,
         root: &Path,
@@ -1405,6 +1452,7 @@ impl ActiveRender<'_> {
         narration: &[NarrationTrack],
         format: &Dimensions,
         music: SceneMusic<'_>,
+        sounds: &EditSounds,
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let directory = scratch.join(format!("scenes-{}", format.id));
         fs::create_dir(&directory).io_step("Creating a folder")?;
@@ -1554,6 +1602,7 @@ impl ActiveRender<'_> {
             .collect();
         let voiced = narration.iter().any(|(audio, _)| audio.is_some());
         self.add_soundtrack(&output, &staged, &finished, &tracks, music.featured, voiced)?;
+        self.lay_sounds(&finished, &parts, &kinds, &[], &|_| None, sounds)?;
         self.check_render(&finished, &parts, &kinds)
     }
 
@@ -1813,6 +1862,7 @@ impl ActiveRender<'_> {
         motion: &EditMotion,
         music: Option<&Path>,
         cues: &[AudioCue],
+        sounds: &EditSounds,
         default_framing: Option<Framing>,
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let Dimensions { id, width, height } = format;
@@ -2100,7 +2150,121 @@ impl ActiveRender<'_> {
             }
             None => self.master_audio(&joined, &output)?,
         }
+        if !sounds.placed.is_empty() {
+            let inserts: Vec<usize> = motion
+                .inserts
+                .iter()
+                .map(|insert| insert.before_cut)
+                .collect();
+            let starts: Vec<f64> = parts
+                .iter()
+                .scan(0.0, |elapsed, length| {
+                    let start = *elapsed;
+                    *elapsed += length;
+                    Some(start)
+                })
+                .collect();
+            // A main cut plays where its footage plays in this format: the same cut when the
+            // format keeps it, or the cut of the same footage that holds its start.
+            let cut = |index: usize| -> Option<(f64, f64)> {
+                let &(asset, start, end) = sounds.cuts.get(index)?;
+                let holds = |clip: &RenderClip| {
+                    let (from, to) = clip
+                        .cut
+                        .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
+                    (clip.asset_id == asset && (from..to).contains(&start)).then_some(from)
+                };
+                let (clip, from) = clips
+                    .get(index)
+                    .and_then(|clip| holds(clip).map(|from| (index, from)))
+                    .or_else(|| {
+                        clips
+                            .iter()
+                            .enumerate()
+                            .find_map(|(at, clip)| holds(clip).map(|from| (at, from)))
+                    })?;
+                let part = kinds.iter().position(|kind| *kind == PartKind::Cut(clip))?;
+                let begins = starts[part];
+                Some((
+                    begins + f64::from(start - from) / 1000.0,
+                    (begins + f64::from(end.saturating_sub(from)) / 1000.0)
+                        .min(begins + parts[part]),
+                ))
+            };
+            self.lay_sounds(&output, &parts, &kinds, &inserts, &cut, sounds)?;
+        }
         self.check_render(&output, &parts, &kinds)
+    }
+
+    /// Lays the edit's placed sounds over `video`, replacing it, on the timeline its parts make.
+    fn lay_sounds(
+        &self,
+        video: &Path,
+        parts: &[f64],
+        kinds: &[PartKind],
+        inserts: &[usize],
+        cut: &dyn Fn(usize) -> Option<(f64, f64)>,
+        sounds: &EditSounds,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut at = 0.0;
+        let timeline: Vec<RenderedPart> = kinds
+            .iter()
+            .zip(parts)
+            .map(|(&kind, &length)| {
+                let start = at;
+                at += length;
+                RenderedPart {
+                    kind,
+                    start,
+                    end: at,
+                }
+            })
+            .collect();
+        let layout = crate::soundtrack::Layout {
+            parts: &timeline,
+            inserts,
+            cut,
+        };
+        let laid = crate::soundtrack::lay(&sounds.placed, &layout);
+        if laid.is_empty() {
+            return Ok(());
+        }
+        let staged = video.with_extension("unplaced.mp4");
+        fs::rename(video, &staged).io_step("Moving a file")?;
+        let trimmed = tempfile::tempdir()?;
+        let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        command
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-i",
+            ])
+            .arg(&staged);
+        for (index, sound) in laid.iter().enumerate() {
+            if sound.role == crate::soundtrack::Role::Effect {
+                command.arg("-i").arg(&sound.path);
+            } else {
+                // Generated tracks often end in silence, which would leave gaps where they loop.
+                let track = trimmed.path().join(format!("{index}.wav"));
+                self.trim_silence(&sound.path, &track)?;
+                command.args(["-stream_loop", "-1", "-i"]).arg(track);
+            }
+        }
+        let made = self.run(
+            command
+                .arg("-filter_complex")
+                .arg(crate::soundtrack::mix_graph(&laid))
+                .args(["-map", "0:v:0", "-map", "[audio]", "-c:v", "copy"])
+                .args(["-c:a", "aac", "-ar", "48000", "-ac", "2"])
+                .args(["-movflags", "+faststart", "-y"])
+                .arg(video),
+            "placing sounds on the timeline",
+        );
+        let _ = fs::remove_file(&staged);
+        made
     }
 
     /// Lays voice-over lines and sound effects, each at its start in seconds, over `input`'s audio.
@@ -2538,6 +2702,166 @@ mod tests {
     }
 
     #[test]
+    fn placed_music_plays_under_the_end_card_alone() {
+        use crate::{DraftSettings, RunOptions, WorkspaceStore, generation_plan::ProductionStage};
+        use serde_json::json;
+        let ffmpeg = crate::media_tools::ffmpeg();
+        let dir = tempfile::tempdir().unwrap();
+        let make = |path: &std::path::Path, args: &[&str]| {
+            crate::quiet_command(ffmpeg)
+                .args(["-nostdin", "-v", "error"])
+                .args(args)
+                .arg(path)
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        let footage = dir.path().join("talk.mp4");
+        if !make(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=30:duration=6",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=48000:cl=stereo:d=6",
+                "-shortest",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ) {
+            eprintln!("FFmpeg is unavailable; skipping the placed sound check");
+            return;
+        }
+        let music = dir.path().join("music.wav");
+        assert!(make(&music, &["-f", "lavfi", "-i", "sine=f=600:d=3", "-y"]));
+        let whoosh = dir.path().join("whoosh.wav");
+        assert!(make(
+            &whoosh,
+            &["-f", "lavfi", "-i", "sine=f=3300:d=0.3", "-y"]
+        ));
+        let database = dir.path().join("arrumo.db");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let root = crate::asset_root(&database);
+        let footage = store.import_asset(&root, workspace, &footage).unwrap().id;
+        let music = store.import_asset(&root, workspace, &music).unwrap().id;
+        let whoosh = store.import_asset(&root, workspace, &whoosh).unwrap().id;
+        let profile = store
+            .create_profile(workspace, "Talks", "", None)
+            .unwrap()
+            .id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                DraftSettings {
+                    title: "Talk".into(),
+                    intent: "A talk".into(),
+                    profile_id: Some(profile),
+                    source_ids: vec![footage],
+                },
+            )
+            .unwrap();
+        let options = RunOptions {
+            autopilot: true,
+            ..RunOptions::default()
+        };
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &options)
+            .unwrap()
+            .id;
+        for (stage, result) in [
+            (ProductionStage::Script, json!({"markdown": "## Hello"})),
+            (
+                ProductionStage::Assets,
+                json!({"summary": "None", "asset_plan": []}),
+            ),
+        ] {
+            let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
+            store
+                .submit_production_result(workspace, run, attempt, stage, &result)
+                .unwrap();
+        }
+        let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
+        let card = |seconds: u32| {
+            json!({"title": "Card", "kind": "animation", "usage": "Card",
+                "durationSeconds": seconds, "background": "#203040",
+                "layers": [{"type": "box", "text": null, "assetId": null, "x": 0.5, "y": 0.5,
+                "width": 0.2, "height": 0.2, "size": 0.05, "color": "#FFFFFF", "bold": false,
+                "opacity": 1, "start": 0, "end": seconds, "enter": "none", "exit": "none",
+                "sound": "none", "clipStart": 0, "zoom": []}]})
+        };
+        // An intro card (0–1 s), two cuts (1–5 s) and an end card (5–7 s).
+        let edit = json!({
+            "summary": "Cut",
+            "cuts": [{"asset_id": footage, "start_ms": 0, "end_ms": 2000},
+                     {"asset_id": footage, "start_ms": 3000, "end_ms": 5000}],
+            "animations": [card(1), card(2)],
+            "motion_inserts": [{"before_cut": 0, "animation": 0}, {"before_cut": 2, "animation": 1}],
+            "motion_overlays": [],
+            "soundtrack": [
+                {"asset_id": music, "role": "featured_music", "to": null, "fade_in_ms": 0, "fade_out_ms": 0,
+                 "from": {"of": "insert", "index": 1, "edge": "start", "offset_ms": 0}},
+                {"asset_id": whoosh, "role": "effect", "to": null, "fade_in_ms": null, "fade_out_ms": null,
+                 "from": {"of": "insert", "index": 0, "edge": "end", "offset_ms": -200}},
+            ],
+        });
+        store
+            .render_preview_videos(&database, workspace, run, attempt, &edit)
+            .unwrap();
+        let delivery = crate::delivery_directory(&database, workspace, run);
+        let preview = std::fs::read_dir(&delivery)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|extension| extension == "mp4"))
+            .unwrap();
+        let seconds = crate::source_transcripts::media_duration(&preview).unwrap();
+        assert!((seconds - 7.0).abs() < 0.15, "{seconds}");
+        let level = |from: f64, hertz: u32| -> f64 {
+            let report = crate::quiet_command(ffmpeg)
+                .args(["-v", "info", "-ss", &format!("{from:.2}"), "-t", "0.3", "-i"])
+                .arg(&preview)
+                .arg("-af")
+                .arg(format!(
+                    "bandpass=f={hertz}:width_type=q:w=20,bandpass=f={hertz}:width_type=q:w=20,volumedetect"
+                ))
+                .args(["-vn", "-f", "null", "-"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&report.stderr)
+                .lines()
+                .find_map(|line| line.split("max_volume: ").nth(1))
+                .and_then(|value| value.trim_end_matches(" dB").parse::<f64>().ok())
+                .unwrap_or(-91.0)
+        };
+        for at in [0.2, 2.0, 4.4] {
+            assert!(
+                level(at, 600) < -60.0,
+                "no music at {at} s: {}",
+                level(at, 600)
+            );
+        }
+        for at in [5.3, 6.2] {
+            assert!(
+                level(at, 600) > -40.0,
+                "music under the end card at {at} s: {}",
+                level(at, 600)
+            );
+        }
+        assert!(
+            level(0.8, 3300) > level(3.0, 3300) + 20.0,
+            "the effect lands as the intro ends"
+        );
+    }
+
+    #[test]
     fn storyboard_scenes_render_side_by_side_and_play_in_order() {
         use super::{Dimensions, PartKind, SceneMusic};
         use crate::{
@@ -2631,6 +2955,7 @@ mod tests {
                 &[],
                 &format,
                 music,
+                &super::EditSounds::default(),
             )
             .unwrap();
         let output = scratch.join("1.mp4");
