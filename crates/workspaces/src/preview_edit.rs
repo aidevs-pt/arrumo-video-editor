@@ -113,6 +113,13 @@ fn preview_edit(
         ) {
             kept_cut["effects"] = json!(effects);
         }
+        if let Some(timing) = crate::cut_timing::from_answer(
+            cut.get("timing"),
+            f64::from(start_ms) / 1000.0,
+            f64::from(end_ms) / 1000.0,
+        ) {
+            kept_cut["timing"] = json!(timing);
+        }
         kept.push(kept_cut);
         origins.push(origin);
         let purpose: String = cut
@@ -1309,6 +1316,7 @@ impl WorkspaceStore {
         }
         prompt.push_str(crate::part_transitions::GUIDE);
         prompt.push_str(crate::sound_joins::GUIDE);
+        prompt.push_str(crate::cut_timing::GUIDE);
         let mut missing = Vec::new();
         if tracks.is_empty() {
             missing.push("music");
@@ -1430,6 +1438,7 @@ impl WorkspaceStore {
         );
         schema = crate::part_transitions::with_schema(schema);
         schema = crate::sound_joins::with_schema(schema);
+        schema = crate::cut_timing::with_schema(schema);
         schema =
             crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
