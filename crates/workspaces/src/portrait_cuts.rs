@@ -338,7 +338,7 @@ fn join_segments(
     }
     let mut list = String::new();
     for (index, (start, end)) in segments.iter().enumerate() {
-        let part = format!("{name}-part-{index}.mov");
+        let part = part_name(name, index);
         let length = end - start;
         let fade = 0.03_f64.min(length / 4.0);
         let audio = format!(
@@ -386,10 +386,26 @@ fn join_segments(
         check,
     );
     for index in 0..segments.len() {
-        let _ = fs::remove_file(directory.join(format!("{name}-part-{index}.mov")));
+        let _ = fs::remove_file(directory.join(part_name(name, index)));
     }
     let _ = fs::remove_file(directory.join(&manifest));
     joined
+}
+
+/// FFmpeg's concat list only accepts plain ASCII names, so the cut's title loses its accents
+/// here; the run, attempt and cut numbers at the end keep each name apart.
+fn part_name(name: &str, index: usize) -> String {
+    let stem: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("{stem}-part-{index}.mov")
 }
 
 /// A file name for a cut's video from its title.
@@ -718,6 +734,34 @@ mod tests {
             file_stem("Finger tricks!", 4, 2, 0),
             "finger-tricks-run4-2-1"
         );
+    }
+
+    #[test]
+    fn cuts_with_accented_titles_join_their_parts() {
+        let directory = tempfile::tempdir().unwrap();
+        let master = directory.path().join("master.mp4");
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
+            .arg("color=c=blue:s=160x90:r=30:d=3")
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=3"])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-shortest", "-y"])
+            .arg(&master)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let name = format!("{}.mp4", file_stem("¿Qué tal el café?", 3, 1, 0));
+        assert_eq!(name, "qué-tal-el-café-run3-1-1.mp4");
+        assert!(part_name(&name, 0).is_ascii());
+        join_segments(
+            directory.path(),
+            &master,
+            &[(0.0, 1.0), (2.0, 3.0)],
+            &name,
+            &mut || Ok(()),
+        )
+        .unwrap();
+        assert!(directory.path().join(&name).is_file());
+        assert!(!directory.path().join(part_name(&name, 0)).exists());
     }
 
     #[test]

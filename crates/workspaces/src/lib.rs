@@ -236,9 +236,9 @@ pub use supplemental_review::{
 pub use telemetry::{
     Diagnostics, FailureReport, Handled, PrivacySettings, Timing, TimingEnd, allow_crash_reports,
     already_handled, crash_dsn, crash_report_id, crash_reports_allowed, error_chain,
-    install_crash_reporter, mask_report_text, redact_report_text, report_error, report_failure,
-    report_failure_with, set_diagnostics, set_failure_sink, set_usage_sink, time_step,
-    usage_data_allowed, usage_key, warn,
+    install_crash_reporter, is_database_busy, mask_report_text, redact_report_text, report_error,
+    report_failure, report_failure_with, set_diagnostics, set_failure_sink, set_usage_sink,
+    time_step, usage_data_allowed, usage_key, warn,
 };
 pub use transcription::{ProviderTranscript, Transcript, TranscriptWord};
 pub use video_drafts::{DraftSettings, VideoDraft};
@@ -305,9 +305,11 @@ impl WorkspaceStore {
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
         let mut connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(5))?;
+        // The app, its background workers, the CLI and MCP share this file. With write-ahead
+        // logging they keep reading while one of them writes, instead of waiting for the lock.
+        // Switching needs a moment alone with the file; another connection switches it later.
+        let _ = connection.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()));
         connection.pragma_update(None, "foreign_keys", true)?;
-        let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let version: i64 = migration.pragma_query_value(None, "user_version", |row| row.get(0))?;
         let migrations = [
             include_str!("../migrations/001-create-workspaces.sql"),
             include_str!("../migrations/002-create-profiles.sql"),
@@ -387,17 +389,25 @@ impl WorkspaceStore {
             include_str!("../migrations/076-canvas-components.sql"),
             include_str!("../migrations/077-render-settings.sql"),
         ];
-        let pending = usize::try_from(version)
-            .ok()
-            .and_then(|version| migrations.get(version..))
-            .ok_or(rusqlite::Error::InvalidQuery)?;
-        for migration_sql in pending {
-            migration.execute_batch(migration_sql)?;
+        // Every worker opens its own connection, so an up-to-date database is opened without
+        // waiting for the write lock; the version is read again under the lock before migrating.
+        let current: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if usize::try_from(current).ok() != Some(migrations.len()) {
+            let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let version: i64 =
+                migration.pragma_query_value(None, "user_version", |row| row.get(0))?;
+            let pending = usize::try_from(version)
+                .ok()
+                .and_then(|version| migrations.get(version..))
+                .ok_or(rusqlite::Error::InvalidQuery)?;
+            for migration_sql in pending {
+                migration.execute_batch(migration_sql)?;
+            }
+            if version == 0 {
+                migration.execute("UPDATE privacy_settings SET install_reported = 0", [])?;
+            }
+            migration.commit()?;
         }
-        if version == 0 {
-            migration.execute("UPDATE privacy_settings SET install_reported = 0", [])?;
-        }
-        migration.commit()?;
         agent_cli::load_executables(&connection)?;
         let store = Self(connection);
         canvas_render::load_once(&store);
