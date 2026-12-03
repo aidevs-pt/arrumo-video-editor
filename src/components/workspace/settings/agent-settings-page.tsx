@@ -366,7 +366,7 @@ function QualitySettings() {
   );
 }
 
-type RenderLevel = "light" | "balanced" | "fast";
+type RenderLevel = "light" | "balanced" | "fast" | "maximum";
 type RenderMemory = {
   override_level: RenderLevel | null; recommended: RenderLevel; effective: RenderLevel; total_megabytes: number | null;
   levels: { level: RenderLevel; megabytes: number }[]; out_of_memory_at: number | null;

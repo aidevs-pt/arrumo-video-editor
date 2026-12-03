@@ -1408,31 +1408,36 @@ impl ActiveRender<'_> {
     ) -> Result<RenderCheck, Box<dyn Error>> {
         let directory = scratch.join(format!("scenes-{}", format.id));
         fs::create_dir(&directory).io_step("Creating a folder")?;
-        let images = |id: i64| dunce::canonicalize(asset_path(root, self.workspace_id, id)).ok();
+        let workspace = self.workspace_id;
+        let images = |id: i64| dunce::canonicalize(asset_path(root, workspace, id)).ok();
         let fonts = self
             .store
             .run_brand_kit(root, self.workspace_id, self.run_id)?;
+        crate::motion_spec::ensure_fonts(&directory, &fonts)?;
         let mut renewed = Instant::now();
         let mut check = || self.keep_lease(&mut renewed);
-        let mut manifest = String::new();
-        let mut parts = Vec::with_capacity(scenes.len());
-        let mut kinds = Vec::with_capacity(scenes.len());
-        for (index, scene) in scenes.iter().enumerate() {
-            let name = format!("scene-{index}.mov");
-            render_spec_with_audio(
-                scene,
-                (format.width, format.height),
-                &directory,
-                &name,
-                &images,
-                &fonts,
-                narration.get(index).and_then(|(audio, _)| audio.as_deref()),
-                &mut check,
-            )?;
-            parts.push(probe_duration(&directory.join(&name))?);
-            kinds.push(PartKind::Scene(index));
-            manifest.push_str(&format!("file {name}\n"));
-        }
+        let parts = crate::parallel_render::render_parts(
+            scenes.len(),
+            &|index, check| {
+                let name = format!("scene-{index}.mov");
+                render_spec_with_audio(
+                    &scenes[index],
+                    (format.width, format.height),
+                    &directory,
+                    &name,
+                    &images,
+                    &fonts,
+                    narration.get(index).and_then(|(audio, _)| audio.as_deref()),
+                    check,
+                )?;
+                probe_duration(&directory.join(&name))
+            },
+            &mut check,
+        )?;
+        let kinds: Vec<PartKind> = (0..scenes.len()).map(PartKind::Scene).collect();
+        let manifest: String = (0..scenes.len())
+            .map(|index| format!("file scene-{index}.mov\n"))
+            .collect();
         fs::write(directory.join("scenes.ffconcat"), manifest).io_step("Writing a file")?;
         let output = scratch.join(format!("{}-joined.mp4", format.id));
         let transitions: Vec<_> = scenes.iter().map(|scene| scene.transition).collect();
@@ -1698,42 +1703,7 @@ impl ActiveRender<'_> {
     fn run_output(&self, command: &mut Command, operation: &str) -> Result<String, Box<dyn Error>> {
         self.renew_lease()?;
         let mut heartbeat = Instant::now();
-        let mut process = command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .launch()?;
-        // FFmpeg runs with `-v error`, so its error output stays small.
-        let errors = process.stderr.take().map(|mut stderr| {
-            thread::spawn(move || {
-                let mut text = String::new();
-                let _ = std::io::Read::read_to_string(&mut stderr, &mut text);
-                text
-            })
-        });
-        loop {
-            if let Some(status) = process.try_wait()? {
-                let errors = errors
-                    .and_then(|reader| reader.join().ok())
-                    .unwrap_or_default();
-                return if status.success() {
-                    Ok(errors)
-                } else {
-                    Err(crate::render_memory::ffmpeg_error(
-                        status,
-                        &format!("FFmpeg failed while {operation} ({status})"),
-                        &errors,
-                        command.get_args(),
-                    ))
-                };
-            }
-            if let Err(error) = self.keep_lease(&mut heartbeat) {
-                let _ = process.kill();
-                let _ = process.wait();
-                return Err(error);
-            }
-            thread::sleep(Duration::from_millis(250));
-        }
+        run_command(command, operation, &mut || self.keep_lease(&mut heartbeat))
     }
 
     /// Writes `input` to `output` with its audio at the delivery loudness, measured first so
@@ -1851,42 +1821,31 @@ impl ActiveRender<'_> {
         } else {
             "yuv444p"
         };
-        let mut manifest = String::new();
-        let images =
-            |asset: i64| dunce::canonicalize(asset_path(root, self.workspace_id, asset)).ok();
+        let workspace = self.workspace_id;
+        let images = |asset: i64| dunce::canonicalize(asset_path(root, workspace, asset)).ok();
         let fonts = self
             .store
             .run_brand_kit(root, self.workspace_id, self.run_id)?;
+        crate::motion_spec::ensure_fonts(scratch, &fonts)?;
         let mut renewed = Instant::now();
         let mut check = || self.keep_lease(&mut renewed);
-        let mut parts = Vec::new();
-        let mut kinds = Vec::new();
-        let mut insert = |cut: usize,
-                          manifest: &mut String,
-                          parts: &mut Vec<f64>,
-                          kinds: &mut Vec<PartKind>|
-         -> Result<(), Box<dyn Error>> {
-            for (number, spec) in motion.inserts_before(cut).enumerate() {
-                let name = format!("insert-{id}-{cut}-{number}.mov");
-                render_spec(
-                    spec,
-                    (*width, *height),
-                    scratch,
-                    &name,
-                    &images,
-                    &fonts,
-                    &mut check,
-                )?;
-                parts.push(probe_duration(&scratch.join(&name))?);
-                kinds.push(PartKind::Insert { before_cut: cut });
-                manifest.push_str(&format!("file {name}\n"));
-            }
-            Ok(())
-        };
-        let mut spans = Vec::with_capacity(clips.len());
-        for (index, clip) in clips.iter().enumerate() {
-            insert(index, &mut manifest, &mut parts, &mut kinds)?;
-            let start: f64 = parts.iter().sum();
+        // The parts in playing order: the inserts before each cut, then the cut, and the inserts
+        // after the last cut.
+        let jobs: Vec<(PartKind, String)> = (0..=clips.len())
+            .flat_map(|cut| {
+                let inserts = (0..motion.inserts_before(cut).count()).map(move |number| {
+                    (
+                        PartKind::Insert { before_cut: cut },
+                        format!("insert-{id}-{cut}-{number}.mov"),
+                    )
+                });
+                let footage = (cut < clips.len())
+                    .then(|| (PartKind::Cut(cut), format!("clip-{id}-{cut}.mov")));
+                inserts.chain(footage)
+            })
+            .collect();
+        let render_cut = |index: usize, check: crate::parallel_render::Check<'_>| {
+            let clip = &clips[index];
             let filename = format!("clip-{id}-{index}.mov");
             let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
             command.args([
@@ -2009,7 +1968,7 @@ impl ActiveRender<'_> {
                 .args(["-af", &audio_filter, "-shortest"])
                 .args(encoding(count == 1))
                 .arg(scratch.join(run_name(0)));
-            self.run(&mut command, "normalizing a source clip")?;
+            run_command(&mut command, "normalizing a source clip", &mut *check)?;
             for (number, run) in runs.iter().enumerate().skip(1) {
                 let previous = scratch.join(run_name(number - 1));
                 let mut graph = "[0:v]null[base];".to_owned();
@@ -2040,17 +1999,59 @@ impl ActiveRender<'_> {
                     .args(&graph)
                     .args(encoding(number + 1 == count))
                     .arg(scratch.join(run_name(number)));
-                let made = self.run(&mut command, "drawing animations over a source clip");
+                let made = run_command(
+                    &mut command,
+                    "drawing animations over a source clip",
+                    &mut *check,
+                );
                 let _ = fs::remove_file(previous);
                 made?;
             }
-            let length = probe_duration(&scratch.join(&filename))?;
-            spans.push((start, length));
+            Ok::<(), Box<dyn Error>>(())
+        };
+        let lengths = crate::parallel_render::render_parts(
+            jobs.len(),
+            &|job, check| {
+                let (kind, name) = &jobs[job];
+                match *kind {
+                    PartKind::Cut(index) => render_cut(index, check)?,
+                    PartKind::Insert { before_cut } => {
+                        let number = jobs[..job]
+                            .iter()
+                            .filter(|(other, _)| *other == *kind)
+                            .count();
+                        let spec = motion
+                            .inserts_before(before_cut)
+                            .nth(number)
+                            .ok_or_else(|| io::Error::other("An insert went missing"))?;
+                        render_spec(
+                            spec,
+                            (*width, *height),
+                            scratch,
+                            name,
+                            &images,
+                            &fonts,
+                            check,
+                        )?;
+                    }
+                    PartKind::Scene(_) => {}
+                }
+                probe_duration(&scratch.join(name))
+            },
+            &mut check,
+        )?;
+        let mut manifest = String::new();
+        let mut parts = Vec::with_capacity(jobs.len());
+        let mut kinds = Vec::with_capacity(jobs.len());
+        let mut spans = Vec::with_capacity(clips.len());
+        for ((kind, name), length) in jobs.iter().zip(lengths) {
+            if matches!(kind, PartKind::Cut(_)) {
+                spans.push((parts.iter().sum::<f64>(), length));
+            }
             parts.push(length);
-            kinds.push(PartKind::Cut(index));
-            manifest.push_str(&format!("file {filename}\n"));
+            kinds.push(*kind);
+            manifest.push_str(&format!("file {name}\n"));
         }
-        insert(clips.len(), &mut manifest, &mut parts, &mut kinds)?;
         let list = scratch.join(format!("{id}.ffconcat"));
         fs::write(&list, manifest).io_step("Writing a file")?;
         let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
@@ -2364,6 +2365,50 @@ impl ActiveRender<'_> {
     }
 }
 
+/// Runs FFmpeg until it ends or `check` fails, returning what it wrote to stderr.
+fn run_command(
+    command: &mut Command,
+    operation: &str,
+    check: crate::parallel_render::Check<'_>,
+) -> Result<String, Box<dyn Error>> {
+    let mut process = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .launch()?;
+    // FFmpeg runs with `-v error`, so its error output stays small.
+    let errors = process.stderr.take().map(|mut stderr| {
+        thread::spawn(move || {
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(&mut stderr, &mut text);
+            text
+        })
+    });
+    loop {
+        if let Some(status) = process.try_wait()? {
+            let errors = errors
+                .and_then(|reader| reader.join().ok())
+                .unwrap_or_default();
+            return if status.success() {
+                Ok(errors)
+            } else {
+                Err(crate::render_memory::ffmpeg_error(
+                    status,
+                    &format!("FFmpeg failed while {operation} ({status})"),
+                    &errors,
+                    command.get_args(),
+                ))
+            };
+        }
+        if let Err(error) = check() {
+            let _ = process.kill();
+            let _ = process.wait();
+            return Err(error);
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+}
+
 fn probe_duration(path: &Path) -> Result<f64, Box<dyn Error>> {
     let output = crate::quiet_command(crate::media_tools::ffprobe())
         .args(["-v", "error", "-protocol_whitelist", "file"])
@@ -2489,6 +2534,134 @@ mod tests {
                 .unwrap();
             assert!(finished.is_file(), "voiced: {voiced}");
             assert!(!staged.exists() && !joined.exists(), "voiced: {voiced}");
+        }
+    }
+
+    #[test]
+    fn storyboard_scenes_render_side_by_side_and_play_in_order() {
+        use super::{Dimensions, PartKind, SceneMusic};
+        use crate::{
+            DraftSettings, RunOptions, WorkspaceStore, motion_spec::MotionSpec,
+            scene_transitions::Transition,
+        };
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("arrumo.db");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        // STRESS_MEMORY renders at a chosen level, to compare its output with another's.
+        if let Ok(level) = std::env::var("STRESS_MEMORY") {
+            store
+                .set_render_memory(Some(serde_json::from_value(json!(level)).unwrap()))
+                .unwrap();
+        }
+        let workspace = store.create("Studio").unwrap().id;
+        let profile = store
+            .create_profile(workspace, "Shorts", "", None)
+            .unwrap()
+            .id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                DraftSettings {
+                    title: "Story".into(),
+                    intent: "A storyboard".into(),
+                    profile_id: Some(profile),
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &RunOptions::default())
+            .unwrap()
+            .id;
+        let attempt = store.claim_generation(workspace).unwrap().unwrap().attempt;
+        let renderer = super::ActiveRender {
+            store: &store,
+            workspace_id: workspace,
+            run_id: run,
+            attempt,
+        };
+        let colors = [
+            "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#00FFFF", "#FF00FF",
+        ];
+        let scenes: Vec<MotionSpec> = colors
+            .iter()
+            .enumerate()
+            .map(|(index, color)| {
+                let mut scene = MotionSpec::from_answer(
+                    &json!({"title": format!("Scene {index}"), "kind": "animation",
+                        "usage": "Scene", "durationSeconds": 2, "background": color,
+                        "layers": [{"type": "text", "text": format!("Scene {index}"),
+                        "assetId": null, "x": 0.5, "y": 0.85, "width": 0.8, "height": 0.1,
+                        "size": 0.06, "color": "#FFFFFF", "bold": true, "opacity": 1,
+                        "start": 0, "end": 2, "enter": "fade", "exit": "none",
+                        "sound": "none", "clipStart": 0, "zoom": []}]}),
+                    |_| false,
+                )
+                .unwrap();
+                scene.transition = if index % 2 == 0 {
+                    Transition::Fade
+                } else {
+                    Transition::None
+                };
+                scene
+            })
+            .collect();
+        let scratch = dir.path().join("scratch");
+        std::fs::create_dir(&scratch).unwrap();
+        let width: u32 = std::env::var("STRESS_EDGE")
+            .ok()
+            .and_then(|edge| edge.parse().ok())
+            .unwrap_or(320);
+        let format = Dimensions {
+            id: 1,
+            width,
+            height: width * 9 / 16,
+        };
+        let music = SceneMusic {
+            first: None,
+            changes: &[],
+            featured: false,
+        };
+        let check = renderer
+            .render_scenes(
+                &crate::asset_root(&database),
+                &scratch,
+                &scenes,
+                &[],
+                &format,
+                music,
+            )
+            .unwrap();
+        let output = scratch.join("1.mp4");
+        if let Ok(keep) = std::env::var("STRESS_KEEP") {
+            std::fs::copy(&output, keep).unwrap();
+        }
+        let kinds: Vec<PartKind> = check.parts.iter().map(|part| part.kind).collect();
+        assert_eq!(kinds, (0..6).map(PartKind::Scene).collect::<Vec<_>>());
+        // Each scene's colour shows in the middle of its stretch.
+        for (part, color) in check.parts.iter().zip(colors) {
+            let at = f64::midpoint(part.start, part.end);
+            let pixel = crate::quiet_command(crate::media_tools::ffmpeg())
+                .args(["-v", "error", "-ss", &format!("{at:.2}"), "-i"])
+                .arg(&output)
+                .args(["-frames:v", "1", "-vf", "crop=4:4:20:20,scale=1:1"])
+                .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+                .output()
+                .unwrap()
+                .stdout;
+            let expected: Vec<u8> = (0..3)
+                .map(|channel| {
+                    u8::from_str_radix(&color[1 + channel * 2..3 + channel * 2], 16).unwrap()
+                })
+                .collect();
+            assert!(
+                pixel
+                    .iter()
+                    .zip(&expected)
+                    .all(|(found, want)| found.abs_diff(*want) < 60),
+                "{color} at {at:.2} s: {pixel:?}"
+            );
         }
     }
 

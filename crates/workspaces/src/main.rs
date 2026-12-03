@@ -773,7 +773,8 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "light" => Some(arrumo_workspaces::RenderMemory::Light),
                 "balanced" => Some(arrumo_workspaces::RenderMemory::Balanced),
                 "fast" => Some(arrumo_workspaces::RenderMemory::Fast),
-                _ => return Err("Use light, balanced, fast or auto".into()),
+                "maximum" => Some(arrumo_workspaces::RenderMemory::Maximum),
+                _ => return Err("Use light, balanced, fast, maximum or auto".into()),
             };
             let settings = WorkspaceStore::open(Path::new(database))?.set_render_memory(level)?;
             println!("{}", serde_json::to_string(&settings)?);
@@ -2157,7 +2158,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "invoke-plugin <plugin-id> [workspace-id] (JSON on stdin) | plugin-context-grant <plugin-id> <workspace-id> | grant-plugin-context <plugin-id> <workspace-id> | revoke-plugin-context <plugin-id> <workspace-id> | ",
                 "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | remove-agent-setup <plugin-id> | ",
                 "agent-settings <app|workspace-id> | set-agent-provider <app|workspace-id> <plugin-id|unset> | ",
-                "preview-settings | set-preview-max-edge <pixels|auto> | render-memory | set-render-memory <light|balanced|fast|auto> | ",
+                "preview-settings | set-preview-max-edge <pixels|auto> | render-memory | set-render-memory <light|balanced|fast|maximum|auto> | ",
                 "media-order-limits | set-media-order-limits <pieces|default> <clips|default> | ",
                 "snapshot-database <new-sqlite-file> | watch-delivery-queue | process-script-stage <workspace-id> <run-id> | process-supplemental-writing <workspace-id> <run-id> | generate-image <workspace-id> <16:9|9:16|1:1> <providers-json> [reference-asset-ids-json] (prompt on stdin) | process-asset-plan <workspace-id> <run-id> | process-preview-edit <workspace-id> <run-id> | process-media-stage <workspace-id> <run-id> [preview-edit-json] | ",
                 "scheduled-outputs <workspace-id> <start-date> <end-date> [profile-id] | set-output-schedule <workspace-id> <run-id> <format-id> <date|clear> | ",
