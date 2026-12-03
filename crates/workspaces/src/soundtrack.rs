@@ -674,6 +674,34 @@ mod tests {
     }
 
     #[test]
+    fn a_retimed_cut_ends_where_its_part_ends() {
+        let parts = parts();
+        // Cut 0 plays 4 seconds of footage slowed to fill its 10-second part, and cut 1 plays
+        // 12 seconds sped up into 8.
+        let cuts = [(7, 0, 4_000), (7, 30_000, 42_000)];
+        let layout = Layout {
+            parts: &parts,
+            inserts: &[0, 2],
+            cuts: &cuts,
+            clips: &cuts,
+        };
+        let at = |anchor: Anchor| layout.seconds(&anchor);
+        assert_eq!(at(anchor(Of::Cut, 0, Edge::End, 0)), Some(12.0));
+        assert_eq!(at(anchor(Of::Cut, 0, Edge::Start, 500)), Some(2.5));
+        assert_eq!(at(anchor(Of::Cut, 1, Edge::End, -1000)), Some(19.0));
+        // A portrait cut of other footage, which holds the cut's start, is still found by time.
+        let portrait = [(7, 0, 4_000), (7, 28_000, 31_000)];
+        let layout = Layout {
+            clips: &portrait,
+            ..layout
+        };
+        assert_eq!(
+            layout.seconds(&anchor(Of::Cut, 1, Edge::Start, 0)),
+            Some(14.0)
+        );
+    }
+
+    #[test]
     fn a_cut_is_found_where_a_format_plays_its_footage() {
         // The edit's cuts: two pieces of footage 7 and one of footage 8.
         let cuts = [(7, 0, 10_000), (7, 30_000, 38_000), (8, 5_000, 9_000)];
