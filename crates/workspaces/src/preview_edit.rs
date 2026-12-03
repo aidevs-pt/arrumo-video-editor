@@ -347,6 +347,28 @@ fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
     }
 }
 
+/// Moves each music change from the agent's scene number to the kept scene's, or to the next
+/// kept scene when its own was left out, dropping a change that would start after the last.
+fn renumber_music_changes(edit: &mut Value, scenes: &[Option<usize>]) {
+    let Some(changes) = edit.get_mut("music_changes").and_then(Value::as_array_mut) else {
+        return;
+    };
+    changes.retain_mut(|change| {
+        let Some(scene) = change["scene"].as_u64().map(|scene| scene as usize) else {
+            return false;
+        };
+        let kept = scenes.iter().skip(scene).find_map(|kept| *kept);
+        if let Some(kept) = kept {
+            change["scene"] = json!(kept);
+        }
+        kept.is_some()
+    });
+    if changes.is_empty() {
+        edit.as_object_mut()
+            .map(|edit| edit.remove("music_changes"));
+    }
+}
+
 /// The audio an agent may place on the timeline: the music tracks it was offered, then the sound
 /// effects.
 fn placeable(tracks: &[i64], sounds: &[i64]) -> Vec<i64> {
@@ -568,30 +590,40 @@ fn storyboard(
     clips: &[i64],
     sounds: &[i64],
     agent: &str,
-) -> Result<Value, &'static str> {
+) -> Result<(Value, Vec<Option<usize>>), &'static str> {
+    // The kept number of each of the agent's scenes; one that cannot be drawn is left out.
+    let mut kept: Vec<Option<usize>> = Vec::new();
+    let mut count = 0;
     let (scenes, narration): (Vec<crate::motion_spec::MotionSpec>, Vec<String>) = answer
         .get("scenes")
         .and_then(Value::as_array)
         .ok_or("The agent's storyboard did not follow the expected structure")?
         .iter()
         .filter_map(|scene| {
-            let spec = crate::motion_spec::MotionSpec::from_answer_with_media(
-                scene,
-                |id| images.contains(&id),
-                |id| clips.contains(&id),
-                |id| sounds.contains(&id),
-            )
-            .ok()?;
-            let words: String = scene["narration"]
-                .as_str()
-                .unwrap_or("")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .chars()
-                .take(MAX_NARRATION)
-                .collect();
-            Some((spec, words))
+            let drawn = (|| {
+                let spec = crate::motion_spec::MotionSpec::from_answer_with_media(
+                    scene,
+                    |id| images.contains(&id),
+                    |id| clips.contains(&id),
+                    |id| sounds.contains(&id),
+                )
+                .ok()?;
+                let words: String = scene["narration"]
+                    .as_str()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(MAX_NARRATION)
+                    .collect();
+                Some((spec, words))
+            })();
+            kept.push(drawn.is_some().then(|| {
+                count += 1;
+                count - 1
+            }));
+            drawn
         })
         .unzip();
     if scenes.is_empty() {
@@ -602,12 +634,15 @@ fn storyboard(
         .and_then(Value::as_str)
         .unwrap_or("")
         .trim();
-    Ok(json!({
-        "summary": if summary.is_empty() { "The storyboard is ready to watch." } else { summary },
-        "scenes": scenes,
-        "narration": narration,
-        "agent": agent,
-    }))
+    Ok((
+        json!({
+            "summary": if summary.is_empty() { "The storyboard is ready to watch." } else { summary },
+            "scenes": scenes,
+            "narration": narration,
+            "agent": agent,
+        }),
+        kept,
+    ))
 }
 
 fn preview_prompt(
@@ -1033,18 +1068,19 @@ impl WorkspaceStore {
             )
             .step("Rendering and reviewing the scenes")?;
         }
-        let mut edit = storyboard(&answer, &image_ids, &clip_ids, &sound_ids, &provider.id)
-            .map_err(io::Error::other)
-            .step("Reading the storyboard")?;
+        let (mut edit, scenes) =
+            storyboard(&answer, &image_ids, &clip_ids, &sound_ids, &provider.id)
+                .map_err(io::Error::other)
+                .step("Reading the storyboard")?;
         place_music(&mut edit, &answer, &track_ids);
-        let scenes = edit["scenes"].as_array().map_or(0, Vec::len);
+        renumber_music_changes(&mut edit, &scenes);
         crate::soundtrack::place(
             &mut edit,
             &answer,
             &placeable(&track_ids, &sound_ids),
             &[],
             &[],
-            scenes,
+            &scenes,
         );
         if let Some(problem) = &ordered.problem {
             add_to_summary(&mut edit, problem);
@@ -1462,7 +1498,7 @@ impl WorkspaceStore {
             &placeable(&track_ids, &sound_ids),
             &origins,
             &inserts,
-            0,
+            &[],
         );
         place_music(&mut edit, &answer, &track_ids);
         let sound = self.choose_footage_audio(
@@ -1608,6 +1644,16 @@ mod tests {
         super::place_music(&mut edit, &answer, &[20, 21, 22]);
         assert_eq!(edit["music"], json!({"asset_id": 20}));
         assert_eq!(edit["music_changes"], json!([{"asset_id": 21, "scene": 4}]));
+        // Scene 1 could not be drawn: scene 4 is now the fourth, and a change at the dropped
+        // last scene goes with it.
+        let mut renumbered = edit.clone();
+        renumber_music_changes(&mut renumbered, &[Some(0), None, Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            renumbered["music_changes"],
+            json!([{"asset_id": 21, "scene": 3}])
+        );
+        renumber_music_changes(&mut renumbered, &[Some(0), Some(1), Some(2), None]);
+        assert!(renumbered.get("music_changes").is_none());
         assert!(edit.get("music_level").is_none());
         let mut featured = json!({});
         super::place_music(
