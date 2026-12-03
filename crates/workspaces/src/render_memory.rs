@@ -1,6 +1,6 @@
 //! How much memory renders may use on this computer. The level sets how many layers FFmpeg draws
-//! in one run, how many threads decode clip layers and encode video, and how many scenes are
-//! joined at once. It changes how long a render takes and how much memory it needs, not what it
+//! in one run, how many threads decode clip layers and encode video, how many scenes are joined
+//! at once, and how many scenes, cuts and inserts render side by side. It changes how long a render takes and how much memory it needs, not what it
 //! makes, so it is not part of a run's snapshot. A render that runs out of memory fails with
 //! [`OutOfMemory`], and the app asks the creator to choose a lower level.
 
@@ -20,6 +20,7 @@ pub enum RenderMemory {
     Light,
     Balanced,
     Fast,
+    Maximum,
 }
 
 /// What one level allows a render.
@@ -33,10 +34,12 @@ pub(crate) struct RenderBudget {
     pub encode_threads: u8,
     /// Scenes joined through their transitions in one run.
     pub join_batch: usize,
+    /// Scenes, cuts and inserts rendered at the same time.
+    pub parallel: usize,
 }
 
 impl RenderMemory {
-    const ALL: [Self; 3] = [Self::Light, Self::Balanced, Self::Fast];
+    const ALL: [Self; 4] = [Self::Light, Self::Balanced, Self::Fast, Self::Maximum];
 
     pub(crate) const fn budget(self) -> RenderBudget {
         match self {
@@ -45,30 +48,41 @@ impl RenderMemory {
                 decode_threads: 1,
                 encode_threads: 1,
                 join_batch: 6,
+                parallel: 1,
             },
             Self::Balanced => RenderBudget {
                 run_units: 24,
                 decode_threads: 1,
                 encode_threads: 2,
                 join_batch: 12,
+                parallel: 1,
             },
             Self::Fast => RenderBudget {
                 run_units: 48,
                 decode_threads: 0,
                 encode_threads: 4,
                 join_batch: 24,
+                parallel: 1,
+            },
+            Self::Maximum => RenderBudget {
+                run_units: 48,
+                decode_threads: 0,
+                encode_threads: 4,
+                join_batch: 24,
+                parallel: 3,
             },
         }
     }
 
     /// About the most one 1080p render step uses at this level. A preview with a clip in each of
     /// eight overlays peaked at 0.56, 0.73 and 1.49 GB, with room left for a step whose run is
-    /// filled with clip layers.
+    /// filled with clip layers. Maximum renders three such parts at once.
     const fn megabytes(self) -> u32 {
         match self {
             Self::Light => 1024,
             Self::Balanced => 1536,
             Self::Fast => 3072,
+            Self::Maximum => 6144,
         }
     }
 
@@ -90,6 +104,7 @@ impl RenderMemory {
             Self::Light => "light",
             Self::Balanced => "balanced",
             Self::Fast => "fast",
+            Self::Maximum => "maximum",
         }
     }
 
@@ -309,7 +324,43 @@ mod tests {
             RenderMemory::recommended(Some(16 * 1024)),
             RenderMemory::Fast
         );
+        // A 32 GB computer reports a little less than 32 GiB.
+        assert_eq!(
+            RenderMemory::recommended(Some(31 * 1024)),
+            RenderMemory::Maximum
+        );
+        assert_eq!(
+            RenderMemory::recommended(Some(24 * 1024)),
+            RenderMemory::Fast
+        );
         assert_eq!(RenderMemory::recommended(None), RenderMemory::Balanced);
+    }
+
+    #[test]
+    fn a_level_chosen_before_maximum_existed_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("arrumo.db");
+        {
+            let store = WorkspaceStore::open(&path).unwrap();
+            store
+                .0
+                .execute_batch(&format!(
+                    "DROP TABLE render_settings;
+                     {}
+                     INSERT INTO render_settings (id, memory, out_of_memory_at) VALUES (1, 'fast', 9);",
+                    include_str!("../migrations/077-render-settings.sql")
+                ))
+                .unwrap();
+        }
+        let store = WorkspaceStore::open(&path).unwrap();
+        let kept = store.render_memory_settings().unwrap();
+        assert_eq!(kept.override_level, Some(RenderMemory::Fast));
+        assert_eq!(kept.out_of_memory_at, Some(9));
+        let maximum = store
+            .set_render_memory(Some(RenderMemory::Maximum))
+            .unwrap();
+        assert_eq!(maximum.effective, RenderMemory::Maximum);
+        assert_eq!(maximum.levels.len(), 4);
     }
 
     #[test]
