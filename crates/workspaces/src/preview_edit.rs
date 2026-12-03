@@ -348,7 +348,8 @@ fn place_music(edit: &mut Value, answer: &Value, tracks: &[i64]) {
 }
 
 /// Moves each music change from the agent's scene number to the kept scene's, or to the next
-/// kept scene when its own was left out, dropping a change that would start after the last.
+/// kept scene when its own was left out, dropping a change that would start after the last. When
+/// two land on one scene the later track wins, since it is the one written for that scene.
 fn renumber_music_changes(edit: &mut Value, scenes: &[Option<usize>]) {
     let Some(changes) = edit.get_mut("music_changes").and_then(Value::as_array_mut) else {
         return;
@@ -361,8 +362,12 @@ fn renumber_music_changes(edit: &mut Value, scenes: &[Option<usize>]) {
         if let Some(kept) = kept {
             change["scene"] = json!(kept);
         }
-        kept.is_some()
+        kept.is_some_and(|kept| kept > 0)
     });
+    let mut scenes_seen = std::collections::HashSet::new();
+    let mut later_first: Vec<Value> = std::mem::take(changes).into_iter().rev().collect();
+    later_first.retain(|change| scenes_seen.insert(change["scene"].as_u64()));
+    changes.extend(later_first.into_iter().rev());
     if changes.is_empty() {
         edit.as_object_mut()
             .map(|edit| edit.remove("music_changes"));
@@ -1654,6 +1659,18 @@ mod tests {
         );
         renumber_music_changes(&mut renumbered, &[Some(0), Some(1), Some(2), None]);
         assert!(renumbered.get("music_changes").is_none());
+        // Changes at a dropped scene and the next meet there, and the later wins; one that
+        // falls back to the first scene is dropped, as the main track starts there.
+        let mut met = json!({"music_changes": [
+            {"asset_id": 21, "scene": 1}, {"asset_id": 22, "scene": 2}, {"asset_id": 23, "scene": 4}]});
+        renumber_music_changes(&mut met, &[Some(0), None, Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            met["music_changes"],
+            json!([{"asset_id": 22, "scene": 1}, {"asset_id": 23, "scene": 3}])
+        );
+        let mut first = json!({"music_changes": [{"asset_id": 21, "scene": 1}]});
+        renumber_music_changes(&mut first, &[None, None, Some(0)]);
+        assert!(first.get("music_changes").is_none());
         assert!(edit.get("music_level").is_none());
         let mut featured = json!({});
         super::place_music(
