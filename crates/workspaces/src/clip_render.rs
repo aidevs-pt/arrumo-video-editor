@@ -5267,6 +5267,83 @@ mod tests {
     }
 
     #[test]
+    fn several_pieces_of_music_play_in_one_video() {
+        use serde_json::{Value, json};
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("silent.mp4");
+        if !make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=30:duration=8",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=48000:cl=stereo:d=8",
+                "-shortest",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ) {
+            eprintln!("FFmpeg is unavailable; skipping the music check");
+            return;
+        }
+        let tone = |name: &str, hertz: u32| {
+            let path = dir.path().join(name);
+            let source = format!("sine=f={hertz}:d=10");
+            assert!(make_media(&path, &["-f", "lavfi", "-i", &source, "-y"]));
+            path
+        };
+        let (first, second, bed) = (
+            tone("first.wav", 600),
+            tone("second.wav", 1500),
+            tone("bed.wav", 900),
+        );
+        let preview = render_footage_edit(
+            &dir.path().join("render"),
+            &[&footage, &first, &second, &bed],
+            |ids| {
+                let part = |of: &str, index: usize, edge: &str| json!({"of": of, "index": index, "edge": edge, "offset_ms": 0});
+                let music = |asset: i64, role: &str, from: Value, to: Value| {
+                    json!({"asset_id": asset, "role": role, "from": from, "to": to,
+                           "fade_in_ms": 0, "fade_out_ms": 0, "duck": false})
+                };
+                // Two cuts of three seconds: one piece under each, and a bed under both.
+                json!({
+                    "summary": "Cut",
+                    "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 3000},
+                             {"asset_id": ids[0], "start_ms": 4000, "end_ms": 7000}],
+                    "animations": [], "motion_inserts": [], "motion_overlays": [],
+                    "soundtrack": [
+                        music(ids[1], "featured_music", part("cut", 0, "start"), part("cut", 0, "end")),
+                        music(ids[2], "featured_music", part("cut", 1, "start"), Value::Null),
+                        music(ids[3], "background_music", part("video", 0, "start"), Value::Null),
+                    ],
+                })
+            },
+        );
+        let level = |at: f64, hertz: u32| band_level(&preview, at, hertz);
+        for (at, hertz, playing) in [
+            (1.0, 600, true),
+            (1.0, 900, true),
+            (1.0, 1500, false),
+            (4.5, 600, false),
+            (4.5, 900, true),
+            (4.5, 1500, true),
+        ] {
+            let found = level(at, hertz);
+            assert_eq!(found > -40.0, playing, "{hertz} Hz at {at} s: {found} dB");
+        }
+    }
+
+    #[test]
     fn placed_music_plays_under_the_end_card_alone() {
         use serde_json::json;
         let dir = tempfile::tempdir().unwrap();
