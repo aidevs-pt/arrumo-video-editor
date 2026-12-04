@@ -11,12 +11,13 @@
 ; because a quote in it (a user named O'Neill) would end a quoted string. The main app is left to
 ; the template, which asks before closing it.
 ;
-; A failure here is ignored: nsExec never aborts the installer, and the timeout keeps a hung
-; PowerShell from stalling it.
+; Only Arrumo's programs are listed, which keeps a first start of PowerShell quick. A failure here
+; is ignored: nsExec never aborts the installer, and the timeout keeps a hung PowerShell from
+; stalling it.
 !macro ARRUMO_STOP_HELPERS
   Push $0
   System::Call 'kernel32::SetEnvironmentVariable(t "ARRUMO_INSTALL_DIR", t "$INSTDIR")'
-  nsExec::Exec /TIMEOUT=30000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.Name -ne '${MAINBINARYNAME}.exe' -and $$_.ExecutablePath.StartsWith($$env:ARRUMO_INSTALL_DIR + '\', 'OrdinalIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; Wait-Process -Id $$_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"`
+  nsExec::Exec /TIMEOUT=60000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process -Filter 'Name LIKE ''arrumo-%''' | Where-Object { $$_.ExecutablePath -and $$_.Name -ne '${MAINBINARYNAME}.exe' -and $$_.ExecutablePath.StartsWith($$env:ARRUMO_INSTALL_DIR + '\', 'OrdinalIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; Wait-Process -Id $$_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"`
   Pop $0
   Pop $0
 !macroend

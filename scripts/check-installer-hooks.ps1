@@ -16,7 +16,9 @@ $dir = Join-Path $work "Arrumo O'Neill"
 $elsewhere = Join-Path $work 'elsewhere'
 New-Item -ItemType Directory -Force $dir, $elsewhere | Out-Null
 $busy = "$env:SystemRoot\System32\PING.EXE"
-$new = "$env:SystemRoot\System32\whoami.exe"
+# Copied first: the 32-bit makensis would read System32 as SysWOW64 and pack a different file.
+$new = Join-Path $work 'new-helper.exe'
+Copy-Item "$env:SystemRoot\System32\whoami.exe" $new -Force
 $helper = Join-Path $dir 'arrumo-workspaces.exe'
 $hooks = Join-Path $PSScriptRoot '..\src-tauri\installer\tests\hooks-test.nsi'
 
