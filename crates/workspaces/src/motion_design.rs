@@ -46,6 +46,14 @@ pub(crate) struct WorkspaceImage {
 }
 
 /// The preview size for a run's animations: its first output format within the preview edge.
+/// The safe area of the format a run's animations are drawn in, its first.
+pub(crate) fn run_safe_area(snapshot: &Value) -> crate::SafeArea {
+    crate::SafeArea::of_entry(
+        &snapshot["formats"][0],
+        snapshot["options"]["platform"].as_str(),
+    )
+}
+
 pub(crate) fn run_preview_size(snapshot: &Value) -> (u32, u32) {
     let format = &snapshot["formats"][0]["format"];
     let (Some(width), Some(height)) = (format["width"].as_u64(), format["height"].as_u64()) else {
@@ -418,6 +426,12 @@ impl WorkspaceStore {
                 scope,
                 provider,
                 size: LIBRARY_PREVIEW,
+                safe_area: crate::SafeArea::resolve(
+                    LIBRARY_PREVIEW.0,
+                    LIBRARY_PREVIEW.1,
+                    None,
+                    None,
+                ),
                 fonts: &fonts,
                 kit_for: making_component.then_some(&with_candidate as _),
             },
@@ -580,6 +594,8 @@ pub(crate) struct MotionReview<'a> {
     pub scope: crate::agent_logs::AgentLogScope<'a>,
     pub provider: &'a crate::AgentPlugin,
     pub size: (u32, u32),
+    /// The area text stays inside, drawn on the review frames.
+    pub safe_area: crate::SafeArea,
     pub fonts: &'a crate::brand_fonts::BrandKit,
     /// A kit for drawing a particular item, when it differs from `fonts`.
     pub kit_for: Option<&'a KitFor<'a>>,
@@ -600,7 +616,9 @@ fn review_prompt(items: &[&Value]) -> String {
         "You designed the animations below for a creator in Arrumo. Each attached image shows one of them at \
          six moments, left to right and top to bottom, in the order they are listed. Every frame carries \
          review guides that are not part of the animation: thin white lines dividing it into thirds, and a \
-         yellow box at the safe margin. Keep all text inside the yellow box, and use the lines to check that \
+         yellow box at the safe area, where the platform's own buttons and captions leave the picture clear; \
+         a second yellow box, when there is one, marks buttons standing in from the right edge. Keep all \
+         text and key visuals inside the first box and out of the second, and use the lines to check that \
          what should be centred or aligned is.\n\
          Check each one for what a viewer would notice: text running outside the box or card behind it or \
          past the frame's safe margin, text overlapping other text or images, lines sitting off-centre in \
@@ -668,6 +686,7 @@ impl WorkspaceStore {
                         &video,
                         spec.duration_seconds,
                         &still,
+                        &review.safe_area,
                     )?;
                     sheets.push(scratch.path().join(&still));
                     shown.push(index);

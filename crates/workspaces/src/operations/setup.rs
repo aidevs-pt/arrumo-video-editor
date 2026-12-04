@@ -96,6 +96,14 @@ struct FormatInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SafeAreaInput {
+    workspace_id: i64,
+    format_id: i64,
+    platform: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CreateFormatInput {
     workspace_id: i64,
     settings: OutputFormatSettings,
@@ -190,7 +198,7 @@ struct BrandColorsInput {
     colors: Vec<String>,
 }
 
-pub(super) fn definitions() -> [Value; 30] {
+pub(super) fn definitions() -> [Value; 31] {
     let id = json!({"type": "integer", "minimum": 1});
     let name = json!({"type": "string", "minLength": 1});
     let color = json!({"type": ["string", "null"]});
@@ -202,6 +210,7 @@ pub(super) fn definitions() -> [Value; 30] {
         "name": name, "width": id, "height": id, "enabled": {"type": "boolean"}
     }, "required": ["name", "width", "height", "enabled"]});
     let count = json!({"type": "integer", "minimum": 0, "maximum": 65535});
+    let edge = json!({"type": "integer", "minimum": 0, "maximum": 45});
     let reference_ids = json!({"type": "array", "items": id});
     let text = json!({"type": "string"});
     let supplemental = json!({"type": "object", "properties": {
@@ -219,7 +228,11 @@ pub(super) fn definitions() -> [Value; 30] {
             ]}
         }, "additionalProperties": false},
         "burned_captions": {"type": "boolean"},
-        "caption_style": crate::operations::caption_style_schema()
+        "caption_style": crate::operations::caption_style_schema(),
+        "safe_area": {"type": ["object", "null"],
+            "description": "Room to keep clear at each edge, in percent of the frame (each up to 45, and at most 90 across or down). null takes it from the platforms a video is published to.",
+            "properties": {"top": edge, "right": edge, "bottom": edge, "left": edge},
+            "required": ["top", "right", "bottom", "left"], "additionalProperties": false}
     }, "additionalProperties": false});
     let profile = json!({"type": "object", "properties": {"workspaceId": id, "profileId": id},
         "required": ["workspaceId", "profileId"], "additionalProperties": false});
@@ -283,6 +296,10 @@ pub(super) fn definitions() -> [Value; 30] {
             "annotations": {"destructiveHint": true, "idempotentHint": true}}),
         json!({"name": "get_format_delivery", "description": "Read required and supplemental outputs for a workspace format.",
             "inputSchema": format, "annotations": {"readOnlyHint": true}}),
+        json!({"name": "get_safe_area", "description": "Read where text and key visuals stay visible in a workspace format once the platforms draw their buttons and captions over it: insets from each edge as fractions of the frame, a button column standing in from the right edge when there is one, and what the area was taken from. Pass the platforms the video is published to, comma-separated, as a run's platform option names them.",
+            "inputSchema": {"type": "object", "properties": {"workspaceId": id, "formatId": id, "platform": {"type": "string"}},
+                "required": ["workspaceId", "formatId"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}}),
         json!({"name": "set_format_delivery", "description": "Replace a workspace format's supplemental outputs. Omitted settings reset to defaults.",
             "inputSchema": {"type": "object", "properties": {"workspaceId": id, "formatId": id, "settings": supplemental},
                 "required": ["workspaceId", "formatId", "settings"], "additionalProperties": false}}),
@@ -450,6 +467,12 @@ pub(super) fn call(
                 .format_delivery(args.workspace_id, args.format_id)
                 .map(|delivery| json!({"delivery": delivery}))
                 .or_report("Could not read format delivery settings")
+        }),
+        "get_safe_area" => parse(arguments).and_then(|args: SafeAreaInput| {
+            store
+                .format_safe_area(args.workspace_id, args.format_id, args.platform.as_deref())
+                .map(|area| json!({"safeArea": area}))
+                .or_report("Could not read the format's safe area")
         }),
         "set_format_delivery" => parse(arguments).and_then(|args: DeliveryInput| {
             store

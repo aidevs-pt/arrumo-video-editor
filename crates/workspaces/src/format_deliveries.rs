@@ -18,6 +18,9 @@ pub struct SupplementalOutputs {
     pub burned_captions: bool,
     /// How those drawn subtitles look.
     pub caption_style: crate::CaptionStyle,
+    /// Room kept clear at each edge, set by hand. `None` takes it from the platforms a video is
+    /// published to.
+    pub safe_area: Option<crate::SafeAreaPercent>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -94,13 +97,34 @@ impl WorkspaceStore {
         Ok(assemble_delivery(read_settings(json, 0)?))
     }
 
+    /// The safe area of a workspace format for a video posted to `platform`.
+    pub fn format_safe_area(
+        &self,
+        workspace_id: i64,
+        format_id: i64,
+        platform: Option<&str>,
+    ) -> rusqlite::Result<crate::SafeArea> {
+        let (width, height): (u32, u32) = self.0.query_row(
+            "SELECT width, height FROM output_formats WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace_id, format_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let delivery = self.format_delivery(workspace_id, format_id)?;
+        Ok(crate::SafeArea::resolve(
+            width,
+            height,
+            platform,
+            delivery.supplemental.safe_area,
+        ))
+    }
+
     pub fn set_format_delivery(
         &self,
         workspace_id: i64,
         format_id: i64,
         settings: &SupplementalOutputs,
     ) -> rusqlite::Result<()> {
-        if !settings.caption_style.valid() {
+        if !settings.caption_style.valid() || settings.safe_area.is_some_and(|area| !area.valid()) {
             return Err(rusqlite::Error::InvalidQuery);
         }
         let json = serde_json::to_string(settings)
@@ -162,6 +186,64 @@ pub(crate) fn assemble_delivery(supplemental: SupplementalOutputs) -> FormatDeli
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agents_read_a_formats_safe_area_and_a_hand_set_one_wins() {
+        let mut store = WorkspaceStore::open(":memory:").unwrap();
+        let studio = store.create("Studio").unwrap().id;
+        let vertical = store
+            .list_output_formats(studio)
+            .unwrap()
+            .into_iter()
+            .find(|format| format.settings.height > format.settings.width)
+            .unwrap()
+            .id;
+        let mut ask = |platform: &str| {
+            let arguments = serde_json::json!({"workspaceId": studio, "formatId": vertical, "platform": platform});
+            crate::operations::invoke(
+                &mut store,
+                std::path::Path::new(":memory:"),
+                "get_safe_area",
+                arguments.as_object().unwrap().clone(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let shorts = ask("YouTube Shorts");
+        assert_eq!(
+            shorts["safeArea"]["basis"]["names"],
+            serde_json::json!(["YouTube Shorts"])
+        );
+        assert_eq!(shorts["safeArea"]["insets"]["bottom"], 0.35);
+
+        let by_hand = crate::SafeAreaPercent {
+            top: 10,
+            right: 10,
+            bottom: 20,
+            left: 10,
+        };
+        let settings = SupplementalOutputs {
+            safe_area: Some(by_hand),
+            ..Default::default()
+        };
+        store
+            .set_format_delivery(studio, vertical, &settings)
+            .unwrap();
+        let area = store
+            .format_safe_area(studio, vertical, Some("TikTok"))
+            .unwrap();
+        assert_eq!(area.basis, crate::SafeAreaBasis::Format);
+        assert_eq!(area.insets.bottom, 0.2);
+        let too_much = SupplementalOutputs {
+            safe_area: Some(crate::SafeAreaPercent { top: 50, ..by_hand }),
+            ..Default::default()
+        };
+        assert!(
+            store
+                .set_format_delivery(studio, vertical, &too_much)
+                .is_err()
+        );
+    }
 
     #[test]
     fn supplemental_settings_are_scoped_and_required_artifacts_are_fixed() {

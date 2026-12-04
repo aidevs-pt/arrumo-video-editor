@@ -455,8 +455,8 @@ aura is large soft pools of colour drifting slowly, for light or dark ones; none
 background plain. film adds fine moving grain, and darkened corners on dark backgrounds, for a \
 filmic finish. Leave text null for boxes, images, lights and sparks, and assetId null for all but \
 images; set accent null, glow, count false and tilt none where they do not apply. Keep strong contrast \
-between text and what is behind it, and keep text short and inside the frame with a safe margin of \
-0.06. Where soundAssetId is offered, a layer can play one of the workspace's sound effects as it \
+between text and what is behind it, and keep text short and inside the frame's safe area: at least 0.06 from every \
+edge, and inside the format's safeArea where the brief gives one. Where soundAssetId is offered, a layer can play one of the workspace's sound effects as it \
 arrives; use them sparingly, on the beats that matter, and none when the animation will sit under \
 speech. For a polished look: align a column of text left (align sets where lines sit within width, so \
 a left-aligned layer starts at x minus width/2), keep generous margins, one clear focal point per \
@@ -3065,23 +3065,19 @@ pub(crate) fn render_thumbnail(
     seconds: f64,
     output: &str,
 ) -> Result<(), Box<dyn Error>> {
-    render_summary(directory, video, seconds, output, false)
+    render_summary(directory, video, seconds, output, None)
 }
 
-/// The frame guides an agent reviews an animation against: thirds, and the safe margin text
-/// must stay inside.
-const REVIEW_GUIDES: &str = "drawgrid=w=iw/3:h=ih/3:t=1:c=white@0.35,\
-     drawbox=x=iw*0.06:y=ih*0.06:w=iw*0.88:h=ih*0.88:c=yellow@0.8:t=2";
-
-/// Like `render_thumbnail`, with a thirds grid and the safe margin drawn on every frame, for an
-/// agent checking layout. Never shown to the creator.
+/// Like `render_thumbnail`, with the frame guides an agent reviews layout against drawn on every
+/// frame: thirds, and the safe area text must stay inside. Never shown to the creator.
 pub(crate) fn render_review_sheet(
     directory: &Path,
     video: &str,
     seconds: f64,
     output: &str,
+    area: &crate::SafeArea,
 ) -> Result<(), Box<dyn Error>> {
-    render_summary(directory, video, seconds, output, true)
+    render_summary(directory, video, seconds, output, Some(area))
 }
 
 fn render_summary(
@@ -3089,12 +3085,14 @@ fn render_summary(
     video: &str,
     seconds: f64,
     output: &str,
-    guides: bool,
+    guides: Option<&crate::SafeArea>,
 ) -> Result<(), Box<dyn Error>> {
-    let frame_filter = if guides {
-        format!("scale=480:-2,{REVIEW_GUIDES}")
-    } else {
-        "scale=480:-2".to_owned()
+    let frame_filter = match guides {
+        Some(area) => format!(
+            "scale=480:-2,drawgrid=w=iw/3:h=ih/3:t=1:c=white@0.35,{}",
+            area.drawbox_filter("yellow@0.8")
+        ),
+        None => "scale=480:-2".to_owned(),
     };
     // Sample the middle of each sixth so the first and last frames (often empty) are skipped.
     let step = seconds.max(0.1) / f64::from(SUMMARY_FRAMES);

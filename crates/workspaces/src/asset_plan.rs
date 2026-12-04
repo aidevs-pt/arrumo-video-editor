@@ -514,6 +514,7 @@ impl WorkspaceStore {
                     scope,
                     provider,
                     size: run_preview_size(snapshot),
+                    safe_area: crate::motion_design::run_safe_area(snapshot),
                     fonts: &fonts,
                     kit_for: None,
                 },

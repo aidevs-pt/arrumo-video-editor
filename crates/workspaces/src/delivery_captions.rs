@@ -20,6 +20,7 @@ pub(crate) fn burn_captions(
     subtitles: &str,
     (width, height): (u32, u32),
     style: &crate::CaptionStyle,
+    area: &crate::SafeArea,
     output: &std::path::Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
     style.check()?;
@@ -40,7 +41,7 @@ pub(crate) fn burn_captions(
         .arg("-vf")
         .arg(format!(
             "subtitles=filename=captions.srt:force_style='{}'",
-            style.force_style(width, height)
+            style.force_style(width, height, area)
         ))
         .args([
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -170,6 +171,67 @@ mod tests {
     }
 
     #[test]
+    fn automatic_captions_land_inside_the_safe_area() {
+        let ffmpeg = || crate::quiet_command(crate::media_tools::ffmpeg());
+        if ffmpeg().arg("-version").launch_output().is_err() {
+            return;
+        }
+        let (width, height) = (540, 960);
+        let work = tempfile::tempdir().unwrap();
+        let video = work.path().join("plain.mp4");
+        let made = ffmpeg()
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg(format!("color=c=black:s={width}x{height}:r=30:d=1"))
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-y"])
+            .arg(&video)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let area = crate::SafeArea::resolve(width, height, Some("TikTok"), None);
+        let output = work.path().join("captioned.mp4");
+        burn_captions(
+            &video,
+            "1\n00:00:00,000 --> 00:00:01,000\nA long caption that has to wrap over several lines of the frame\n",
+            (width, height),
+            &crate::CaptionStyle::default(),
+            &area,
+            &output,
+        )
+        .unwrap();
+        let frame = ffmpeg()
+            .args(["-v", "error", "-ss", "0.5", "-i"])
+            .arg(&output)
+            .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        let lit: Vec<(usize, usize)> = frame
+            .iter()
+            .enumerate()
+            .filter(|(_, value)| **value > 128)
+            .map(|(index, _)| (index % width as usize, index / width as usize))
+            .collect();
+        assert!(lit.len() > 200, "{} bright pixels", lit.len());
+        let share = |value: usize, of: u32| value as f64 / f64::from(of);
+        let column = area.button_column.unwrap();
+        for (x, y) in lit {
+            let (x, y) = (share(x, width), share(y, height));
+            assert!(
+                y < 1.0 - area.insets.bottom,
+                "text at {y:.3} reaches the bottom band"
+            );
+            assert!(
+                x > area.insets.left,
+                "text at {x:.3} reaches the left inset"
+            );
+            assert!(
+                y < column.from_y || x < column.from_x,
+                "text at ({x:.3}, {y:.3}) runs under the button column"
+            );
+        }
+    }
+
+    #[test]
     fn accented_captions_are_drawn_into_the_picture() {
         let ffmpeg = || crate::quiet_command(crate::media_tools::ffmpeg());
         if ffmpeg().arg("-version").launch_output().is_err() {
@@ -197,6 +259,7 @@ mod tests {
             "1\n00:00:00,000 --> 00:00:01,000\nOlá, ñandú ✓\n",
             (320, 180),
             &crate::CaptionStyle::default(),
+            &crate::SafeArea::resolve(320, 180, None, None),
             &output,
         )
         .unwrap();
