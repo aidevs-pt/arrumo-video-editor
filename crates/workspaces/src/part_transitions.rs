@@ -1,6 +1,10 @@
 //! Transitions between the parts of a footage video (its cuts and full-screen animations), and
 //! fades from and to black at its start and end. A transition is named by the part it leads into
 //! and centred on the join, so every part keeps its start and end and the video its length.
+//!
+//! A transition may also draw one of the edit's animations over the join, on top of both parts
+//! and of any built-in transition: only its layers are drawn, never its background, so the
+//! parts show wherever it draws nothing.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -14,6 +18,8 @@ use crate::soundtrack::Footage;
 const FPS: f64 = 30.0;
 /// The longest transition or fade an edit may ask for, in milliseconds.
 const MAX_MS: u32 = 3000;
+/// How far from its join an animation drawn over it may start, in milliseconds.
+const MAX_OFFSET_MS: i32 = 10_000;
 
 /// The part a transition leads into.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -29,6 +35,12 @@ pub(crate) struct PartTransition {
     pub kind: Transition,
     /// How long it lasts; `None` uses the kind's own length.
     pub ms: Option<u32>,
+    /// The edit's animation drawn over the join.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<usize>,
+    /// When that animation starts, from the join (before it when negative); `None` centres it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<i32>,
 }
 
 /// An edit's transitions and its fades from and to black.
@@ -68,6 +80,15 @@ pub(crate) fn read(edit: &Value) -> io::Result<Joins> {
         .any(|transition| transition.ms.is_some_and(|ms| ms > MAX_MS))
     {
         return Err(invalid("A transition in the edit is too long".into()));
+    }
+    if transitions.iter().any(|transition| {
+        transition
+            .start_ms
+            .is_some_and(|ms| ms.abs() > MAX_OFFSET_MS)
+    }) {
+        return Err(invalid(
+            "A transition's animation starts too far from its join".into(),
+        ));
     }
     Ok(Joins {
         transitions,
@@ -177,6 +198,44 @@ pub(crate) fn part_at(
     }
 }
 
+/// An animation drawn over a join: the edit's animation number and when it starts, in seconds of
+/// the video, for an animation `seconds` long.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DrawnJoin {
+    pub animation: usize,
+    pub start: f64,
+}
+
+/// The animations `joins` draw over the joins of a format whose parts are `parts`, with `length`
+/// giving each animation's length. Joins are found as in [`plan`], except that cuts following on
+/// in the same footage may still be drawn over. An animation is kept inside the video.
+pub(crate) fn drawn(
+    joins: &Joins,
+    parts: &[(PartKind, f64)],
+    inserts: &[usize],
+    (cuts, clips): (&[Footage], &[Footage]),
+    length: impl Fn(usize) -> Option<f64>,
+) -> Vec<DrawnJoin> {
+    let total: f64 = parts.iter().map(|(_, seconds)| seconds).sum();
+    joins
+        .transitions
+        .iter()
+        .filter_map(|transition| {
+            let animation = transition.animation?;
+            let seconds = length(animation)?;
+            let at = part_at(transition.into, parts, inserts, cuts, clips).filter(|&at| at > 0)?;
+            let join: f64 = parts[..at].iter().map(|(_, seconds)| seconds).sum();
+            let start = transition
+                .start_ms
+                .map_or(join - seconds / 2.0, |ms| join + f64::from(ms) / 1000.0);
+            Some(DrawnJoin {
+                animation,
+                start: start.min(total - seconds).max(0.0),
+            })
+        })
+        .collect()
+}
+
 impl Plan {
     /// The runs of parts that are rendered together: those joined by transitions, and the first
     /// or last part when it fades. Every other part is copied as it was rendered.
@@ -211,14 +270,21 @@ impl Plan {
     }
 }
 
-/// The transitions an agent may ask for between parts of a footage video.
-const KINDS: [&str; 6] = ["fade", "push", "zoom", "blur", "cube", "flip"];
+/// The transitions an agent may ask for between parts of a footage video; `none` keeps the
+/// straight cut under an animation.
+const KINDS: [&str; 7] = ["none", "fade", "push", "zoom", "blur", "cube", "flip"];
 
-/// Adds transitions and fades from and to black to an agent's answer schema.
-pub(crate) fn with_schema(mut schema: Value) -> Value {
+/// Adds transitions and fades from and to black to an agent's answer schema. `animations` is how
+/// many animations the agent may draw over a join, or `None` when it may also design new ones.
+pub(crate) fn with_schema(mut schema: Value, animations: Option<usize>) -> Value {
+    let animation = match animations {
+        Some(0) => json!({"type": "null"}),
+        Some(count) => json!({"type": ["integer", "null"], "minimum": 0, "maximum": count - 1}),
+        None => json!({"type": ["integer", "null"], "minimum": 0}),
+    };
     schema["properties"]["transitions"] = json!({"type": "array", "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["into", "kind", "seconds"],
+        "required": ["into", "kind", "seconds", "animation", "startSeconds"],
         "properties": {
             "into": {
                 "type": "object", "additionalProperties": false,
@@ -230,6 +296,8 @@ pub(crate) fn with_schema(mut schema: Value) -> Value {
             },
             "kind": {"enum": KINDS},
             "seconds": {"type": ["number", "null"], "minimum": 0.1, "maximum": 3},
+            "animation": animation,
+            "startSeconds": {"type": ["number", "null"], "minimum": -10, "maximum": 10},
         },
     }});
     for key in ["fadeFromBlackSeconds", "fadeToBlackSeconds"] {
@@ -255,11 +323,27 @@ pub(crate) const GUIDE: &str = "\n\nCuts join with a straight cut unless you add
     keeps its straight cut. Use them with intent: straight cuts keep pace and suit most joins, a \
     dissolve marks time passing or a change of place, a 3D turn a new chapter. Set \
     fadeFromBlackSeconds and fadeToBlackSeconds to open or close the video on black, picture and \
-    sound together, or leave them null. Return an empty list when straight cuts are right.";
+    sound together, or leave them null. Return an empty list when straight cuts are right. \
+    \n\nA transition can also draw one of your animations over the join (animation, numbered as \
+    for inserts and overlays; null for none). Only its layers are drawn, never its background \
+    colour, so both parts show around and through it: a shape that sweeps across and covers the \
+    frame at the join, a wipe of tiles, light leaks or a graphic that carries one shot into the \
+    next. It plays over the straight cut with kind none, or over a built-in kind such as fade. \
+    startSeconds is when it starts, from the join (negative is before it); null centres it on \
+    the join. Draw animations designed as transitions over joins this way, never as full-screen \
+    inserts. To let the video wait while one plays, hold a frame with a freeze at the end of the \
+    cut before the join or at the start of the cut after it.";
 
 /// Records the agent's transitions and fades in `edit`, keeping those into parts the edit kept.
-/// `cuts` maps the agent's cut numbers to the edit's and `inserts` its insert numbers.
-pub(crate) fn place(edit: &mut Value, answer: &Value, cuts: &[usize], inserts: &[Option<usize>]) {
+/// `cuts` maps the agent's cut numbers to the edit's and `inserts` its insert numbers; an
+/// animation drawn over a join must be one of the edit's `animations`.
+pub(crate) fn place(
+    edit: &mut Value,
+    answer: &Value,
+    cuts: &[usize],
+    inserts: &[Option<usize>],
+    animations: usize,
+) {
     let transitions: Vec<Value> = answer["transitions"]
         .as_array()
         .into_iter()
@@ -281,7 +365,22 @@ pub(crate) fn place(edit: &mut Value, answer: &Value, cuts: &[usize], inserts: &
                     json!((seconds.clamp(0.1, 3.0) * 1000.0).round() as u32)
                 }
             };
-            Some(json!({"into": into, "kind": kind, "ms": ms}))
+            let animation = entry["animation"]
+                .as_u64()
+                .map(|index| index as usize)
+                .filter(|&index| index < animations);
+            if kind == "none" && animation.is_none() {
+                return None;
+            }
+            let mut placed = json!({"into": into, "kind": kind, "ms": ms});
+            if let Some(animation) = animation {
+                placed["animation"] = json!(animation);
+                if let Some(seconds) = entry["startSeconds"].as_f64().filter(|at| at.is_finite()) {
+                    placed["start_ms"] =
+                        json!((seconds.clamp(-10.0, 10.0) * 1000.0).round() as i32);
+                }
+            }
+            Some(placed)
         })
         .collect();
     if !transitions.is_empty() {
@@ -308,7 +407,9 @@ pub(crate) fn for_agent(edit: &Value) -> Value {
                 Into::Insert(index) => ("animation", index),
             };
             json!({"into": {"of": of, "index": index}, "kind": transition.kind,
-                   "seconds": transition.ms.map(|ms| f64::from(ms) / 1000.0)})
+                   "seconds": transition.ms.map(|ms| f64::from(ms) / 1000.0),
+                   "animation": transition.animation,
+                   "startSeconds": transition.start_ms.map(|ms| f64::from(ms) / 1000.0)})
         }).collect::<Vec<_>>(),
         "fadeFromBlackSeconds": seconds(joins.fade_in_ms),
         "fadeToBlackSeconds": seconds(joins.fade_out_ms),
@@ -324,6 +425,8 @@ mod tests {
             into,
             kind: Transition::Fade,
             ms,
+            animation: None,
+            start_ms: None,
         }
     }
 
@@ -360,6 +463,8 @@ mod tests {
                     into: Into::Insert(1),
                     kind: Transition::Cube,
                     ms: None,
+                    animation: None,
+                    start_ms: None,
                 },
                 fade_into(Into::Insert(0), None),
             ],
@@ -416,7 +521,7 @@ mod tests {
             "fadeFromBlackSeconds": null, "fadeToBlackSeconds": 1.2});
         let mut edit = json!({});
         // The agent's cut 1 was dropped; its second insert is the edit's first.
-        place(&mut edit, &answer, &[0, 2], &[None, Some(0)]);
+        place(&mut edit, &answer, &[0, 2], &[None, Some(0)], 0);
         assert_eq!(
             edit,
             json!({"transitions": [
@@ -433,5 +538,93 @@ mod tests {
         );
         assert!(read(&json!({"fade_in_ms": 99999})).is_err());
         assert!(read(&json!({})).unwrap().is_empty());
+    }
+
+    #[test]
+    fn animations_are_drawn_over_the_joins_they_name() {
+        let answer = json!({"transitions": [
+            {"into": {"of": "cut", "index": 1}, "kind": "none", "seconds": null,
+             "animation": 0, "startSeconds": null},
+            {"into": {"of": "cut", "index": 2}, "kind": "fade", "seconds": null,
+             "animation": 1, "startSeconds": -0.25},
+            {"into": {"of": "cut", "index": 3}, "kind": "none", "seconds": null,
+             "animation": 7, "startSeconds": null},
+            {"into": {"of": "animation", "index": 0}, "kind": "none", "seconds": null,
+             "animation": null, "startSeconds": 1}]});
+        let mut edit = json!({});
+        place(&mut edit, &answer, &[0, 1, 2, 3], &[Some(0)], 2);
+        assert_eq!(
+            edit["transitions"],
+            json!([
+                {"into": {"of": "cut", "index": 1}, "kind": "none", "ms": null, "animation": 0},
+                {"into": {"of": "cut", "index": 2}, "kind": "fade", "ms": null, "animation": 1,
+                 "start_ms": -250}]),
+            "an unknown animation, or a straight cut drawing none, places nothing"
+        );
+        let joins = read(&edit).unwrap();
+        assert_eq!(
+            for_agent(&edit)["transitions"][1],
+            json!({"into": {"of": "cut", "index": 2}, "kind": "fade", "seconds": null,
+                   "animation": 1, "startSeconds": -0.25})
+        );
+        // Cuts 0 and 1 follow on in the same footage, which a built-in transition skips.
+        let parts = [
+            (PartKind::Cut(0), 4.0),
+            (PartKind::Cut(1), 3.0),
+            (PartKind::Cut(2), 5.0),
+        ];
+        let cuts = [(7, 0, 4000), (7, 4000, 7000), (8, 0, 5000)];
+        let plan = plan(&joins, &parts, &[], &cuts, &cuts);
+        assert_eq!(plan.seconds[0], 0.0);
+        let lengths = [1.0, 2.0];
+        let placed = drawn(&joins, &parts, &[], (&cuts, &cuts), |index| {
+            lengths.get(index).copied()
+        });
+        assert_eq!(
+            placed,
+            [
+                DrawnJoin {
+                    animation: 0,
+                    start: 3.5
+                },
+                DrawnJoin {
+                    animation: 1,
+                    start: 6.75
+                },
+            ]
+        );
+        // An animation near the start or end of the video stays inside it.
+        let early = Joins {
+            transitions: vec![PartTransition {
+                start_ms: Some(-9000),
+                ..joins.transitions[0]
+            }],
+            ..Joins::default()
+        };
+        assert_eq!(
+            drawn(&early, &parts, &[], (&cuts, &cuts), |_| Some(1.0))[0].start,
+            0.0
+        );
+        let late = Joins {
+            transitions: vec![PartTransition {
+                start_ms: Some(9000),
+                ..joins.transitions[0]
+            }],
+            ..Joins::default()
+        };
+        assert_eq!(
+            drawn(&late, &parts, &[], (&cuts, &cuts), |_| Some(1.0))[0].start,
+            11.0
+        );
+        assert!(
+            read(&json!({"transitions": [{"into": {"of": "cut", "index": 1},
+            "kind": "none", "ms": null, "animation": 0, "start_ms": 20000}]}))
+            .is_err()
+        );
+        let schema = with_schema(json!({"properties": {}, "required": []}), Some(0));
+        assert_eq!(
+            schema["properties"]["transitions"]["items"]["properties"]["animation"],
+            json!({"type": "null"})
+        );
     }
 }

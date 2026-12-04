@@ -21,4 +21,5 @@
 - When text types on, keep its anchor fixed to the full line so it does not slide while it grows.
 - Size everything relative to the frame so the same animation works in landscape and portrait.
 - An animation that plays over footage must leave the subject visible; an animation between clips can fill the frame.
+- A transition is drawn over the join between two shots, and only its layers show, not its background colour. Sweep shapes in to cover the frame at its middle, where the shots change, and clear them by its end; its first and last moments are empty.
 - Name and describe the animation so it can be found and reused later: what it shows, where it fits, how long it runs.

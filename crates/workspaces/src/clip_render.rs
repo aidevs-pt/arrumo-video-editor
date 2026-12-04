@@ -1360,11 +1360,19 @@ impl WorkspaceStore {
         let list = |key: &str| edit.get(key).cloned().unwrap_or(Value::Array(Vec::new()));
         let inserts: Vec<MotionInsert> = serde_json::from_value(list("motion_inserts"))?;
         let overlays: Vec<MotionOverlay> = serde_json::from_value(list("motion_overlays"))?;
+        let over_joins: Vec<usize> = crate::part_transitions::read(edit)?
+            .transitions
+            .iter()
+            .filter_map(|transition| transition.animation)
+            .collect();
         // Only placed animations are read, so the work is bounded by the placements, however
         // many library animations the plan listed.
         let mut placed = std::collections::BTreeMap::new();
         let indexes = inserts.iter().map(|insert| insert.animation);
-        for index in indexes.chain(overlays.iter().map(|overlay| overlay.animation)) {
+        for index in indexes
+            .chain(overlays.iter().map(|overlay| overlay.animation))
+            .chain(over_joins)
+        {
             if placed.contains_key(&index) {
                 continue;
             }
@@ -2153,7 +2161,14 @@ impl ActiveRender<'_> {
             ))
         };
         let groups = plan.as_ref().map(|plan| plan.groups()).unwrap_or_default();
-        let overlaid = !sounds.overlays.is_empty();
+        // The finished video is drawn over again for the video's overlays and for animations over
+        // its joins.
+        let overlaid = !sounds.overlays.is_empty()
+            || sounds
+                .joins
+                .transitions
+                .iter()
+                .any(|transition| transition.animation.is_some());
         let joined_again = |job: usize| groups.iter().any(|group| group.contains(&job));
         let render_cut = |index: usize, check: crate::parallel_render::Check<'_>| {
             let clip = &clips[index];
@@ -2777,7 +2792,35 @@ impl ActiveRender<'_> {
         {
             self.fade_sound(&output, plan.fade_in, plan.fade_out, parts.iter().sum())?;
         }
-        if overlaid {
+        let laid_out: Vec<(PartKind, f64)> =
+            kinds.iter().copied().zip(parts.iter().copied()).collect();
+        let over_joins: Vec<(&MotionSpec, f64)> = crate::part_transitions::drawn(
+            &sounds.joins,
+            &laid_out,
+            &inserts,
+            (&sounds.cuts, &footage),
+            |animation| {
+                motion
+                    .animations
+                    .get(&animation)
+                    .map(|spec| spec.duration_seconds)
+            },
+        )
+        .into_iter()
+        .filter_map(|drawn| Some((motion.animations.get(&drawn.animation)?, drawn.start)))
+        .collect();
+        if !over_joins.is_empty() {
+            self.draw_over_joins(
+                scratch,
+                &output,
+                &over_joins,
+                (*width, *height, pixel_format),
+                parts.iter().sum(),
+                !sounds.overlays.is_empty(),
+                (&images, &fonts),
+            )?;
+        }
+        if !sounds.overlays.is_empty() {
             self.draw_overlays(
                 root,
                 scratch,
@@ -3006,6 +3049,94 @@ impl ActiveRender<'_> {
             "laying the room tone",
         )?;
         Ok(true)
+    }
+
+    /// Draws the animations placed over the joins (each with the second it starts) over the
+    /// finished `video`, `seconds` long, copying its sound. Like animations over a cut, they are
+    /// drawn in runs that fit the memory budget. `again` keeps the picture near-lossless for the
+    /// video-wide overlays drawn next.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_over_joins(
+        &self,
+        scratch: &Path,
+        video: &Path,
+        placed: &[(&MotionSpec, f64)],
+        (width, height, pixel_format): (u32, u32, &str),
+        seconds: f64,
+        again: bool,
+        (images, fonts): (
+            &dyn Fn(i64) -> Option<PathBuf>,
+            &crate::brand_fonts::BrandKit,
+        ),
+    ) -> Result<(), Box<dyn Error>> {
+        let specs: Vec<&MotionSpec> = placed.iter().map(|(spec, _)| *spec).collect();
+        let runs =
+            crate::motion_spec::plan_runs(crate::render_memory::budget().run_units, &specs, 3, 3);
+        let threads = crate::render_memory::budget().encode_threads.to_string();
+        let stem = video.file_stem().unwrap_or_default().to_string_lossy();
+        for (number, run) in runs.iter().enumerate() {
+            let staged = video.with_extension(format!("joins-{number}.mp4"));
+            fs::rename(video, &staged).io_step("Moving a file")?;
+            let mut graph = "[0:v]null[base];".to_owned();
+            let mut inputs = Vec::new();
+            let mut current = "base".to_owned();
+            for (index, layers) in run {
+                let (spec, at) = placed[*index];
+                let first = 1 + inputs.iter().filter(|arg| *arg == "-i").count();
+                current = overlay_graph(
+                    spec,
+                    (width, height),
+                    scratch,
+                    &format!("j{index}"),
+                    at,
+                    &current,
+                    (first, layers.clone()),
+                    &mut graph,
+                    &mut inputs,
+                    images,
+                    fonts,
+                )?;
+            }
+            graph.push_str(&format!("[{current}]null[video]"));
+            let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+            command
+                .args([
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-i",
+                ])
+                .arg(&staged)
+                .args(&inputs)
+                .args(crate::motion_spec::graph_argument(
+                    scratch,
+                    &format!("joins-{stem}-{number}"),
+                    graph,
+                )?)
+                .args(["-map", "[video]", "-map", "0:a:0?", "-c:a", "copy"])
+                .args([
+                    "-c:v",
+                    "libx264",
+                    "-threads",
+                    &threads,
+                    "-pix_fmt",
+                    pixel_format,
+                ]);
+            if again || number + 1 < runs.len() {
+                command.args(["-crf", "12"]);
+            }
+            command
+                .args(["-frames:v", &format!("{:.0}", seconds * 30.0)])
+                .args(["-movflags", "+faststart", "-y"])
+                .arg(video)
+                .current_dir(scratch);
+            let made = self.run(&mut command, "drawing animations over the video's joins");
+            let _ = fs::remove_file(&staged);
+            made?;
+        }
+        Ok(())
     }
 
     /// Fades `video`'s sound in over its first `fade_in` seconds and out over its last `fade_out`,
@@ -4541,6 +4672,113 @@ mod tests {
             missing.is_empty(),
             "the logo is missing in frames {missing:?}"
         );
+    }
+
+    #[test]
+    fn an_animation_over_a_join_shows_both_shots_around_it() {
+        use serde_json::json;
+        if without_ffmpeg("animation over a join") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // Red for four seconds, then blue.
+        let footage = dir.path().join("shots.mp4");
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=360x640:r=30:d=4",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=360x640:r=30:d=4",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=8:sample_rate=48000",
+                "-filter_complex",
+                "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+                "-map",
+                "[v]",
+                "-map",
+                "2:a",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        // A white bar across the middle for a second, on a green background that must not show.
+        let wipe = json!({"title": "Wipe", "kind": "transition", "usage": "Between shots",
+            "durationSeconds": 1, "background": "#00FF00",
+            "layers": [{"type": "box", "text": null, "assetId": null, "x": 0.5, "y": 0.5,
+            "width": 1, "height": 0.2, "size": 0.05, "color": "#FFFFFF", "bold": false,
+            "opacity": 1, "start": 0, "end": 1, "enter": "none", "exit": "none",
+            "sound": "none", "clipStart": 0, "zoom": []}]});
+        let video = render_footage_edit(&dir.path().join("joined"), &[&footage], |ids| {
+            json!({
+                "summary": "Cut",
+                "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 3000},
+                         {"asset_id": ids[0], "start_ms": 5000, "end_ms": 8000}],
+                "animations": [wipe.clone()], "motion_inserts": [], "motion_overlays": [],
+                // Centred on the join at 3 s, over a straight cut.
+                "transitions": [{"into": {"of": "cut", "index": 1}, "kind": "none", "ms": null,
+                                 "animation": 0}],
+            })
+        });
+        assert!(
+            (super::probe_duration(&video).unwrap() - 6.0).abs() < 0.1,
+            "the video keeps its length"
+        );
+        let (middle, edge) = ((0.5, 0.5), (0.5, 0.1));
+        for (at, point, want, what) in [
+            (
+                2.0,
+                middle,
+                [255, 0, 0],
+                "the first shot before the animation",
+            ),
+            (2.7, middle, [255, 255, 255], "the bar over the first shot"),
+            (2.7, edge, [255, 0, 0], "the first shot around the bar"),
+            (3.3, middle, [255, 255, 255], "the bar over the second shot"),
+            (3.3, edge, [0, 0, 255], "the second shot around the bar"),
+            (
+                4.0,
+                middle,
+                [0, 0, 255],
+                "the second shot after the animation",
+            ),
+        ] {
+            let found = pixel_at(&video, at, point);
+            assert!(near(&found, want), "{what} at {at} s: {found:?}");
+        }
+        // Over a dissolve, starting a little before the join, under a video-wide progress bar.
+        let video = render_footage_edit(&dir.path().join("faded"), &[&footage], |ids| {
+            json!({
+                "summary": "Cut",
+                "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 3000},
+                         {"asset_id": ids[0], "start_ms": 5000, "end_ms": 8000}],
+                "animations": [wipe.clone()], "motion_inserts": [], "motion_overlays": [],
+                "transitions": [{"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": null,
+                                 "animation": 0, "start_ms": -200}],
+                "video_overlays": {"progress": {"edge": "bottom", "thickness": 20}},
+            })
+        });
+        assert!((super::probe_duration(&video).unwrap() - 6.0).abs() < 0.1);
+        assert!(
+            near(&pixel_at(&video, 3.6, middle), [255, 255, 255]),
+            "the bar over the dissolve"
+        );
+        assert!(
+            near(&pixel_at(&video, 3.9, middle), [0, 0, 255]),
+            "the bar ends 0.8 s after the join"
+        );
+        assert!(near(&pixel_at(&video, 1.0, edge), [255, 0, 0]));
     }
 
     #[test]

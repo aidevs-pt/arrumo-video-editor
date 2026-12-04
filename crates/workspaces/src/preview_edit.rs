@@ -254,8 +254,26 @@ fn with_new_animations_schema(mut schema: Value, spec: Value) -> Value {
 }
 
 /// Keeps the new animations that survived review after the approved ones and renumbers the
-/// answer's placements to match; placements of a new animation that was dropped are removed.
+/// answer's placements to match; placements of a new animation that was dropped are removed, and
+/// a transition drawing one keeps only its built-in kind.
 fn renumber_new_animations(answer: &mut Value, approved: usize, kept: &[Option<usize>]) {
+    let renumbered = |index: usize| {
+        if index < approved {
+            Some(index)
+        } else {
+            kept.get(index - approved)
+                .copied()
+                .flatten()
+                .map(|position| approved + position)
+        }
+    };
+    if let Some(list) = answer["transitions"].as_array_mut() {
+        for entry in list {
+            if let Some(index) = entry["animation"].as_u64() {
+                entry["animation"] = json!(renumbered(index as usize));
+            }
+        }
+    }
     for key in ["inserts", "overlays"] {
         let Some(list) = answer[key].as_array_mut() else {
             continue;
@@ -264,12 +282,9 @@ fn renumber_new_animations(answer: &mut Value, approved: usize, kept: &[Option<u
             let Some(index) = entry["animation"].as_u64().map(|index| index as usize) else {
                 return false;
             };
-            if index < approved {
-                return true;
-            }
-            match kept.get(index - approved).copied().flatten() {
-                Some(position) => {
-                    entry["animation"] = json!(approved + position);
+            match renumbered(index) {
+                Some(index) => {
+                    entry["animation"] = json!(index);
                     true
                 }
                 None => false,
@@ -607,7 +622,10 @@ fn place_motion(edit: &mut Value, answer: &Value, animations: &[Value]) -> Vec<O
             Some(json!({"cut": cut, "animation": animation, "at_ms": (at * 1000.0).round() as u32}))
         })
         .collect();
-    if inserts.is_empty() && overlays.is_empty() {
+    let over_joins = list("transitions")
+        .iter()
+        .any(|entry| valid(entry).is_some());
+    if inserts.is_empty() && overlays.is_empty() && !over_joins {
         return unplaced;
     }
     edit["animations"] = json!(animations);
@@ -1368,11 +1386,13 @@ impl WorkspaceStore {
             );
         }
         prompt.push_str(
-            "\n\nAnimations are placed in two ways. A title card, end card or transition plays full screen \
-             as an insert before a cut (beforeCut counts your cuts from 0; use the number of cuts to play it \
-             at the end). A lower third or callout is drawn over a cut as an overlay starting atSeconds into \
-             that cut. Overlays draw their background colour too, so prefer inserts for animations designed as \
-             full scenes.",
+            "\n\nAnimations are placed in three ways. A title card or end card plays full screen as an \
+             insert before a cut (beforeCut counts your cuts from 0; use the number of cuts to play it at the \
+             end), on its background colour. A lower third or callout is drawn over a cut as an overlay \
+             starting atSeconds into that cut. A transition is drawn over the join between two parts from \
+             transitions (see below). Overlays and transitions draw only the animation's layers, never its \
+             background colour, so the footage shows wherever they draw nothing; a layer that fills the \
+             frame still hides it.",
         );
         if !animations.is_empty() {
             let summaries: Vec<Value> = animations
@@ -1459,7 +1479,7 @@ impl WorkspaceStore {
             &placeable(&track_ids, &sound_ids),
             crate::soundtrack::Parts::Footage,
         );
-        schema = crate::part_transitions::with_schema(schema);
+        schema = crate::part_transitions::with_schema(schema, None);
         schema = crate::sound_joins::with_schema(schema);
         schema = crate::cut_timing::with_schema(schema);
         schema = crate::custom_filter::with_schema(schema);
@@ -1517,7 +1537,8 @@ impl WorkspaceStore {
                 add_to_summary(&mut edit, &problem);
             }
             let inserts = place_motion(&mut edit, answer, animations);
-            crate::part_transitions::place(&mut edit, answer, &origins, &inserts);
+            let placed = edit["animations"].as_array().map_or(0, Vec::len);
+            crate::part_transitions::place(&mut edit, answer, &origins, &inserts, placed);
             crate::sound_joins::place(&mut edit, answer, (&origins, &inserts), &spoken, &durations);
             crate::soundtrack::place(
                 &mut edit,
@@ -1948,10 +1969,20 @@ mod tests {
         let mut answer = json!({
             "inserts": [{"animation": 0, "beforeCut": 0}, {"animation": 2, "beforeCut": 1},
                         {"animation": 3, "beforeCut": 2}],
-            "overlays": [{"animation": 4, "cut": 0, "atSeconds": 1}, {"animation": 9, "cut": 0, "atSeconds": 0}]
+            "overlays": [{"animation": 4, "cut": 0, "atSeconds": 1}, {"animation": 9, "cut": 0, "atSeconds": 0}],
+            "transitions": [{"into": {"of": "cut", "index": 1}, "kind": "fade", "animation": 2},
+                            {"into": {"of": "cut", "index": 2}, "kind": "none", "animation": 3},
+                            {"into": {"of": "cut", "index": 3}, "kind": "push", "animation": null}]
         });
         // Two approved animations; of three new ones the first was dropped by review.
         renumber_new_animations(&mut answer, 2, &[None, Some(0), Some(1)]);
+        assert_eq!(
+            answer["transitions"],
+            json!([{"into": {"of": "cut", "index": 1}, "kind": "fade", "animation": null},
+                   {"into": {"of": "cut", "index": 2}, "kind": "none", "animation": 2},
+                   {"into": {"of": "cut", "index": 3}, "kind": "push", "animation": null}]),
+            "a transition drawing a dropped animation keeps its built-in kind"
+        );
         assert_eq!(
             answer["inserts"],
             json!([
@@ -2005,6 +2036,12 @@ mod tests {
             edit["motion_overlays"],
             json!([{"cut": 1, "animation": 1, "at_ms": 500}])
         );
+        // An animation drawn only over a join is still kept with the edit.
+        let mut joined = preview_edit(&answer, &clips, &Default::default(), "codex").unwrap();
+        let over_join = json!({"inserts": [], "overlays": [], "transitions": [
+            {"into": {"of": "cut", "index": 2}, "kind": "none", "animation": 0}]});
+        place_motion(&mut joined, &over_join, &[json!({"title": "Wipe"})]);
+        assert_eq!(joined["animations"], json!([{"title": "Wipe"}]));
         let schema = with_motion_schema(answer_schema(&[1]), Some(2));
         assert_eq!(
             schema["required"],
