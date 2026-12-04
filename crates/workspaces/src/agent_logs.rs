@@ -524,6 +524,20 @@ impl WorkspaceStore {
             .collect()
     }
 
+    /// What the agent is doing outside videos right now, by stage, such as designing an
+    /// animation. Logs left running by a crash drop out after a few hours.
+    pub fn running_agent_work(&self, workspace_id: i64) -> rusqlite::Result<Vec<String>> {
+        self.0
+            .prepare(
+                "SELECT stage FROM agent_logs
+                 WHERE workspace_id = ?1 AND run_id IS NULL AND status = 'running'
+                   AND started_at > unixepoch() - 10800
+                 ORDER BY id",
+            )?
+            .query_map([workspace_id], |row| row.get(0))?
+            .collect()
+    }
+
     /// One agent run with its prompt and everything it printed.
     pub fn agent_log(&self, workspace_id: i64, id: i64) -> rusqlite::Result<Option<AgentLog>> {
         self.0
@@ -587,6 +601,31 @@ mod tests {
             ("Prompt text", "boom")
         );
         assert!(store.agent_log(other, id).unwrap().is_none());
+    }
+
+    #[test]
+    fn running_work_outside_videos_is_listed_by_stage() {
+        let store = WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        for (stage, status, started_ago) in [
+            ("motion_library", "running", 30),
+            ("asset_descriptions", "running", 5),
+            ("context", "succeeded", 5),
+            ("motion_component", "running", 20000),
+        ] {
+            store
+                .0
+                .execute(
+                    "INSERT INTO agent_logs (workspace_id, stage, provider, prompt, status, started_at)
+                     VALUES (?1, ?2, 'codex', '', ?3, unixepoch() - ?4)",
+                    params![workspace, stage, status, started_ago],
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            store.running_agent_work(workspace).unwrap(),
+            vec!["motion_library", "asset_descriptions"]
+        );
     }
 
     #[test]

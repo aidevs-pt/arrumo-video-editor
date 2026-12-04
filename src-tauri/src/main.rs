@@ -1841,6 +1841,18 @@ async fn generation_activity(
 }
 
 #[tauri::command]
+async fn running_agent_work(
+    workspace_id: i64,
+    store: State<'_, Store>,
+) -> Result<Vec<String>, &'static str> {
+    store
+        .lock()
+        .map_err(store_unavailable)?
+        .running_agent_work(workspace_id)
+        .or_report("agent_logs_failed")
+}
+
+#[tauri::command]
 async fn agent_logs(
     workspace_id: i64,
     run_id: Option<i64>,
@@ -2228,6 +2240,7 @@ fn main() {
             control_generation,
             generation_activity,
             agent_logs,
+            running_agent_work,
             agent_log,
             delete_generation,
             generation_plan,

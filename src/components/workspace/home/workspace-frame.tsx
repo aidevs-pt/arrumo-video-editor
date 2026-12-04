@@ -254,6 +254,14 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
 }
 
 type AgentSettings = { effective_provider: string | null };
+
+const workLabels = {
+  motion_library: "work_motion_library",
+  motion_component: "work_motion_component",
+  asset_descriptions: "work_asset_descriptions",
+  context: "work_context",
+  profile: "work_profile",
+} as const;
 type AgentPlugin = { id: string; label: string };
 
 function AgentStatus({ workspaceId, working }: { workspaceId: number; working: number }) {
@@ -275,11 +283,29 @@ function AgentStatus({ workspaceId, working }: { workspaceId: number; working: n
     return () => { active = false; };
   }, [workspaceId, agentChanges]);
 
+  // Work outside videos, such as designing an animation over MCP, also keeps the agent busy.
+  const [work, setWork] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    const read = () => {
+      if (document.visibilityState !== "visible") return;
+      invoke<string[]>("running_agent_work", { workspaceId }).then((stages) => {
+        if (active) setWork((current) => current.join() === stages.join() ? current : stages);
+      }, () => {});
+    };
+    read();
+    const timer = window.setInterval(read, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [workspaceId]);
+
   if (agent === undefined) return null;
+  const tasks = working + work.length;
+  const workLabel = (stage: string) => stage in workLabels ? copy[workLabels[stage as keyof typeof workLabels]] : copy.work_other;
   const title = !agent ? copy.agentMissing
-    : working ? copy.agentWorking.replace("{agent}", agent) : copy.agentIdle.replace("{agent}", agent);
+    : tasks ? copy.agentWorking.replace("{agent}", agent) : copy.agentIdle.replace("{agent}", agent);
   const detail = !agent ? copy.agentChoose
-    : working === 1 ? copy.agentOneVideo : working ? copy.agentVideos.replace("{count}", String(working)) : copy.agentReady;
+    : !work.length ? (working === 1 ? copy.agentOneVideo : working ? copy.agentVideos.replace("{count}", String(working)) : copy.agentReady)
+    : tasks === 1 ? workLabel(work[0]) : copy.agentTasks.replace("{count}", String(tasks));
   const href = agent ? workspaceHref("generations", workspaceId) : `/settings?workspace=${workspaceId}`;
 
   return (
