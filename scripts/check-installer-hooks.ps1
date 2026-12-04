@@ -32,8 +32,19 @@ function Install([string[]] $defines) {
   Start-Process $installer -ArgumentList '/S' -Wait
 }
 
+# What the hook sees, printed when a check fails: the helpers Windows lists, and the hook's own
+# query run in 32-bit PowerShell as the installer runs it.
+function Show-Helpers {
+  Write-Host "install folder: $dir"
+  Get-CimInstance Win32_Process -Filter "Name = 'arrumo-workspaces.exe'" |
+    Format-Table ProcessId, ExecutablePath -AutoSize | Out-String -Width 400 | Write-Host
+  $env:ARRUMO_INSTALL_DIR = $dir
+  $query = "Get-CimInstance Win32_Process | Where-Object { `$_.ExecutablePath -and `$_.ExecutablePath.StartsWith(`$env:ARRUMO_INSTALL_DIR + '\', 'OrdinalIgnoreCase') } | ForEach-Object { `$_.ProcessId, `$_.ExecutablePath -join ' ' }"
+  & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $query 2>&1 | Write-Host
+}
+
 function Assert($condition, $message) {
-  if (-not $condition) { throw $message }
+  if (-not $condition) { Show-Helpers; throw $message }
   Write-Host "ok: $message"
 }
 
