@@ -2,6 +2,32 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.22 (2026-12-04)
+
+### New
+
+- Add suggested tags in one click (#249)
+- Show agent work outside videos in the sidebar (#247)
+- Move saving sound, GIF and captions into a header menu (#241)
+- Run tool calls side by side and report progress on long ones (#235)
+- Agents connected over MCP or A2A run their tool calls side by side, taking turns only on the same item, designing up to three animations at once and hearing progress on long calls; a frame strip asked for a missing folder says so (#234)
+- A finished video's Save sound only, Save as GIF and Save with captions sit in a More actions menu in its header (#240)
+- The sidebar says what the agent is doing outside videos, such as designing an animation or describing assets (#246)
+- Suggested platforms and labels are added with one click (#248)
+
+### Fixes
+
+- Hide the docked activity column's stray lines (#245)
+- Show the decision toggles on the review bar in the light theme (#243)
+- Drop "with agent" from agent action labels so they fit (#239)
+- Pick up workspaces made outside the app (#237)
+- List each choice once in agent schemas and report agent errors (#233)
+- Video previews work with Claude Code when footage is also in the clip library, and crash reports show why an agent stopped (#232)
+- A workspace an agent creates while Arrumo is open appears within seconds, without a restart (#236)
+- Agent action buttons say only what they do (Change, Generate, Describe) and fit in every language (#238)
+- The review bar's approve, ask-for-changes and reject toggles are visible in the light theme and line up with the send button (#242)
+- The run activity column docked on large windows no longer shows stray lines (#244)
+
 ## 0.1.21 (2026-12-03)
 
 ### New
