@@ -545,7 +545,7 @@ function StageReview({ workspaceId, runId, stage, result, formats, agent, versio
             : draft.decision || stagedCount > 0 || draft.notes || hasItemNotes ? copy.unsentReview : footerItems ? (motionReview ? copy.selectEveryAnimation : copy.selectEveryItem) : copy.selectDecision}
         </p>}
         actions={<>
-          {!footerItems && <DecisionToggles value={draft.decision} label={copy[stage]} disabled={reviewing}
+          {!footerItems && <DecisionToggles tone="bar" value={draft.decision} label={copy[stage]} disabled={reviewing}
             onChange={(value) => updateDraft({ ...draft, decision: draft.decision === value ? "" : value })} />}
           <Button type="submit" form={reviewFormId} disabled={!canSend || reviewing}
             className="bg-attention text-ink hover:bg-[oklch(90%_.13_86)] disabled:bg-white/15 disabled:text-white/70 disabled:opacity-100">
