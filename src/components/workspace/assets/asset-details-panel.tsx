@@ -205,7 +205,7 @@ export function AssetDetailsPanel({ workspaceId, assets, organizations, onClose,
       </Field>
       <Field>
         <FieldLabel htmlFor="asset-labels">{copy.labels}</FieldLabel>
-        <TagInput id="asset-labels" value={labels} disabled={busy} removeLabel={copy.removeLabel}
+        <TagInput id="asset-labels" value={labels} disabled={busy} removeLabel={copy.removeLabel} suggestionsLabel={copy.suggestions}
           suggestions={[...new Set(Object.values(organizations).flatMap((entry) => entry.labels))]}
           onChange={(next) => { setLabels(next); edited(); }} />
         <FieldDescription>{copy.labelsHint}</FieldDescription>

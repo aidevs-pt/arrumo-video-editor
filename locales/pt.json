@@ -1705,6 +1705,7 @@
     "noMatches": "Nenhum recurso corresponde a estes filtros.",
     "showAll": "Mostrar tudo",
     "removeLabel": "Remover {tag}",
+    "suggestions": "Sugestões",
     "audioTransform": {
       "change": {
         "action": "Mudar voz",
@@ -1795,6 +1796,7 @@
     "backToFootage": "Voltar ao material",
     "backToBrief": "Voltar ao resumo",
     "removePlatform": "Remover {tag}",
+    "suggestions": "Sugestões",
     "produceFormat": "Produzir o vídeo {format}",
     "customise": "Personalizar para este vídeo",
     "customised": "Personalizado para este vídeo",
