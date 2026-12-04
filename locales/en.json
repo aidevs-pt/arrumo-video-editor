@@ -1712,6 +1712,7 @@
     "noMatches": "No assets match these filters.",
     "showAll": "Show everything",
     "removeLabel": "Remove {tag}",
+    "suggestions": "Suggestions",
     "audioTransform": {
       "change": {
         "action": "Change voice",
@@ -1802,6 +1803,7 @@
     "backToFootage": "Back to footage",
     "backToBrief": "Back to the brief",
     "removePlatform": "Remove {tag}",
+    "suggestions": "Suggestions",
     "produceFormat": "Produce the {format} video",
     "customise": "Customize for this video",
     "customised": "Customized for this video",

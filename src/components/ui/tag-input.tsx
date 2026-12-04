@@ -1,21 +1,28 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useId, useState, type KeyboardEvent } from "react";
+import { Plus, X } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+/** Suggestions shown at once; typing narrows them. */
+const SHOWN_SUGGESTIONS = 8;
 
 /**
  * A list of short values entered one at a time: Enter or a comma adds one, Backspace on an empty
  * field removes the last, and each chip has its own remove button. With `name`, the values are
- * also submitted with the surrounding form, joined by commas.
+ * also submitted with the surrounding form, joined by commas. Suggestions not chosen yet show as
+ * buttons under the field that add themselves in one click.
  */
-export function TagInput({ id, name, value, onChange, placeholder, suggestions = [], disabled, removeLabel, className, maxLength = 60 }: {
+export function TagInput({ id, name, value, onChange, placeholder, suggestions = [], suggestionsLabel, disabled, removeLabel, className, maxLength = 60 }: {
   id?: string;
   name?: string;
   value: string[];
   onChange: (value: string[]) => void;
   placeholder?: string;
   suggestions?: string[];
+  /** Accessible name for the group of suggestion buttons. */
+  suggestionsLabel?: string;
   disabled?: boolean;
   /** Accessible label for a chip's remove button; `{tag}` is replaced with the value. */
   removeLabel: string;
@@ -23,7 +30,6 @@ export function TagInput({ id, name, value, onChange, placeholder, suggestions =
   maxLength?: number;
 }) {
   const [draft, setDraft] = useState("");
-  const listId = useId();
   const has = (tag: string) => value.some((existing) => existing.toLowerCase() === tag.toLowerCase());
 
   function add(text: string) {
@@ -41,8 +47,10 @@ export function TagInput({ id, name, value, onChange, placeholder, suggestions =
     }
   }
 
-  const open = suggestions.filter((tag) => !has(tag));
+  const typed = draft.trim().toLowerCase();
+  const open = suggestions.filter((tag) => !has(tag) && tag.toLowerCase().includes(typed)).slice(0, SHOWN_SUGGESTIONS);
   return (
+    <div className="flex flex-col gap-2">
     <div className={cn(
       "flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm shadow-xs transition-[color,box-shadow]",
       "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
@@ -57,7 +65,7 @@ export function TagInput({ id, name, value, onChange, placeholder, suggestions =
           </button>
         </span>
       ))}
-      <input id={id} value={draft} disabled={disabled} maxLength={maxLength} list={open.length ? listId : undefined}
+      <input id={id} value={draft} disabled={disabled} maxLength={maxLength}
         placeholder={value.length ? undefined : placeholder}
         className="min-w-24 flex-1 bg-transparent py-0.5 outline-none placeholder:text-muted-foreground/60"
         onChange={(event) => {
@@ -67,8 +75,18 @@ export function TagInput({ id, name, value, onChange, placeholder, suggestions =
         }}
         onKeyDown={keyDown}
         onBlur={() => { if (draft.trim()) add(draft); }} />
-      {open.length > 0 && <datalist id={listId}>{open.map((tag) => <option key={tag} value={tag} />)}</datalist>}
       {name && <input type="hidden" name={name} value={value.join(", ")} />}
+    </div>
+    {open.length > 0 && <div role="group" aria-label={suggestionsLabel} className="flex flex-wrap gap-1.5">
+      {open.map((tag) => (
+        <Button key={tag} type="button" size="xs" variant="outline" disabled={disabled}
+          // Keeps a half-typed value from being added as well when the field loses focus.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => { onChange([...value, tag]); setDraft(""); }}>
+          <Plus data-icon="inline-start" aria-hidden="true" />{tag}
+        </Button>
+      ))}
+    </div>}
     </div>
   );
 }

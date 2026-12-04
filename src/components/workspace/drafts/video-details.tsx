@@ -211,7 +211,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
                 <LayerGauge layer="video" />
               </div>
               <TagInput id="run-platform" name="platform" value={platforms} onChange={setPlatforms}
-                placeholder={copy.publishPlaceholder} removeLabel={copy.removePlatform}
+                placeholder={copy.publishPlaceholder} removeLabel={copy.removePlatform} suggestionsLabel={copy.suggestions}
                 suggestions={["YouTube", "YouTube Shorts", "TikTok", "Instagram Reels", "LinkedIn", "X", "Facebook"]} />
               <FieldDescription>{copy.publishHint}</FieldDescription>
             </Field>
