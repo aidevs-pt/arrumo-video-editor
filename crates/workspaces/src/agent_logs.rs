@@ -16,9 +16,6 @@ use crate::{
     agent_run::{AgentSession, AgentTranscript, run_structured_session},
 };
 
-/// What a continued run reports when its session could not be opened.
-const SESSION_LOST: &str = "The agent exited with an error";
-
 /// How often a running log is updated with the agent's latest output.
 const FLUSH_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -143,7 +140,9 @@ fn status(result: &Result<Value, AgentRunError>) -> &'static str {
         Ok(_) => "succeeded",
         Err(AgentRunError::TimedOut) => "timed_out",
         Err(AgentRunError::Unavailable | AgentRunError::Unsupported) => "unavailable",
-        Err(AgentRunError::Failed(_) | AgentRunError::Broke(..)) => "failed",
+        Err(AgentRunError::Failed(_) | AgentRunError::Broke(..) | AgentRunError::Exited(_)) => {
+            "failed"
+        }
     }
 }
 
@@ -300,7 +299,7 @@ impl WorkspaceStore {
             scope, round, provider, prompt, schema, timeout, images, session, &mut tick,
         );
         // A session the agent can no longer open makes it exit with an error.
-        if let (Some(id), Err(AgentRunError::Failed(SESSION_LOST))) = (&continued, &result) {
+        if let (Some(id), Err(AgentRunError::Exited(_))) = (&continued, &result) {
             self.forget_round_session(&provider.id, id);
             // This request carried a whole brief, so it can start the round's new session.
             if joined.is_some() {
@@ -311,6 +310,23 @@ impl WorkspaceStore {
             }
         }
         result
+    }
+
+    /// Marks earlier attempts that never finished as interrupted by a crash or restart. A run has
+    /// one attempt at a time, so any other is over; work outside runs, such as designing
+    /// animations, runs side by side, so only logs older than the agent's timeout are over.
+    fn sweep_interrupted_logs(&self, scope: &AgentLogScope<'_>, timeout: Duration) {
+        let _ = self.0.execute(
+            "UPDATE agent_logs SET status = 'failed', problem = 'Interrupted before it finished'
+             WHERE workspace_id = ?1 AND run_id IS ?2 AND stage = ?3 AND status = 'running'
+               AND (?2 IS NOT NULL OR started_at <= unixepoch() - ?4)",
+            params![
+                scope.workspace_id,
+                scope.run_id,
+                scope.stage,
+                i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX)
+            ],
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -348,12 +364,7 @@ impl WorkspaceStore {
         session: &mut AgentSession,
         mut tick: impl FnMut() -> Result<(), Box<dyn Error>>,
     ) -> Result<Value, AgentRunError> {
-        // An earlier attempt that never finished was interrupted by a crash or restart.
-        let _ = self.0.execute(
-            "UPDATE agent_logs SET status = 'failed', problem = 'Interrupted before it finished'
-             WHERE workspace_id = ?1 AND run_id IS ?2 AND stage = ?3 AND status = 'running'",
-            params![scope.workspace_id, scope.run_id, scope.stage],
-        );
+        self.sweep_interrupted_logs(&scope, timeout);
         let log: Option<i64> = self
             .0
             .query_row(
@@ -615,6 +626,42 @@ mod tests {
             store.running_agent_work(workspace).unwrap(),
             vec!["motion_library", "asset_descriptions"]
         );
+    }
+
+    #[test]
+    fn designs_running_side_by_side_are_not_marked_interrupted() {
+        let store = WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let insert = |started_ago: i64| -> i64 {
+            store
+                .0
+                .query_row(
+                    "INSERT INTO agent_logs (workspace_id, stage, provider, prompt, started_at)
+                     VALUES (?1, 'motion_library', 'codex', 'Design', unixepoch() - ?2) RETURNING id",
+                    params![workspace, started_ago],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let running = insert(60);
+        let abandoned = insert(7200);
+        let scope = AgentLogScope {
+            workspace_id: workspace,
+            run_id: None,
+            stage: "motion_library",
+            attempt: None,
+        };
+        store.sweep_interrupted_logs(&scope, Duration::from_secs(1800));
+        let status = |id: i64| -> String {
+            store
+                .0
+                .query_row("SELECT status FROM agent_logs WHERE id = ?1", [id], |row| {
+                    row.get(0)
+                })
+                .unwrap()
+        };
+        assert_eq!(status(running), "running");
+        assert_eq!(status(abandoned), "failed");
     }
 
     #[test]

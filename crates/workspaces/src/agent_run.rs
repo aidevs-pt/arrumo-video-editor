@@ -22,6 +22,8 @@ use crate::{
     poisoned,
 };
 
+/// How an agent that exited with an error is described.
+pub(crate) const EXITED: &str = "The agent exited with an error";
 const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
 /// How much of each output stream a saved log keeps.
 pub(crate) const MAX_LOG_BYTES: usize = 256 * 1024;
@@ -37,6 +39,8 @@ pub enum AgentRunError {
     Failed(&'static str),
     /// Arrumo could not prepare the run or read its answer, for the reason the cause gives.
     Broke(&'static str, RunCause),
+    /// The agent exited with an error; the cause holds the error lines it printed.
+    Exited(RunCause),
 }
 
 /// What made an agent run break, kept for crash reports. Runs compare equal whatever the cause.
@@ -65,6 +69,7 @@ impl fmt::Display for AgentRunError {
             Self::Unavailable => "The selected agent's command line tool was not found",
             Self::TimedOut => "The agent did not answer in time",
             Self::Failed(reason) | Self::Broke(reason, _) => reason,
+            Self::Exited(_) => EXITED,
         })
     }
 }
@@ -72,7 +77,7 @@ impl fmt::Display for AgentRunError {
 impl Error for AgentRunError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Broke(_, cause) => Some(&*cause.0 as _),
+            Self::Broke(_, cause) | Self::Exited(cause) => Some(&*cause.0 as _),
             _ => None,
         }
     }
@@ -191,7 +196,7 @@ pub(crate) fn run_structured_session(
     let executable = find_agent_cli(plugin).ok_or(AgentRunError::Unavailable)?;
     let failed = |reason| AgentRunError::Failed(reason);
     let directory = tempfile::tempdir().map_err(broke("Could not prepare the agent run"))?;
-    let schema_text = schema.to_string();
+    let schema_text = without_repeated_choices(schema.clone()).to_string();
     let schema_path = directory.path().join("schema.json");
     let output_path = directory.path().join("answer.json");
     fs::write(&schema_path, &schema_text).map_err(broke("Could not prepare the agent run"))?;
@@ -395,9 +400,66 @@ pub(crate) fn run_agent_process(
         *code = status.code();
     }
     if !status.success() {
-        return Err(failed("The agent exited with an error"));
+        let lines = error_lines(&transcript.errors_text());
+        return Err(AgentRunError::Exited(RunCause(
+            match status.code() {
+                Some(code) => format!("Exit code {code}\n{lines}"),
+                None => format!("Stopped by a signal\n{lines}"),
+            }
+            .trim_end()
+            .into(),
+        )));
     }
     Ok(())
+}
+
+/// The schema with each `enum` listing a value once. Strict validators, such as Claude Code's,
+/// reject a schema whose choices repeat, as when an asset is both footage and a library clip.
+pub(crate) fn without_repeated_choices(mut schema: Value) -> Value {
+    fn visit(value: &mut Value) {
+        match value {
+            Value::Object(object) => {
+                if let Some(Value::Array(choices)) = object.get_mut("enum") {
+                    let mut seen = Vec::with_capacity(choices.len());
+                    choices.retain(|choice| {
+                        let first = !seen.contains(choice);
+                        if first {
+                            seen.push(choice.clone());
+                        }
+                        first
+                    });
+                }
+                object.values_mut().for_each(visit);
+            }
+            Value::Array(items) => items.iter_mut().for_each(visit),
+            _ => {}
+        }
+    }
+    visit(&mut schema);
+    schema
+}
+
+/// The lines of an agent's error output that report an error, for crash reports. Agents also print
+/// their progress there, which can quote the brief, so only error lines are kept, secrets masked.
+pub(crate) fn error_lines(output: &str) -> String {
+    let lines: Vec<String> = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            let lower = line.to_lowercase();
+            ["error", "fatal", "invalid", "panicked"]
+                .iter()
+                .any(|word| lower.starts_with(word) || lower.contains(&format!("{word}:")))
+        })
+        .map(|line| {
+            crate::telemetry::mask_secrets(line)
+                .chars()
+                .take(600)
+                .collect()
+        })
+        .collect();
+    let start = lines.len().saturating_sub(3);
+    lines[start..].join("\n")
 }
 
 /// The command line as the plugin declares it, with the schema left as a placeholder.
@@ -644,6 +706,67 @@ fn extract_answer(run: &StructuredRun, document: &[u8]) -> Result<Value, AgentRu
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn repeated_choices_are_listed_once_at_any_depth() {
+        let schema = serde_json::json!({"properties": {"cuts": {"items": {"properties": {
+            "layers": {"items": {"properties": {"assetId": {"enum": [7, 9, 7, 9, 3]}}}},
+            "kind": {"enum": ["clip", "clip"]},
+        }}}}});
+        let schema = super::without_repeated_choices(schema);
+        let cut = &schema["properties"]["cuts"]["items"]["properties"];
+        assert_eq!(
+            cut["layers"]["items"]["properties"]["assetId"]["enum"],
+            serde_json::json!([7, 9, 3])
+        );
+        assert_eq!(cut["kind"]["enum"], serde_json::json!(["clip"]));
+    }
+
+    #[test]
+    fn reports_keep_only_the_error_lines_of_agent_output() {
+        let output = "Planning the cut for the brief about my new cube\n\
+            Error: --json-schema is not a valid JSON Schema: enum must NOT have duplicate items\n\
+            thinking about the hook\nERROR: request failed with key sk-ant-abcdefghijklmnopqrstuvwxyz0123\n";
+        let lines = super::error_lines(output);
+        assert!(
+            lines.starts_with("Error: --json-schema is not a valid JSON Schema"),
+            "{lines}"
+        );
+        assert!(
+            !lines.contains("cube") && !lines.contains("hook"),
+            "{lines}"
+        );
+        assert!(!lines.contains("abcdefghijklmnopqrstuvwxyz0123"), "{lines}");
+        assert_eq!(lines.lines().count(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_agent_that_exits_with_an_error_reports_its_error_lines() {
+        let work = tempfile::tempdir().unwrap();
+        let transcript = super::AgentTranscript::default();
+        let result = super::run_agent_process(
+            "/bin/sh".into(),
+            vec![
+                "-c".into(),
+                "echo 'reading the brief' >&2; echo 'Error: bad schema' >&2; exit 3".into(),
+            ],
+            work.path(),
+            "",
+            std::time::Duration::from_secs(20),
+            &transcript,
+            || Ok(()),
+        );
+        let error = result.unwrap_err();
+        assert_eq!(error.to_string(), super::EXITED);
+        assert!(matches!(error, super::AgentRunError::Exited(_)));
+        let chain = crate::error_chain(&error);
+        assert!(
+            chain.contains("Exit code 3") && chain.contains("Error: bad schema"),
+            "{chain}"
+        );
+        assert!(!chain.contains("reading the brief"), "{chain}");
+    }
 
     #[test]
     fn image_input_puts_images_and_prompt_in_one_stdin_line() {
