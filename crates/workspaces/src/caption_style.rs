@@ -53,7 +53,7 @@ pub struct CaptionStyle {
     pub background: bool,
     pub position: CaptionPosition,
     /// Distance from the top or bottom edge as a percent of the frame height (0 to 40).
-    /// `None` keeps the default: higher on portrait frames, above short-video app controls.
+    /// `None` keeps the text just inside the format's safe area.
     pub margin: Option<u8>,
 }
 
@@ -170,15 +170,26 @@ impl CaptionStyle {
         }
     }
 
-    /// The libass `force_style` for a frame of `width` × `height`. libass lays SRT out on a
-    /// 288-line canvas scaled to the frame height.
-    pub(crate) fn force_style(&self, width: u32, height: u32) -> String {
+    /// The libass `force_style` for a frame of `width` × `height` that keeps the text inside
+    /// `area`. libass lays SRT out on a 384 × 288 canvas stretched to the frame.
+    pub(crate) fn force_style(&self, width: u32, height: u32, area: &crate::SafeArea) -> String {
         let canvas = |share: f64| share * 288.0;
+        let across = |share: f64| share * 384.0;
         let size = canvas(f64::from(self.size) / 1000.0) * f64::from(width.min(height))
             / f64::from(height);
+        let insets = area.insets;
+        let edge = match self.position {
+            CaptionPosition::Top => insets.top,
+            _ => insets.bottom,
+        };
         let margin = match self.margin {
             Some(margin) => canvas(f64::from(margin) / 100.0),
-            None => canvas(if height > width { 0.2 } else { 0.07 }),
+            None => canvas((edge + 0.01).max(0.07)),
+        };
+        // Captions at the bottom or middle sit beside a feed's button column.
+        let right = match (self.position, area.button_column) {
+            (CaptionPosition::Top, _) | (_, None) => insets.right,
+            (_, Some(column)) => insets.right.max(1.0 - column.from_x),
         };
         let ass = |value: &str| {
             let (red, green, blue) = hex_color(value).unwrap_or((255, 255, 255));
@@ -192,7 +203,7 @@ impl CaptionStyle {
         };
         let outline = size * f64::from(self.outline) / 100.0;
         format!(
-            "FontName={},Bold={},FontSize={size:.1},PrimaryColour={},OutlineColour={},BackColour={},BorderStyle={},Outline={:.1},Shadow=0,Alignment={alignment},MarginV={margin:.0}",
+            "FontName={},Bold={},FontSize={size:.1},PrimaryColour={},OutlineColour={},BackColour={},BorderStyle={},Outline={:.1},Shadow=0,Alignment={alignment},MarginV={margin:.0},MarginL={:.0},MarginR={:.0}",
             self.font.family(),
             i32::from(self.bold),
             ass(&self.color),
@@ -204,6 +215,8 @@ impl CaptionStyle {
             } else {
                 outline
             },
+            across(insets.left),
+            across(right),
         )
     }
 }
@@ -243,7 +256,11 @@ pub fn caption_preview(
         .arg("-vf")
         .arg(format!(
             "subtitles=filename=captions.srt:force_style='{}'",
-            style.force_style(preview_width, preview_height)
+            style.force_style(
+                preview_width,
+                preview_height,
+                &crate::SafeArea::resolve(width, height, None, None)
+            )
         ))
         .args(["-frames:v", "1", "-y", "preview.png"])
         .current_dir(work.path())
@@ -259,16 +276,42 @@ pub fn caption_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SafeArea;
 
     #[test]
     fn the_default_matches_the_earlier_fixed_style() {
-        let landscape = CaptionStyle::default().force_style(1920, 1080);
+        let landscape = CaptionStyle::default().force_style(
+            1920,
+            1080,
+            &SafeArea::resolve(1920, 1080, None, None),
+        );
         assert!(landscape.contains("FontSize=15.8,") && landscape.contains("MarginV=20"));
         assert!(
             landscape.contains("PrimaryColour=&H00FFFFFF") && landscape.contains("Alignment=2")
         );
-        let portrait = CaptionStyle::default().force_style(1080, 1920);
-        assert!(portrait.contains("FontSize=8.9,") && portrait.contains("MarginV=58"));
+        assert!(landscape.contains("MarginL=23,MarginR=23"));
+    }
+
+    #[test]
+    fn automatic_captions_stay_inside_the_platform_safe_area() {
+        let reels = SafeArea::resolve(1080, 1920, Some("Instagram Reels"), None);
+        let portrait = CaptionStyle::default().force_style(1080, 1920, &reels);
+        // 36 % from the bottom, above the 35 % the feed covers, and 6 % in from each side.
+        assert!(portrait.contains("FontSize=8.9,") && portrait.contains("MarginV=104"));
+        assert!(portrait.contains("MarginL=23,MarginR=23"));
+        let tiktok = SafeArea::resolve(1080, 1920, Some("TikTok"), None);
+        // Bottom captions keep clear of the button column; top ones only of the right inset.
+        assert!(
+            CaptionStyle::default()
+                .force_style(1080, 1920, &tiktok)
+                .contains("MarginR=107")
+        );
+        let top = CaptionStyle {
+            position: CaptionPosition::Top,
+            ..Default::default()
+        };
+        let forced = top.force_style(1080, 1920, &tiktok);
+        assert!(forced.contains("MarginV=39,MarginL=43,MarginR=43"));
     }
 
     #[test]
@@ -282,7 +325,7 @@ mod tests {
             font: CaptionFont::Serif,
             ..Default::default()
         };
-        let forced = style.force_style(1920, 1080);
+        let forced = style.force_style(1920, 1080, &SafeArea::resolve(1920, 1080, None, None));
         assert!(forced.contains("FontName=Serif"));
         assert!(forced.contains("PrimaryColour=&H0000CCFF"));
         assert!(forced.contains("OutlineColour=&H00302010"));

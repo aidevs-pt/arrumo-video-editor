@@ -11,4 +11,4 @@
 - Over speech, an animation should land its key frame on the word it illustrates and hold its last frame for at least a second.
 - Background music is optional. One track usually carries a short video; change music only where the story changes chapter, and only when it fits the tone. Arrumo ducks it under speech and fades it out at the end.
 - Sound effects only belong to something visible, such as a reveal, a click or a landing. A few deliberate ones sound designed; many sound cheap.
-- Keep text short and large enough to read on a phone. In portrait frames keep it out of the bottom quarter, where platform controls and subtitles sit, and clear of the top edge and the right edge.
+- Keep text short and large enough to read on a phone. Keep it inside each format's safeArea from the brief: on vertical feeds that leaves out about the bottom third, where platform controls and captions sit, a band at the top and the sides.

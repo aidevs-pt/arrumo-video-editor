@@ -456,6 +456,9 @@ impl WorkspaceStore {
         let without_subtitles = options["generate_delivery_subtitles"] == json!(false);
         for entry in &mut formats {
             self.resolve_portrait_source(workspace_id, entry)?;
+            // Frozen so a replay keeps the area its first run was made for.
+            entry["safe_area"] =
+                crate::SafeArea::of_entry(entry, options["platform"].as_str()).brief();
             // A video queued without automatic subtitles is delivered without them.
             if without_subtitles {
                 entry["delivery"]["required"] = json!(["final_video"]);
@@ -822,6 +825,15 @@ mod tests {
         assert_eq!(
             run.snapshot["formats"][0]["delivery"]["required"],
             json!(["final_video", "subtitles"])
+        );
+        // The landscape format keeps the general margin, frozen with the run for replays.
+        assert_eq!(
+            run.snapshot["formats"][0]["safe_area"]["basis"]["kind"],
+            "general"
+        );
+        assert_eq!(
+            crate::editing_guides::delivery_brief(&run.snapshot)["formats"][0]["safeArea"],
+            run.snapshot["formats"][0]["safe_area"]
         );
         store
             .set_workspace_context(studio, "Revised context")

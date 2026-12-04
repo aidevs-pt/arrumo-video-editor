@@ -119,6 +119,7 @@ mod preview_edit;
 mod preview_review;
 mod preview_settings;
 mod render_memory;
+mod safe_areas;
 pub use media_order_limits::MediaOrderLimits;
 mod cut_layers;
 mod cut_timing;
@@ -244,6 +245,7 @@ pub use reported::{
     DISK_FULL, Failed, OrReport, agent_failure, because, because_copied, caused, copied, poisoned,
     refused, report_as, store_unavailable,
 };
+pub use safe_areas::{ButtonColumn, Insets, SafeArea, SafeAreaBasis, SafeAreaPercent};
 pub use source_pages::SourceProblem;
 pub use speech_synthesis::SpeechProviderStatus;
 pub use subtitle_revisions::{SubtitleRevision, read_subtitle_file};

@@ -101,7 +101,7 @@ impl WorkspaceStore {
                     return Err(io::Error::other("A delivery file changed during export").into());
                 }
             }
-            if let Some((dimensions, style)) =
+            if let Some((dimensions, style, area)) =
                 burned.get(&output.format_id).filter(|_| has_subtitles)
             {
                 let work = tempfile::tempdir()?;
@@ -112,6 +112,7 @@ impl WorkspaceStore {
                     edited.as_ref().map(|latest| latest.subtitles.as_str()),
                     *dimensions,
                     style,
+                    area,
                     &captioned,
                 )?;
                 let length = captioned.metadata().io_step("Checking a file")?.len();
@@ -188,7 +189,7 @@ impl WorkspaceStore {
             rusqlite::params![workspace_id, run_id],
             |row| row.get(0),
         )?;
-        let (dimensions, style) = burned_formats(&snapshot_json)?
+        let (dimensions, style, area) = burned_formats(&snapshot_json)?
             .remove(&format_id)
             .ok_or_else(|| {
                 io::Error::other("That format does not ask for captions in the picture")
@@ -221,6 +222,7 @@ impl WorkspaceStore {
             edited.as_ref().map(|latest| latest.subtitles.as_str()),
             dimensions,
             &style,
+            &area,
             &captioned,
         )?;
         match fs::hard_link(&captioned, destination) {
@@ -364,6 +366,7 @@ fn burn_output(
     edited: Option<&str>,
     dimensions: (u32, u32),
     style: &crate::CaptionStyle,
+    area: &crate::SafeArea,
     output: &Path,
 ) -> Result<(), Box<dyn Error>> {
     let subtitles = match edited {
@@ -377,18 +380,20 @@ fn burn_output(
         &subtitles,
         dimensions,
         style,
+        area,
         output,
     )
 }
 
-/// A format's frame size and caption style.
-type Burned = ((u32, u32), crate::CaptionStyle);
+/// A format's frame size, caption style and the safe area the captions stay inside.
+type Burned = ((u32, u32), crate::CaptionStyle, crate::SafeArea);
 
 /// The frozen formats whose delivery adds a captioned copy, with their sizes and caption style.
 fn burned_formats(
     snapshot: &str,
 ) -> Result<std::collections::BTreeMap<i64, Burned>, Box<dyn Error>> {
     let snapshot: serde_json::Value = serde_json::from_str(snapshot)?;
+    let platform = snapshot["options"]["platform"].as_str();
     Ok(snapshot["formats"]
         .as_array()
         .into_iter()
@@ -407,6 +412,7 @@ fn burned_formats(
                         u32::try_from(format["height"].as_u64()?).ok()?,
                     ),
                     style,
+                    crate::SafeArea::of_entry(entry, platform),
                 ),
             ))
         })
@@ -417,15 +423,23 @@ fn burned_formats(
 mod tests {
     #[test]
     fn only_formats_that_ask_get_a_captioned_copy() {
-        let snapshot = serde_json::json!({"formats": [
+        let snapshot = serde_json::json!({"options": {"platform": "TikTok"}, "formats": [
             {"format": {"id": 3, "width": 1920, "height": 1080}, "delivery": {"supplemental": {}}},
             {"format": {"id": 4, "width": 1080, "height": 1920},
              "delivery": {"supplemental": {"burned_captions": true}}}
         ]});
         let burned = super::burned_formats(&snapshot.to_string()).unwrap();
+        // A run queued before safe areas takes its area from its platform.
         assert_eq!(
             burned.into_iter().collect::<Vec<_>>(),
-            vec![(4, ((1080, 1920), crate::CaptionStyle::default()))]
+            vec![(
+                4,
+                (
+                    (1080, 1920),
+                    crate::CaptionStyle::default(),
+                    crate::SafeArea::resolve(1080, 1920, Some("TikTok"), None)
+                )
+            )]
         );
     }
 
@@ -437,7 +451,7 @@ mod tests {
                 "caption_style": {"font": "serif", "bold": false, "size": 70, "color": "#FFCC00",
                     "outline_color": "#000000", "outline": 5, "background": true, "position": "top", "margin": 12}}}}
         ]});
-        let (_, style) = super::burned_formats(&snapshot.to_string())
+        let (_, style, _) = super::burned_formats(&snapshot.to_string())
             .unwrap()
             .remove(&5)
             .unwrap();

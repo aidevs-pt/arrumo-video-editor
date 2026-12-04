@@ -131,15 +131,17 @@ pub fn editing_guide(id: &str) -> Option<&'static EditingGuide> {
     EDITING_GUIDES.iter().find(|guide| guide.id == id)
 }
 
-/// Where the video goes, for a prompt's brief: the platform the creator named and the size of
-/// each format, so the platforms guide applies to them.
+/// Where the video goes, for a prompt's brief: the platform the creator named, and the size and
+/// safe area of each format, so the platforms guide applies to them.
 pub(crate) fn delivery_brief(snapshot: &serde_json::Value) -> serde_json::Value {
+    let platform = snapshot["options"]["platform"].as_str();
     serde_json::json!({
         "platform": snapshot["options"]["platform"],
         "formats": snapshot["formats"].as_array().map(|formats| formats.iter().map(|entry| serde_json::json!({
             "name": entry["format"]["name"],
             "width": entry["format"]["width"],
             "height": entry["format"]["height"],
+            "safeArea": crate::SafeArea::of_entry(entry, platform).brief(),
         })).collect::<Vec<_>>()),
     })
 }

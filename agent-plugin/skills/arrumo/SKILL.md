@@ -56,7 +56,7 @@ Generate images, speech or video clips for the library with `generate_library_im
 
 ## Subtitles in the picture
 
-A format whose delivery sets `burned_captions` also ships a copy with subtitles drawn in. Its `caption_style` (font, size, colours, outline or box, position, margin) is set per format with `set_format_delivery`; a profile (`set_profile_delivery`) or one video (`format_overrides`) changes only the fields it names. `preview_caption_style` draws a style on a sample frame so you can check it before a run.
+A format whose delivery sets `burned_captions` also ships a copy with subtitles drawn in. Its `caption_style` (font, size, colours, outline or box, position, margin) is set per format with `set_format_delivery`; a profile (`set_profile_delivery`) or one video (`format_overrides`) changes only the fields it names. `preview_caption_style` draws a style on a sample frame so you can check it before a run. Without a margin set, captions sit just inside the format's safe area: `get_safe_area` gives, for a format and the platforms a video is posted to, how far in from each edge text and key visuals stay visible once the platform draws its buttons and captions. Keep titles, overlays and animation text inside it too; a format's delivery can set it by hand (`safe_area`).
 
 ## Hard rules
 

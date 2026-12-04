@@ -58,6 +58,8 @@ impl DeliveryOverrides {
                 || workspace.caption_style.clone(),
                 |style| style.apply(&workspace.caption_style),
             ),
+            // Kept per format: it describes the format's frame, not the profile's videos.
+            safe_area: workspace.safe_area,
         }
     }
 }

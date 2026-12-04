@@ -33,7 +33,15 @@ type Supplemental = {
   portrait_derivatives: PortraitDerivatives;
   burned_captions: boolean;
   caption_style: CaptionStyle;
+  /** Set by hand in percent of the frame; null takes it from the platforms. */
+  safe_area: SafeAreaPercent | null;
 };
+
+type SafeAreaPercent = { top: number; right: number; bottom: number; left: number };
+const safeAreaEdges = ["top", "right", "bottom", "left"] as const;
+const edgeLabel = { top: "safeAreaTop", right: "safeAreaRight", bottom: "safeAreaBottom", left: "safeAreaLeft" } as const;
+/** Where the hand-set fields start: the general margin on every side. */
+const GENERAL_SAFE_AREA: SafeAreaPercent = { top: 6, right: 6, bottom: 6, left: 6 };
 
 type Delivery = {
   required: ("final_video" | "subtitles")[];
@@ -72,6 +80,9 @@ export function FormatDelivery({
   const [profiles, setProfiles] = useState<SourceProfile[]>([]);
   const [portrait, setPortrait] = useState<PortraitDerivatives>();
   const [captionStyle, setCaptionStyle] = useState<CaptionStyle>(DEFAULT_CAPTION_STYLE);
+  const [safeArea, setSafeArea] = useState<SafeAreaPercent | null>(null);
+  // Matches the backend: from a 1.7 height-to-width ratio a format is a full-screen vertical video.
+  const vertical = format.height >= format.width * 1.7;
   const [otherFormats, setOtherFormats] = useState<{ id: number; name: string }[]>([]);
   const captionSummary = useCaptionSummary();
   const showPortrait = format.width > format.height;
@@ -105,6 +116,7 @@ export function FormatDelivery({
           setReferences(value.supplemental.thumbnail_reference_ids);
           setPortrait(value.supplemental.portrait_derivatives);
           setCaptionStyle(value.supplemental.caption_style ?? DEFAULT_CAPTION_STYLE);
+          setSafeArea(value.supplemental.safe_area ?? null);
           setDelivery(value);
         } else {
           const value = await invoke<ProfileDelivery>("get_profile_delivery", { workspaceId, profileId, formatId: format.id });
@@ -113,6 +125,7 @@ export function FormatDelivery({
           setReferences(value.effective.supplemental.thumbnail_reference_ids);
           setPortrait(value.effective.supplemental.portrait_derivatives);
           setCaptionStyle(value.effective.supplemental.caption_style ?? DEFAULT_CAPTION_STYLE);
+          setSafeArea(value.workspace.safe_area ?? null);
           setDelivery(value.effective);
         }
       } catch {
@@ -158,6 +171,7 @@ export function FormatDelivery({
       portrait_derivatives: portrait,
       burned_captions: fields.has("burned_captions"),
       caption_style: captionStyle,
+      safe_area: safeArea,
     };
     setPending(true);
     setResult(null);
@@ -216,7 +230,7 @@ export function FormatDelivery({
     }
   }
 
-  function overrideControl(field: keyof Supplemental) {
+  function overrideControl(field: Exclude<keyof Supplemental, "safe_area">) {
     if (!profileDelivery) return null;
     const value = profileDelivery.workspace[field];
     const display = typeof value === "boolean" ? (value ? copy.on : copy.off)
@@ -302,6 +316,33 @@ export function FormatDelivery({
               <CaptionStyleDialog value={captionStyle} onChange={(value) => { setCaptionStyle(value); touch(); }} format={format} copySources={otherFormats} loadStyle={styleOf} />
               <span className="text-sm text-muted-foreground">{captionSummary(captionStyle)}</span>
             </div>)}
+          {row(copy.rowSafeArea, copy.rowSafeAreaHint, <>
+            <Field orientation="horizontal" className="w-fit">
+              <Switch id={`safe-area-${format.id}`} checked={safeArea !== null}
+                onCheckedChange={(checked) => { setSafeArea(checked ? GENERAL_SAFE_AREA : null); touch(); }} />
+              <FieldLabel htmlFor={`safe-area-${format.id}`}>{copy.safeAreaByHand}</FieldLabel>
+            </Field>
+            {safeArea === null
+              ? <p className="text-sm text-muted-foreground">{vertical ? copy.safeAreaVertical : copy.safeAreaGeneral}</p>
+              : <fieldset className="flex flex-col gap-2">
+                <legend className="sr-only">{copy.safeAreaUnit}</legend>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  {safeAreaEdges.map((edge) => (
+                    <label key={edge} className="flex items-center gap-2 text-sm">
+                      <span>{copy[edgeLabel[edge]]}</span>
+                      <Input type="number" min={0} max={45} required value={safeArea[edge]} className="w-20 tabular-nums"
+                        onChange={(event) => {
+                          const value = Math.max(0, Math.round(Number(event.target.value) || 0));
+                          setSafeArea((current) => current && { ...current, [edge]: value });
+                        }}
+                        // Clamped once typing is done, so 2 then 0 still makes 20.
+                        onBlur={() => setSafeArea((current) => current && { ...current, [edge]: Math.min(45, current[edge]) })} />
+                    </label>
+                  ))}
+                </div>
+                <p className="text-sm text-muted-foreground">{copy.safeAreaUnit}</p>
+              </fieldset>}
+          </>)}
           {row(copy.rowSpecs, copy.rowSpecsHint,
             <Textarea name="specifications" aria-label={copy.specifications} defaultValue={delivery.supplemental.specifications} className="min-h-20" />)}
           <div className="flex flex-wrap items-center justify-end gap-3 px-4 py-4 sm:px-5">
