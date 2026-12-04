@@ -339,7 +339,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 &mut store,
                 Path::new(database),
                 io::stdin().lock(),
-                io::stdout().lock(),
+                io::stdout(),
             )?;
         }
         [database, command] if command == "list" => {

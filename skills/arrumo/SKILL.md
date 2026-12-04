@@ -30,6 +30,7 @@ Without a database path it uses the app's own database. Open Arrumo once first s
 4. **Teach the workspace once.** Feedback that applies to every video (tone, pacing, words to avoid) belongs in `add_workspace_feedback`, not repeated in each review.
 5. **Never guess what kind of video it is.** Look first, ask second, edit last.
 6. **Read the craft notes.** `list_editing_guides` and `get_editing_guide` return the guides Arrumo's own agent follows at each stage (script, visuals, animation, direction, cutting, storyboard, sound, platforms, portrait cuts, publishing text, review) and one guide per kind of video, such as explainers, product and ad videos or talking heads. The script names the video's kind, and the later stages follow that kind's guide too. Read the guides for the stage and the kind you are reviewing so your notes and its work pull the same way.
+7. **Work side by side.** Tool calls run at once, so start independent work together: design several animations while you import assets or generate images. Calls that change the same item (one animation, asset, run or draft) take turns in the order you made them. Long calls report what they are doing while they run.
 
 ## The process
 
