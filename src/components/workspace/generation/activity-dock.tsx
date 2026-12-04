@@ -59,7 +59,7 @@ export function ActivityDock({ children }: { children: ReactNode }) {
           setWidth(clamp(drag.current.width + (document.dir === "rtl" ? -moved : moved)));
         }}
         onPointerUp={() => { if (drag.current) { drag.current = null; commit(width); } }}>
-        <span aria-hidden="true" className="absolute inset-y-0 start-1 w-px bg-white/25 transition-colors group-hover:bg-white group-focus-visible:w-0.5 group-focus-visible:bg-white" />
+        <span aria-hidden="true" className="absolute inset-y-0 start-1 w-px bg-transparent transition-colors group-hover:bg-white/60 group-active:bg-white group-focus-visible:w-0.5 group-focus-visible:bg-white" />
       </div>
       {children}
     </div>

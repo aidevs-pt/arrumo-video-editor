@@ -28,25 +28,29 @@ export function bulkTargets<T>(items: T[], decided: (item: T) => boolean, select
 }
 
 /** One item's decision as three toggles: icons with tooltips until chosen, then the chosen one reads as words. */
-export function DecisionToggles({ value, label, disabled, onChange, className }: {
+export function DecisionToggles({ value, label, disabled, onChange, className, tone = "card" }: {
   value?: BulkDecision | "";
   label: string;
   disabled?: boolean;
   onChange: (decision: BulkDecision) => void;
   className?: string;
+  /** `bar` sits on the dark review bar, at the height of its buttons, in either theme. */
+  tone?: "card" | "bar";
 }) {
   const { messages: { productionPlan: copy } } = useLocale();
+  const bar = tone === "bar";
   return (
     <TooltipProvider delayDuration={250}>
       <div role="group" aria-label={copy.decisionFor.replace("{label}", label)}
-        className={cn("inline-flex h-8 items-center gap-0.5 rounded-md border bg-card p-0.5 [--nest-radius:var(--radius-md)] [--nest-gap:3px]", className)}>
+        className={cn("inline-flex items-center gap-0.5 rounded-md border p-0.5 [--nest-radius:var(--radius-md)] [--nest-gap:3px]",
+          bar ? "h-(--control-h) shrink-0 border-white/40 bg-transparent" : "h-8 bg-card", className)}>
         {decisionStyles.map(({ value: option, icon: Icon, fill }) => {
           const active = value === option;
           return <Tooltip key={option}>
             <TooltipTrigger asChild>
               <Button type="button" variant="ghost" disabled={disabled} aria-pressed={active}
                 aria-label={copy[`item_${option}`]} onClick={() => onChange(option)}
-                className={cn("h-full gap-1.5 rounded-nested text-xs", active ? cn(fill, "px-2") : "w-7 px-0")}>
+                className={cn("h-full gap-1.5 rounded-nested text-xs", active ? cn(fill, "px-2") : cn("px-0", bar ? "w-8 text-white/85 hover:bg-white/10 hover:text-white" : "w-7"))}>
                 <Icon />{active && <span aria-hidden="true">{copy[`item_${option}`]}</span>}
               </Button>
             </TooltipTrigger>
@@ -111,7 +115,7 @@ export function ReviewActionBar({ total, decided, selected = 0, reviewing, onDec
           </Tooltip>
         </TooltipProvider>
         {/* On narrow bars the buttons share a row and one width; the decision toggles keep their own width. */}
-        <div className="flex gap-2 max-sm:basis-full max-sm:*:data-[slot=button]:flex-1">
+        <div className="flex items-center gap-2 max-sm:basis-full max-sm:*:data-[slot=button]:flex-1">
         {(bulk || menuItems.length > 0) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" disabled={reviewing}

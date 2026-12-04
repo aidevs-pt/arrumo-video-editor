@@ -18,6 +18,9 @@ export { workspaceHref, completedVideoHref } from "./workspace-links";
 type Status = "loading" | "ready" | "error" | "browser";
 const views: WorkspaceView[] = ["profiles", "context", "brand", "assets", "motion-library", "outputs", "appearance", "drafts", "generations", "videos", "calendar"];
 
+/** How often the workspace list is read again while the window is visible. */
+const REFRESH_MS = 4000;
+
 type WorkspaceCatalog = {
   workspaces: Workspace[];
   status: Status;
@@ -72,6 +75,29 @@ export function WorkspaceRouter({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Agents create and rename workspaces over MCP while the app is open.
+  useEffect(() => {
+    if (status !== "ready") return;
+    let latest = "";
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      invoke<Workspace[]>("list_workspaces").then((list) => {
+        const text = JSON.stringify(list);
+        if (text === latest) return;
+        latest = text;
+        setWorkspaces((current) => JSON.stringify(current) === text ? current : list);
+      }, () => {});
+    };
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [status]);
   useEffect(() => { if (status !== "loading") markAppReady(); }, [status]);
 
   function navigate(target: WorkspaceView, profileId?: number) {

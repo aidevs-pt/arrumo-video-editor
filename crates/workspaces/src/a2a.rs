@@ -82,6 +82,9 @@ pub fn serve_a2a(
     drop(ready);
     let mut streams = Vec::new();
     let mut render_requests = Vec::new();
+    let mut requests = Vec::new();
+    // A database only this connection can see keeps its requests in order on it.
+    let shared = database != Path::new(":memory:") && !database.as_os_str().is_empty();
     for mut request in server.incoming_requests() {
         let version = header(&request, "A2A-Version").map(str::to_owned);
         let (status, body) = match read_request(&token, &host, &endpoint, &mut request) {
@@ -137,6 +140,26 @@ pub fn serve_a2a(
                             Err(response) => (200, response),
                         }
                     }
+                } else if shared {
+                    // Runs beside the others, so a long call never holds up a quick one.
+                    requests.retain(|worker: &std::thread::JoinHandle<()>| !worker.is_finished());
+                    while requests.len() >= REQUESTS_AT_ONCE {
+                        let _ = requests.remove(0).join();
+                    }
+                    let path = database.to_path_buf();
+                    requests.push(std::thread::spawn(move || {
+                        let (status, response) = match WorkspaceStore::open(&path) {
+                            Ok(mut store) => {
+                                (200, dispatch(&mut store, &path, version.as_deref(), &body))
+                            }
+                            Err(error) => {
+                                crate::report_error("a2a", &error, &[]);
+                                (503, json!({"error": "Workspace store unavailable"}))
+                            }
+                        };
+                        respond(request, status, response);
+                    }));
+                    continue;
                 } else {
                     (200, dispatch(store, database, version.as_deref(), &body))
                 }
@@ -145,6 +168,21 @@ pub fn serve_a2a(
         respond(request, status, body);
     }
     Ok(())
+}
+
+/// Requests answered at once; taking the next one waits for the oldest beyond this.
+const REQUESTS_AT_ONCE: usize = 32;
+
+/// Runs an operation in its turn: changes to the same item wait for each other.
+fn invoke_in_turn(
+    store: &mut WorkspaceStore,
+    database: &Path,
+    operation: &str,
+    arguments: Map<String, Value>,
+) -> Option<Result<Value, std::borrow::Cow<'static, str>>> {
+    let _turn =
+        crate::call_lanes::A2A.take(crate::call_lanes::Claim::of(operation, &arguments), || {});
+    operations::invoke(store, database, operation, arguments)
 }
 
 fn is_motion_render_request(rpc: &Rpc) -> bool {
@@ -299,7 +337,7 @@ fn send_message(store: &mut WorkspaceStore, database: &Path, request: Rpc) -> Va
             data.operation.as_str(),
             "enqueue_video_draft" | "replay_generation"
         );
-        match operations::invoke(store, database, &data.operation, data.arguments) {
+        match invoke_in_turn(store, database, &data.operation, data.arguments) {
             Some(Ok(result)) => {
                 if let (true, Some(workspace_id), Some(run_id)) =
                     (queues_run, workspace_id, result["run"]["id"].as_i64())
@@ -352,7 +390,7 @@ fn review_task(
     if task["status"]["state"] != "TASK_STATE_INPUT_REQUIRED" {
         return Err((-32004, "Task is not waiting for review"));
     }
-    match operations::invoke(store, database, &data.operation, data.arguments) {
+    match invoke_in_turn(store, database, &data.operation, data.arguments) {
         Some(Ok(_)) => tasks::task_for_run(store, workspace_id, run_id),
         Some(Err(std::borrow::Cow::Borrowed(message))) => Err((-32602, message)),
         Some(Err(_)) => Err((-32602, "Review operation failed")),

@@ -306,10 +306,12 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
 
             </>}
             footer={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <GenerateMotionDialog<Item> workspaceId={workspaceId} profileId={chosen.settings.profile_id}
-                basedOn={{ id: chosen.id, title: chosen.settings.title }} disabled={open} className="min-w-0 flex-1"
+                basedOn={{ id: chosen.id, title: chosen.settings.title }} disabled={open} className="grow"
                 onCreate={replaceItem} />
+              {/* The icons wrap as one row under the button when the panel is narrow. */}
+              <div className="flex gap-2">
               {(chosen.component ? ["edit"] as const : ["edit", "duplicate"] as const).map((mode) => (
                 <IconAction key={mode} label={copy[mode]} disabled={open} onClick={() => {
                   setOperation({ mode, item: chosen });
@@ -333,6 +335,7 @@ function MotionLibraryScope({ workspace, scope, embedded }: { workspace: Workspa
                   setChosenId(null);
                   heading.current?.focus();
                 }} />
+              </div>
             </div>
             }>
             {chosen.component ? <ComponentDetails workspaceId={workspaceId} profileId={scope ? Number(scope) : null}
