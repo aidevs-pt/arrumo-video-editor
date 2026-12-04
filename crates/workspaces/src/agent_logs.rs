@@ -16,9 +16,6 @@ use crate::{
     agent_run::{AgentSession, AgentTranscript, run_structured_session},
 };
 
-/// What a continued run reports when its session could not be opened.
-const SESSION_LOST: &str = "The agent exited with an error";
-
 /// How often a running log is updated with the agent's latest output.
 const FLUSH_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -143,7 +140,9 @@ fn status(result: &Result<Value, AgentRunError>) -> &'static str {
         Ok(_) => "succeeded",
         Err(AgentRunError::TimedOut) => "timed_out",
         Err(AgentRunError::Unavailable | AgentRunError::Unsupported) => "unavailable",
-        Err(AgentRunError::Failed(_) | AgentRunError::Broke(..)) => "failed",
+        Err(AgentRunError::Failed(_) | AgentRunError::Broke(..) | AgentRunError::Exited(_)) => {
+            "failed"
+        }
     }
 }
 
@@ -300,7 +299,7 @@ impl WorkspaceStore {
             scope, round, provider, prompt, schema, timeout, images, session, &mut tick,
         );
         // A session the agent can no longer open makes it exit with an error.
-        if let (Some(id), Err(AgentRunError::Failed(SESSION_LOST))) = (&continued, &result) {
+        if let (Some(id), Err(AgentRunError::Exited(_))) = (&continued, &result) {
             self.forget_round_session(&provider.id, id);
             // This request carried a whole brief, so it can start the round's new session.
             if joined.is_some() {

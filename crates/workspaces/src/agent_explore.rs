@@ -900,6 +900,7 @@ impl WorkspaceStore {
                     Err(
                         AgentRunError::Failed(_)
                         | AgentRunError::Broke(..)
+                        | AgentRunError::Exited(_)
                         | AgentRunError::TimedOut,
                     ) => {
                         session = if last {
@@ -941,7 +942,9 @@ impl WorkspaceStore {
             let answer = match result {
                 Ok(answer) => answer,
                 // A provider that cannot take the wrapped schema still answers in one step.
-                Err(AgentRunError::Failed(_) | AgentRunError::Broke(..)) if !last => {
+                Err(
+                    AgentRunError::Failed(_) | AgentRunError::Broke(..) | AgentRunError::Exited(_),
+                ) if !last => {
                     return self.run_logged_agent_with_images(
                         scope, provider, prompt, schema, timeout, images, &mut tick,
                     );
