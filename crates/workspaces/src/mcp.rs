@@ -1,13 +1,32 @@
+//! The MCP server on stdio. Each tool call runs on its own thread with its own connection, so a
+//! quick call never waits behind a long one; calls that change the same item take turns (see
+//! [`crate::call_lanes`]). A call that sent a progress token hears every few seconds what it is
+//! doing, so a long one is never silent.
+
 use std::io::{self, BufRead, Read, Write};
 use std::path::Path;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicU8, Ordering},
+    mpsc,
+};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{WorkspaceStore, operations};
+use crate::{
+    WorkspaceStore,
+    call_lanes::{CallLanes, Claim},
+    operations,
+};
 
 const VERSION: &str = "2025-11-25";
 const MAX_MESSAGE_BYTES: u64 = 128 * 1024;
+/// Calls running at once; reading waits for one to finish beyond this.
+const CALLS_AT_ONCE: usize = 32;
+/// How often a running call with a progress token reports.
+const PROGRESS_EVERY: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 #[derive(Default)]
 enum Session {
@@ -24,48 +43,98 @@ struct ToolCall {
     arguments: serde_json::Map<String, Value>,
 }
 
+/// A tool call to run once the session reads it.
+struct Pending {
+    id: Value,
+    call: ToolCall,
+    progress: Option<Value>,
+}
+
 pub fn serve_mcp(
     store: &mut WorkspaceStore,
     database: &Path,
     mut input: impl BufRead,
-    mut output: impl Write,
+    output: impl Write + Send,
 ) -> io::Result<()> {
+    let output = Mutex::new(output);
+    let lanes = CallLanes::default();
+    // A database only this connection can see keeps its calls in order on it.
+    let shared = database != Path::new(":memory:") && !database.as_os_str().is_empty();
+    let (finished, done) = mpsc::channel::<()>();
+    let mut running = 0;
     let mut session = Session::default();
     let mut line = Vec::new();
-    loop {
-        line.clear();
-        if input
-            .by_ref()
-            .take(MAX_MESSAGE_BYTES + 1)
-            .read_until(b'\n', &mut line)?
-            == 0
-        {
-            return Ok(());
+    std::thread::scope(|scope| {
+        loop {
+            line.clear();
+            if input
+                .by_ref()
+                .take(MAX_MESSAGE_BYTES + 1)
+                .read_until(b'\n', &mut line)?
+                == 0
+            {
+                return Ok(());
+            }
+            if line.len() as u64 > MAX_MESSAGE_BYTES {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "MCP message exceeds 128 KiB",
+                ));
+            }
+            let reply = match serde_json::from_slice(&line) {
+                Ok(message) => dispatch(&mut session, message),
+                Err(_) => Reply::Now(rpc_error(Value::Null, -32700, "Parse error")),
+            };
+            match reply {
+                Reply::None => {}
+                Reply::Now(response) => send(&output, &response)?,
+                Reply::Call(pending) if !shared => {
+                    let response = answer(store, database, &lanes, &output, pending);
+                    send(&output, &response)?;
+                }
+                Reply::Call(pending) => {
+                    while running >= CALLS_AT_ONCE {
+                        let _ = done.recv();
+                        running -= 1;
+                    }
+                    while done.try_recv().is_ok() {
+                        running -= 1;
+                    }
+                    running += 1;
+                    let (lanes, output, finished) = (&lanes, &output, finished.clone());
+                    scope.spawn(move || {
+                        let response = match WorkspaceStore::open(database) {
+                            Ok(mut store) => answer(&mut store, database, lanes, output, pending),
+                            Err(error) => {
+                                crate::report_error("mcp", &error, &[]);
+                                rpc_error(pending.id, -32603, "The workspace store is unavailable")
+                            }
+                        };
+                        let _ = send(output, &response);
+                        let _ = finished.send(());
+                    });
+                }
+            }
         }
-        if line.len() as u64 > MAX_MESSAGE_BYTES {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "MCP message exceeds 128 KiB",
-            ));
-        }
-        let response = match serde_json::from_slice(&line) {
-            Ok(message) => dispatch(store, database, &mut session, message),
-            Err(_) => Some(rpc_error(Value::Null, -32700, "Parse error")),
-        };
-        if let Some(response) = response {
-            serde_json::to_writer(&mut output, &response).map_err(io::Error::other)?;
-            output.write_all(b"\n")?;
-            output.flush()?;
-        }
-    }
+    })
 }
 
-fn dispatch(
-    store: &mut WorkspaceStore,
-    database: &Path,
-    session: &mut Session,
-    message: Value,
-) -> Option<Value> {
+fn send(output: &Mutex<impl Write>, message: &Value) -> io::Result<()> {
+    let mut output = output
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    serde_json::to_writer(&mut *output, message).map_err(io::Error::other)?;
+    output.write_all(b"\n")?;
+    output.flush()
+}
+
+enum Reply {
+    None,
+    Now(Value),
+    Call(Pending),
+}
+
+fn dispatch(session: &mut Session, message: Value) -> Reply {
     let request_id = message.get("id");
     let id = request_id.cloned().unwrap_or(Value::Null);
     let method = message["method"].as_str();
@@ -73,14 +142,16 @@ fn dispatch(
         || method.is_none()
         || request_id.is_some_and(|id| !(id.is_string() || id.is_i64() || id.is_u64()))
     {
-        return Some(rpc_error(Value::Null, -32600, "Invalid request"));
+        return Reply::Now(rpc_error(Value::Null, -32600, "Invalid request"));
     }
-    let method = method?;
+    let Some(method) = method else {
+        return Reply::None;
+    };
     if request_id.is_none() {
         if method == "notifications/initialized" && matches!(session, Session::Initializing) {
             *session = Session::Ready;
         }
-        return None;
+        return Reply::None;
     }
     let result = match method {
         "ping" => json!({}),
@@ -89,7 +160,7 @@ fn dispatch(
                 || !message["params"]["capabilities"].is_object()
                 || !message["params"]["clientInfo"].is_object()
             {
-                return Some(rpc_error(id, -32602, "Invalid initialization parameters"));
+                return Reply::Now(rpc_error(id, -32602, "Invalid initialization parameters"));
             }
             *session = Session::Initializing;
             json!({
@@ -98,26 +169,93 @@ fn dispatch(
                 "serverInfo": {"name": "arrumo", "version": env!("CARGO_PKG_VERSION")}
             })
         }
-        "initialize" => return Some(rpc_error(id, -32600, "MCP session already initialized")),
+        "initialize" => {
+            return Reply::Now(rpc_error(id, -32600, "MCP session already initialized"));
+        }
         _ if !matches!(session, Session::Ready) => {
-            return Some(rpc_error(id, -32002, "MCP session is not initialized"));
+            return Reply::Now(rpc_error(id, -32002, "MCP session is not initialized"));
         }
         "tools/list" => json!({"tools": operations::definitions()}),
         "tools/call" => {
             let Some(params) = message.get("params") else {
-                return Some(rpc_error(id, -32602, "Missing tool call parameters"));
+                return Reply::Now(rpc_error(id, -32602, "Missing tool call parameters"));
             };
             let Ok(call) = ToolCall::deserialize(params) else {
-                return Some(rpc_error(id, -32602, "Invalid tool call parameters"));
+                return Reply::Now(rpc_error(id, -32602, "Invalid tool call parameters"));
             };
-            match call_tool(store, database, call) {
-                Some(result) => result,
-                None => return Some(rpc_error(id, -32602, "Unknown tool")),
-            }
+            let progress = params["_meta"]["progressToken"].clone();
+            let progress = (progress.is_string() || progress.is_number()).then_some(progress);
+            return Reply::Call(Pending { id, call, progress });
         }
-        _ => return Some(rpc_error(id, -32601, "Method not found")),
+        _ => return Reply::Now(rpc_error(id, -32601, "Method not found")),
     };
-    Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    Reply::Now(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+}
+
+/// What a running call is doing, for its progress reports.
+const WAITING: u8 = 0;
+const WORKING: u8 = 1;
+
+/// Runs a tool call in its turn and returns its response, reporting progress meanwhile when the
+/// client asked for it.
+fn answer(
+    store: &mut WorkspaceStore,
+    database: &Path,
+    lanes: &CallLanes,
+    output: &Mutex<impl Write + Send>,
+    pending: Pending,
+) -> Value {
+    let Pending { id, call, progress } = pending;
+    let phase = AtomicU8::new(WORKING);
+    let tool = call.name.clone();
+    let (stop, stopped) = mpsc::channel::<()>();
+    let result = std::thread::scope(|scope| {
+        if let Some(token) = &progress {
+            let (phase, tool) = (&phase, tool.as_str());
+            scope.spawn(move || {
+                let started = Instant::now();
+                let mut reports = 0;
+                while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(PROGRESS_EVERY) {
+                    reports += 1;
+                    let message = progress_message(tool, phase.load(Ordering::Relaxed), started.elapsed());
+                    let _ = send(output, &json!({"jsonrpc": "2.0", "method": "notifications/progress",
+                        "params": {"progressToken": token, "progress": reports, "message": message}}));
+                }
+            });
+        }
+        let claim = Claim::of(&call.name, &call.arguments);
+        let turn = lanes.take(claim, || phase.store(WAITING, Ordering::Relaxed));
+        phase.store(WORKING, Ordering::Relaxed);
+        let result = call_tool(store, database, call);
+        drop(turn);
+        drop(stop);
+        result
+    });
+    match result {
+        Some(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        None => rpc_error(id, -32602, "Unknown tool"),
+    }
+}
+
+fn progress_message(tool: &str, phase: u8, elapsed: Duration) -> String {
+    let seconds = elapsed.as_secs();
+    let elapsed = match seconds {
+        0..60 => format!("{seconds} s"),
+        _ => format!("{} min {} s", seconds / 60, seconds % 60),
+    };
+    if phase == WAITING {
+        return format!("Waiting {elapsed} for another change to the same item to finish");
+    }
+    let doing = match tool {
+        "generate_motion_library_item" | "generate_canvas_component" => {
+            "The agent is designing and rendering the animation; read its log with list_agent_logs"
+        }
+        tool if tool.starts_with("render") || tool.contains("render") => "Rendering",
+        tool if tool.starts_with("generate") => "Generating",
+        tool if tool.starts_with("wait") => "Waiting for the run",
+        _ => "Working",
+    };
+    format!("{doing} ({elapsed})")
 }
 
 fn call_tool(store: &mut WorkspaceStore, database: &Path, call: ToolCall) -> Option<Value> {
@@ -350,6 +488,111 @@ mod tests {
         assert_eq!(store.brand_colors(workspace).unwrap(), vec!["#FFCC00"]);
         let rejected = call(&mut store, json!({"workspaceId": workspace, "extra": true}));
         assert_eq!(rejected["isError"], true);
+    }
+
+    #[test]
+    fn a_long_call_neither_blocks_a_quick_one_nor_stays_silent() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                crate::DraftSettings {
+                    title: "Launch".into(),
+                    intent: "Demo".into(),
+                    profile_id: None,
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let queued = call_tool(
+            &mut store,
+            &database,
+            ToolCall {
+                name: "enqueue_video_draft".into(),
+                arguments:
+                    json!({"workspaceId": workspace, "draftId": draft.id, "requestKey": "launch"})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+            },
+        )
+        .unwrap();
+        let run = queued["structuredContent"]["run"]["id"].as_i64().unwrap();
+        let requests = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-11-25","clientInfo":{{"name":"fixture","version":"1"}},"capabilities":{{}}}}}}
+{{"jsonrpc":"2.0","method":"notifications/initialized"}}
+{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"wait_for_run","arguments":{{"workspaceId":{workspace},"runId":{run},"timeoutSeconds":3}},"_meta":{{"progressToken":"wait"}}}}}}
+{{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{{"name":"list_workspaces"}}}}
+"#
+        );
+        let started = std::time::Instant::now();
+        let mut output = Vec::new();
+        serve_mcp(&mut store, &database, requests.as_bytes(), &mut output).unwrap();
+        let messages: Vec<Value> = std::str::from_utf8(&output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let position = |id: i64| {
+            messages
+                .iter()
+                .position(|message| message["id"] == id)
+                .unwrap()
+        };
+        assert!(position(3) < position(2), "{messages:#?}");
+        assert_eq!(
+            messages[position(2)]["result"]["structuredContent"]["waiting"],
+            true
+        );
+        let progress: Vec<&Value> = messages
+            .iter()
+            .filter(|message| message["method"] == "notifications/progress")
+            .collect();
+        assert!(
+            !progress.is_empty()
+                && progress
+                    .iter()
+                    .all(|message| message["params"]["progressToken"] == "wait")
+        );
+        assert!(
+            progress[0]["params"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("Waiting for the run")
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_frame_strip_into_a_missing_folder_says_so() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let destination = temp.path().join("not-yet").join("strip.png");
+        let answer = call_tool(
+            &mut store,
+            &database,
+            ToolCall {
+                name: "render_frame_strip".into(),
+                arguments: json!({"workspaceId": workspace, "assetId": 1, "start": 0, "end": 2,
+                                  "frames": 4, "destination": destination})
+                .as_object()
+                .unwrap()
+                .clone(),
+            },
+        )
+        .unwrap();
+        assert_eq!(answer["isError"], true);
+        assert!(
+            answer["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("folder does not exist")
+        );
     }
 
     #[test]

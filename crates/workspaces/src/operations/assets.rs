@@ -634,6 +634,10 @@ pub(super) fn call(
                     },
                     _ => return Err("Name either assetId, or runId with formatId"),
                 };
+                let destination = Path::new(&args.destination);
+                if destination.is_absolute() && destination.parent().is_some_and(|folder| !folder.is_dir()) {
+                    return Err("The destination's folder does not exist. Create it first, or choose a new .png path in an existing folder");
+                }
                 let video = store
                     .frame_strip_source(database, args.workspace_id, source)
                     .map_err(refused("That video was not found in the workspace"))?;
