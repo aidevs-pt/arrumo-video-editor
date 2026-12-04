@@ -1287,7 +1287,6 @@
   },
   "completedVideo": {
     "saveCaptioned": "Guardar con subtítulos",
-    "savingCaptioned": "Guardando…",
     "savingCaptionedHint": "Dibujando los subtítulos en el vídeo. Tarda más o menos lo que dura el vídeo.",
     "captionedSaved": "Vídeo con subtítulos guardado.",
     "captionedError": "No se pudo guardar el vídeo con subtítulos. Revisa los subtítulos y elige otro lugar.",
@@ -1376,6 +1375,7 @@
     "typeDate": "Escribe una fecha y pulsa Intro",
     "dateFormat": "DD/MM/AAAA",
     "dateInvalid": "Eso no es una fecha. Prueba 05/12/2026.",
+    "moreActions": "Más acciones",
     "saveSound": "Guardar solo el sonido",
     "saveGif": "Guardar como GIF…",
     "savingExtract": "Guardando…",

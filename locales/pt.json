@@ -1287,7 +1287,6 @@
   },
   "completedVideo": {
     "saveCaptioned": "Guardar com legendas",
-    "savingCaptioned": "A guardar…",
     "savingCaptionedHint": "A desenhar as legendas no vídeo. Demora mais ou menos o que dura o vídeo.",
     "captionedSaved": "Vídeo com legendas guardado.",
     "captionedError": "Não foi possível guardar o vídeo com legendas. Verifica as legendas e escolhe outro local.",
@@ -1376,6 +1375,7 @@
     "typeDate": "Escreve uma data e carrega em Enter",
     "dateFormat": "DD/MM/AAAA",
     "dateInvalid": "Isso não é uma data. Experimenta 05/12/2026.",
+    "moreActions": "Mais ações",
     "saveSound": "Guardar só o som",
     "saveGif": "Guardar como GIF…",
     "savingExtract": "A guardar…",
