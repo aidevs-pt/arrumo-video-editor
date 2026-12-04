@@ -83,6 +83,13 @@ fn marker(app: &AppHandle) -> Option<PathBuf> {
 /// Writes the launch marker and starts the update checks. Call first in setup: after a failed
 /// launch this blocks while it looks for, and installs, a newer release.
 pub fn start(app: &AppHandle) {
+    if cfg!(windows)
+        && let Some(folder) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(PathBuf::from))
+    {
+        remove_moved_helpers(&folder);
+    }
     let Some(marker) = marker(app) else {
         return;
     };
@@ -118,6 +125,23 @@ pub fn start(app: &AppHandle) {
                 .unwrap_or_else(|e| e.into_inner()) = Some(update);
         }
     });
+}
+
+/// Deletes the helpers the Windows installer moved aside because they were still running during an
+/// update (see `installer/hooks.nsh`). One still running stays until a later launch.
+fn remove_moved_helpers(folder: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("arrumo-")
+            && (name.ends_with(".exe.old") || name.ends_with(".exe.old2"))
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// The interface reports it rendered (`settled` false), then that it stayed up (`settled` true),
@@ -213,4 +237,36 @@ pub async fn install_update(now: bool, app: AppHandle) -> Result<(), &'static st
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = Some((update, bytes));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moved_helpers_are_deleted_and_nothing_else() {
+        let folder = std::env::temp_dir().join(format!("arrumo-moved-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let names = [
+            "arrumo-workspaces.exe.old",
+            "arrumo-ffmpeg.exe.old2",
+            "arrumo-workspaces.exe",
+            "arrumo-desktop.exe",
+            "notes.old",
+        ];
+        for name in names {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        remove_moved_helpers(&folder);
+        let mut left: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(
+            left,
+            ["arrumo-desktop.exe", "arrumo-workspaces.exe", "notes.old"]
+        );
+    }
 }

@@ -20,6 +20,14 @@ const views: WorkspaceView[] = ["profiles", "context", "brand", "assets", "motio
 
 /** How often the workspace list is read again while the window is visible. */
 const REFRESH_MS = 4000;
+/** The workspace opened last, which the app opens again at launch. */
+const LAST_WORKSPACE = "arrumo.lastWorkspace";
+
+function lastWorkspace(workspaces: Workspace[]) {
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(LAST_WORKSPACE); } catch {}
+  return workspaces.find((entry) => String(entry.id) === saved) ?? workspaces[0];
+}
 
 type WorkspaceCatalog = {
   workspaces: Workspace[];
@@ -56,7 +64,7 @@ export function WorkspaceRouter({ children }: { children: ReactNode }) {
   const workspaceId = query.get("workspace");
   const workspace = workspaceId
     ? workspaces.find((entry) => String(entry.id) === workspaceId)
-    : !section && query.get("manage") !== "1" ? workspaces[0] : undefined;
+    : !section && query.get("manage") !== "1" ? lastWorkspace(workspaces) : undefined;
   const profile = Number(query.get("profile"));
   const draftProfile = Number.isSafeInteger(profile) && profile > 0 ? profile : null;
 
@@ -75,6 +83,9 @@ export function WorkspaceRouter({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (workspace) try { localStorage.setItem(LAST_WORKSPACE, String(workspace.id)); } catch {}
+  }, [workspace]);
 
   // Agents create and rename workspaces over MCP while the app is open.
   useEffect(() => {

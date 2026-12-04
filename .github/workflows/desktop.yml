@@ -42,6 +42,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - if: needs.gate.outputs.run == 'true' && runner.os == 'Windows'
+        name: Check the installer hooks
+        shell: pwsh
+        run: scripts/check-installer-hooks.ps1
       - if: needs.gate.outputs.run == 'true'
         uses: pnpm/action-setup@v6
       - if: needs.gate.outputs.run == 'true'

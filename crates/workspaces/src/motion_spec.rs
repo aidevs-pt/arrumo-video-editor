@@ -426,6 +426,10 @@ Positions are fractions of the frame: x and y place the layer's centre, width an
 (for text, width is the widest a line may run before wrapping and height is ignored). Text size is a \
 fraction of the frame height; 0.045 to 0.09 suits headlines and big numbers, 0.02 to 0.035 supporting \
 lines and 0.014 to 0.018 small labels. Layers paint in order, so put backgrounds and light first. \
+A transition (kind transition) is drawn over the join between two shots, and only its layers show \
+there, never its background colour, which only fills its library preview: sweep shapes in so they \
+cover the whole frame at its middle, where the shots change, and clear them by its end, so its first \
+and last moments are empty. A full-frame layer hides the shots for as long as it shows. \
 start and end are seconds within the animation; enter and exit choose how a layer arrives and leaves. \
 Text: reveal raises each line from behind its baseline one after another and wipe uncovers lines \
 from left to right, polished choices for headlines; words raises the words one after another, the \

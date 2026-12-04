@@ -492,9 +492,11 @@ pub(crate) fn guide(parts: Parts) -> &'static str {
              sound starts at from and stops at to: the start or end (edge) of the whole video, of a cut \
              (index counts your cuts from 0) or of a full-screen animation (index counts your inserts from \
              0), moved by offsetSeconds, which may be negative. Leave to null for music to play to the end \
-             of the video and for an effect to play to its own end. Use it for music under an intro or end \
-             card alone, a second track for one stretch, a track that stops before the end, or an effect on \
-             an animation; music is lowered while anyone speaks. Fades are in seconds; leave them null for \
+             of the video and for an effect to play to its own end. A video may use several pieces of \
+             music, one after another for its sections or layered over each other. Use it for music under \
+             an intro or end card alone, a different track for each chapter, a second track for one \
+             stretch, a track that stops before the end, or an effect on an animation; music is lowered \
+             while anyone speaks. Fades are in seconds; leave them null for \
              Arrumo's: music eases in and out. Music for the whole video can stay in music. volumeDb raises or lowers a sound by decibels (null keeps Arrumo's level). Set duck to false \
              for music that should hold its level while someone speaks (null lets it give way). levels \
              moves a sound's level over time: each point sets decibels at an anchor, ramping between \
@@ -506,8 +508,9 @@ pub(crate) fn guide(parts: Parts) -> &'static str {
             "\n\nPlace sound anywhere with soundtrack, from the audio tracks and sound effects above. Each \
              sound starts at from and stops at to: the start or end (edge) of the whole video or of a scene \
              (index counts scenes from 0), moved by offsetSeconds, which may be negative. Leave to null for \
-             music to play to the end of the video and for an effect to play to its own end. Use it for \
-             music under the first or last scene alone, a track that stops before the end, or an effect at \
+             music to play to the end of the video and for an effect to play to its own end. A video may \
+             use several pieces of music, one after another or layered. Use it for music under the first \
+             or last scene alone, a different track for each part, a track that stops before the end, or an effect at \
              a moment of a scene; music is lowered under narration. Fades are in seconds; leave them null \
              for Arrumo's: music eases in and out. volumeDb raises or lowers a sound by decibels (null keeps Arrumo's level). Set duck to false \
              for music that should hold its level while someone speaks (null lets it give way). levels \
