@@ -514,7 +514,10 @@ pub(crate) fn with_schema(mut schema: Value, clips: &[i64], images: &[i64]) -> V
     if clips.is_empty() && images.is_empty() {
         return schema;
     }
-    let assets: Vec<i64> = clips.iter().chain(images).copied().collect();
+    let mut assets: Vec<i64> = clips.iter().chain(images).copied().collect();
+    // Footage can also be a library clip.
+    assets.sort_unstable();
+    assets.dedup();
     let unit = json!({"type": "number", "minimum": 0, "maximum": 1});
     let maybe_unit = json!({"type": ["number", "null"], "minimum": 0, "maximum": 1});
     let maybe_zoom = json!({"type": ["number", "null"], "minimum": 1, "maximum": 2.5});
@@ -585,6 +588,15 @@ pub(crate) fn add_for_agent(cuts: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn footage_that_is_also_a_library_clip_is_offered_once() {
+        let schema = json!({"properties": {"cuts": {"items": {"type": "object", "properties": {}, "required": []}}}});
+        let schema = with_schema(schema, &[4, 7, 4], &[7, 9]);
+        let ids = &schema["properties"]["cuts"]["items"]["properties"]["layers"]["items"]["properties"]
+            ["assetId"]["enum"];
+        assert_eq!(ids, &json!([4, 7, 9]));
+    }
 
     fn answer() -> Value {
         json!([
