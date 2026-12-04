@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Image, Music } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,13 +14,13 @@ const GIF_WIDTHS = [240, 480, 720] as const;
 
 type Extract = { kind: "audio" } | { kind: "gif"; start: number; end: number; width: number };
 
-/** Saves the selected output's sound alone, or a stretch of it as a GIF. */
-export function SaveOutputExtract({ workspaceId, runId, formatId, seconds, disabled }: {
+/** Saves the selected output's sound alone, or a stretch of it as a GIF. The page starts either
+ * from its actions menu, and shows `dialog` and `status` where it likes. */
+export function useOutputExtract({ workspaceId, runId, formatId, seconds }: {
   workspaceId: number;
   runId: number;
   formatId: number;
   seconds: number;
-  disabled?: boolean;
 }) {
   const { locale, messages: { completedVideo: copy } } = useLocale();
   const [pending, setPending] = useState<Extract["kind"]>();
@@ -31,6 +30,15 @@ export function SaveOutputExtract({ workspaceId, runId, formatId, seconds, disab
   const [start, setStart] = useState("0");
   const [end, setEnd] = useState(String(Math.min(5, Math.floor(seconds * 10) / 10)));
   const [width, setWidth] = useState<string>("480");
+  const [forFormat, setForFormat] = useState(formatId);
+  if (forFormat !== formatId) {
+    setForFormat(formatId);
+    setSaved(undefined);
+    setError(false);
+    setOpen(false);
+    setStart("0");
+    setEnd(String(Math.min(5, Math.floor(seconds * 10) / 10)));
+  }
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const from = Number(start.replace(",", "."));
   const to = Number(end.replace(",", "."));
@@ -59,17 +67,13 @@ export function SaveOutputExtract({ workspaceId, runId, formatId, seconds, disab
     if (valid) void save({ kind: "gif", start: from, end: to, width: Number(width) });
   }
 
-  return <>
-    <div className="flex flex-col gap-2">
-      <Button type="button" size="sm" variant="outline" disabled={disabled || Boolean(pending)} onClick={() => void save({ kind: "audio" })}>
-        <Music data-icon="inline-start" />{pending === "audio" ? copy.savingExtract : copy.saveSound}
-      </Button>
-      <Button type="button" size="sm" variant="outline" disabled={disabled || Boolean(pending)} onClick={() => { setError(false); setOpen(true); }}>
-        <Image data-icon="inline-start" />{copy.saveGif}
-      </Button>
-    </div>
+  const status = <>
     {error && !open && <Alert variant="destructive"><AlertDescription>{copy.extractError}</AlertDescription></Alert>}
+    {pending === "audio" && <StatusNote>{copy.savingExtract}</StatusNote>}
     {saved && <StatusNote tone="done">{saved === "audio" ? copy.soundSaved : copy.gifSaved}</StatusNote>}
+  </>;
+
+  const dialog = (
     <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -107,5 +111,13 @@ export function SaveOutputExtract({ workspaceId, runId, formatId, seconds, disab
         </form>
       </DialogContent>
     </Dialog>
-  </>;
+  );
+
+  return {
+    pending,
+    saveSound: () => void save({ kind: "audio" }),
+    openGif: () => { setError(false); setSaved(undefined); setOpen(true); },
+    dialog,
+    status,
+  };
 }

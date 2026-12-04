@@ -7,12 +7,13 @@ import { ItemContextMenu } from "@/components/workspace/item-context-menu";
 import { completedSubtitleTracks } from "./completed-subtitle-tracks";
 import { PluginSurfaces } from "@/components/workspace/plugins/plugin-surfaces";
 import { invoke } from "@tauri-apps/api/core";
-import { Archive, Captions, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Film, FileText, Image, Music, Puzzle } from "lucide-react";
+import { Archive, Captions, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Ellipsis, Film, FileText, Image, Music, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -21,6 +22,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { IconAction } from "@/components/workspace/icon-action";
 import { BackLink, BackRow, PageHeader, pageTitleClass } from "@/components/workspace/layout";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-provider";
@@ -33,7 +35,7 @@ import { AttachCompletedMedia } from "./attach-completed-media";
 import { ImportVideoVariant } from "./import-video-variant";
 import { DetachCompletedMedia } from "./detach-completed-media";
 import { OutputDateField } from "./output-date-field";
-import { SaveOutputExtract } from "./save-output-extract";
+import { useOutputExtract } from "./save-output-extract";
 import { SupplementalMediaPreview, type SupplementalMedia } from "./supplemental-media-preview";
 import { CompletedOutputPreview } from "./completed-output-preview";
 import { CompletedVideoFeedback, type FeedbackResult, type VideoFeedback } from "./completed-video-feedback";
@@ -149,6 +151,8 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
   const formats = snapshot.formats ?? [];
   const format = formats.find(({ format }) => format.id === formatId)?.format;
   const burnsCaptions = formats.find(({ format }) => format.id === formatId)?.delivery?.supplemental?.burned_captions === true;
+  const extract = useOutputExtract({ workspaceId, runId, formatId: selected?.format_id ?? 0, seconds: selected?.duration_seconds ?? 0 });
+  const busy = Boolean(action) || Boolean(extract.pending);
   const outputName = (output: Output) => formats.find(({ format }) => format.id === output.format_id)?.format.name ?? output.video;
 
   const placed = usePlacedActions(workspaceId, "completed-video");
@@ -300,6 +304,16 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
         <Button disabled={Boolean(action)} onClick={() => void exportZip()}>
           <Archive data-icon="inline-start" />{action === "export" ? copy.exporting : copy.exportZip}
         </Button>
+        {selected && <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconAction label={copy.moreActions} disabled={busy}><Ellipsis /></IconAction>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto">
+            <DropdownMenuItem onSelect={extract.saveSound}><Music />{copy.saveSound}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={extract.openGif}><Image />{copy.saveGif}</DropdownMenuItem>
+            {burnsCaptions && <DropdownMenuItem onSelect={() => void saveCaptioned(selected.format_id)}><Download />{copy.saveCaptioned}</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>}
         <ConfirmTitleDelete title={savedTitle} disabled={Boolean(action)} copy={copy}
           onConfirm={(confirmedTitle) => invoke<boolean>("delete_completed_video", {
             workspaceId, runId, confirmedTitle,
@@ -323,6 +337,11 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
       </div>
       {error === "exportError" && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
       {notice === "exported" && <StatusNote tone="done" className="mb-4">{copy[notice]}</StatusNote>}
+      {action === "captioned" && <StatusNote className="mb-4">{copy.savingCaptionedHint}</StatusNote>}
+      {error === "captionedError" && <Alert variant="destructive" className="mb-4"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
+      {notice === "captionedSaved" && <StatusNote tone="done" className="mb-4">{copy[notice]}</StatusNote>}
+      <div className="mb-4 flex flex-col gap-2 empty:hidden">{extract.status}</div>
+      {extract.dialog}
       <div className="@container">
           {selected ? (
             <div className="grid items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_13rem]">
@@ -364,16 +383,6 @@ function CompletedVideoContent({ workspaceId, video, initialFormatId, file, onAt
                       <Captions data-icon="inline-start" />{selected.subtitles ? copy.subtitleText : copy.addSubtitles}
                     </Link>
                   </Button>
-                  {burnsCaptions && <>
-                    <Button size="sm" variant="outline" disabled={Boolean(action)} onClick={() => void saveCaptioned(selected.format_id)}>
-                      <Download data-icon="inline-start" />{action === "captioned" ? copy.savingCaptioned : copy.saveCaptioned}
-                    </Button>
-                    {action === "captioned" && <StatusNote>{copy.savingCaptionedHint}</StatusNote>}
-                    {error === "captionedError" && <Alert variant="destructive"><AlertDescription>{copy[error]}</AlertDescription></Alert>}
-                    {notice === "captionedSaved" && <StatusNote tone="done">{copy[notice]}</StatusNote>}
-                  </>}
-                  <SaveOutputExtract key={`extract-${selected.format_id}`} workspaceId={workspaceId} runId={runId}
-                    formatId={selected.format_id} seconds={selected.duration_seconds} disabled={Boolean(action)} />
                   <Separator />
                   <OutputDateField key={selected.format_id} workspaceId={workspaceId} runId={runId}
                     formatId={selected.format_id} savedDate={outputDates[selected.format_id] ?? ""}
