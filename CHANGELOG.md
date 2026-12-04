@@ -2,6 +2,12 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.23 (2026-12-04)
+
+### Fixes
+
+- Windows updates with running helpers, last workspace at launch, transitions over joins (#258)
+
 ## 0.1.22 (2026-12-04)
 
 ### New
