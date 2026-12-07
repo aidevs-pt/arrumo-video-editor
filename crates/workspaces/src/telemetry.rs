@@ -225,7 +225,10 @@ pub fn report_error(
     error: &(dyn std::error::Error + 'static),
     details: &[(&str, &str)],
 ) {
-    if already_handled(error) || is_disk_full(error) || credential_store_unavailable(error) {
+    if already_handled(error) || is_disk_full(error) {
+        return;
+    }
+    if credential_store_unavailable(error) {
         return;
     }
     let cause = error_chain(error);
