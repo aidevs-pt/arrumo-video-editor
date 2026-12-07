@@ -449,7 +449,7 @@ pub(crate) fn graph(
             ));
         }
     }
-    chain.push_str(",setsar=1,fps=30");
+    chain.push_str(",setsar=1,fps=30:start_time=0");
     if effects.vignette > 0 {
         let angle = std::f64::consts::FRAC_PI_3 * f64::from(effects.vignette.min(100)) / 100.0;
         chain.push_str(&format!(",vignette=angle={angle:.4}"));
@@ -787,7 +787,7 @@ mod tests {
             "{graph}"
         );
         assert!(
-            graph.ends_with(",setsar=1,fps=30,vignette=angle=0.3142"),
+            graph.ends_with(",setsar=1,fps=30:start_time=0,vignette=angle=0.3142"),
             "{graph}"
         );
         let fit = Effects {
