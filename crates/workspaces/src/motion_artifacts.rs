@@ -135,7 +135,6 @@ impl WorkspaceStore {
         tx.query_row(
             "SELECT id FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3 AND state = 'running'
-               AND lease_until > unixepoch()
                AND json_extract(plan_json, '$.steps[' || stage_index || '].stage') = 'assets'",
             params![workspace_id, run_id, attempt],
             |_| Ok(()),

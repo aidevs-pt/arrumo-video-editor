@@ -112,7 +112,7 @@ impl WorkspaceStore {
         let (index, plan): (i64, GenerationPlan) = tx.query_row(
             "SELECT stage_index, plan_json FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-               AND state = 'running' AND lease_until > unixepoch() AND plan_json IS NOT NULL",
+               AND state = 'running' AND plan_json IS NOT NULL",
             params![workspace_id, run_id, attempt],
             |row| Ok((row.get(0)?, read_settings(row.get(1)?, 1)?)),
         )?;
@@ -189,9 +189,9 @@ impl WorkspaceStore {
             "UPDATE generation_runs
              SET state = ?3, stage_index = stage_index + ?4, pending_review_id = ?5,
                  checkpoint_json = NULL, lease_until = NULL
-             WHERE workspace_id = ?1 AND id = ?2 AND lease_until > unixepoch()
+             WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?6 AND state = 'running'
              RETURNING id",
-            params![workspace_id, run_id, next_state, advance, pending],
+            params![workspace_id, run_id, next_state, advance, pending, attempt],
             |_| Ok(()),
         )?;
         if stage == ProductionStage::Assets && !step.review_required {

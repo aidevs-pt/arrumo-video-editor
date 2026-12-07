@@ -176,7 +176,7 @@ impl WorkspaceStore {
         let (index, plan, snapshot): (i64, GenerationPlan, String) = self.0.query_row(
             "SELECT stage_index, plan_json, snapshot_json FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-               AND state = 'running' AND lease_until > unixepoch() AND plan_json IS NOT NULL",
+               AND state = 'running' AND plan_json IS NOT NULL",
             params![workspace_id, run_id, attempt],
             |row| Ok((row.get(0)?, read_settings(row.get(1)?, 1)?, row.get(2)?)),
         )?;
@@ -205,7 +205,7 @@ impl WorkspaceStore {
             "UPDATE generation_runs SET state = 'completed', stage_index = stage_index + 1,
                     lease_until = NULL, checkpoint_json = NULL
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3 AND stage_index = ?4
-               AND state = 'running' AND lease_until > unixepoch()
+               AND state = 'running'
              RETURNING id, draft_id, state, snapshot_json, pending_review_id, display_title",
             params![workspace_id, run_id, attempt, index],
             read_run,
