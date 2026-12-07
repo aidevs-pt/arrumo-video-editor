@@ -577,7 +577,8 @@ jobs:
       # this version and links the commits that went into it. Events from the app already carry
       # the same name (sentry::release_name!), so this only adds the release's dates and commits.
       - name: Finalize the release in the crash reporter
-        if: always() && needs.build.result == 'success'
+        # Without the checkout there is no release to report: an earlier step stopped the job.
+        if: always() && needs.build.result == 'success' && hashFiles('video-editor/package.json') != ''
         working-directory: video-editor
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
