@@ -259,11 +259,11 @@ pub use supplemental_review::{
 };
 pub use telemetry::{
     Diagnostics, FailureReport, Handled, PrivacySettings, ReportedError, Timing, TimingEnd,
-    allow_crash_reports, already_handled, crash_dsn, crash_report_id, crash_reports_allowed,
-    error_chain, flush_reports, install_crash_reporter, is_database_busy, is_disk_full,
-    mask_report_text, mask_secrets, redact_report_text, report_error, report_failure,
-    report_failure_with, set_diagnostics, set_failure_sink, set_usage_sink, start_headless_reports,
-    time_step, usage_data_allowed, usage_key, warn,
+    allow_crash_reports, already_handled, beta_channel, crash_dsn, crash_report_id,
+    crash_reports_allowed, error_chain, flush_reports, install_crash_reporter, is_database_busy,
+    is_disk_full, mask_report_text, mask_secrets, redact_report_text, report_environment,
+    report_error, report_failure, report_failure_with, set_diagnostics, set_failure_sink,
+    set_usage_sink, start_headless_reports, time_step, usage_data_allowed, usage_key, warn,
 };
 pub use transcription::{ProviderTranscript, Transcript, TranscriptWord};
 pub use video_drafts::{DraftSettings, VideoDraft};

@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { SearchField } from "@/components/ui/search-field";
 import { useLocale } from "@/lib/locale-provider";
 
@@ -13,6 +14,7 @@ type Notices = {
 };
 
 const SOURCE = "https://github.com/aidevs-pt/arrumo-video-editor";
+const STABLE_DOWNLOAD = `${SOURCE}/releases/latest`;
 
 function External({ href, children }: { href: string; children: React.ReactNode }) {
   return <a href={href} target="_blank" rel="noreferrer" className="text-link gap-1">{children}<ArrowUpRight aria-hidden="true" className="size-3.5" /></a>;
@@ -22,12 +24,17 @@ function External({ href, children }: { href: string; children: React.ReactNode 
 export function AboutSettings() {
   const { messages: { about: copy } } = useLocale();
   const [version, setVersion] = useState<string>();
+  const [beta, setBeta] = useState(false);
   const [notices, setNotices] = useState<Notices | null>();
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     let active = true;
-    invoke<{ version: string }>("update_status").then((status) => { if (active) setVersion(status.version); }, () => {});
+    invoke<{ version: string; channel: string }>("update_status").then((status) => {
+      if (!active) return;
+      setVersion(status.version);
+      setBeta(status.channel === "beta");
+    }, () => {});
     fetch("/third-party-licenses.json")
       .then((response) => (response.ok ? response.json() : null))
       .then((value: Notices | null) => { if (active) setNotices(value); }, () => { if (active) setNotices(null); });
@@ -42,7 +49,12 @@ export function AboutSettings() {
   return (
     <div className="flex flex-col gap-8">
       <section aria-labelledby="about-app" className="flex flex-col gap-2 text-sm">
-        <h2 id="about-app" className="section-title">Arrumo AI Video Editor{version && <span className="ms-2 text-base font-normal text-muted-foreground">{version}</span>}</h2>
+        <h2 id="about-app" className="section-title flex flex-wrap items-center gap-x-2 gap-y-1">
+          Arrumo AI Video Editor
+          {version && <span className="text-base font-normal text-muted-foreground">{version}</span>}
+          {beta && <Badge variant="outline" className="font-sans tracking-normal">{copy.beta}</Badge>}
+        </h2>
+        {beta && <p className="max-w-[70ch]">{copy.betaChannel} <External href={STABLE_DOWNLOAD}>{copy.stableDownload}</External></p>}
         <p>{copy.copyright}</p>
         <p className="max-w-[70ch] text-muted-foreground">{copy.license}</p>
         <div className="flex flex-wrap gap-x-5 gap-y-1">

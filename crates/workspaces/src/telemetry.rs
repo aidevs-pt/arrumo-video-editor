@@ -34,6 +34,24 @@ use crate::WorkspaceStore;
 const USAGE_KEY: Option<&str> = option_env!("ARRUMO_USAGE_KEY");
 const USAGE_ENDPOINT: Option<&str> = option_env!("ARRUMO_USAGE_ENDPOINT");
 const CRASH_DSN: Option<&str> = option_env!("ARRUMO_CRASH_DSN");
+const CHANNEL: Option<&str> = option_env!("ARRUMO_CHANNEL");
+
+/// Whether this copy was built for the beta channel: it updates to beta versions, and its
+/// reports and usage are told apart from stable copies'.
+pub fn beta_channel() -> bool {
+    CHANNEL == Some("beta")
+}
+
+/// The environment reports are filed under.
+pub fn report_environment() -> &'static str {
+    if cfg!(debug_assertions) {
+        "debug"
+    } else if beta_channel() {
+        "beta"
+    } else {
+        "release"
+    }
+}
 
 /// Receives each allowed usage event with its properties, including the install ID.
 type UsageSink = Box<dyn Fn(&str, Value) + Send + Sync>;
@@ -713,7 +731,7 @@ impl WorkspaceStore {
         if !settings.usage_data || !valid_event(event) {
             return;
         }
-        let props: BTreeMap<&str, Value> = props
+        let mut props: BTreeMap<&str, Value> = props
             .iter()
             .filter(|(_, value)| {
                 value.is_boolean()
@@ -722,6 +740,9 @@ impl WorkspaceStore {
             })
             .cloned()
             .collect();
+        if beta_channel() {
+            props.insert("channel", json!("beta"));
+        }
         if let Some(sink) = USAGE_SINK.get() {
             let mut props: serde_json::Map<String, Value> = props
                 .into_iter()
@@ -851,7 +872,7 @@ fn crash_request(dsn: &str, message: &str, location: &str) -> Option<(String, St
         "platform": "native",
         "level": "fatal",
         "release": format!("arrumo@{}", env!("CARGO_PKG_VERSION")),
-        "environment": if cfg!(debug_assertions) { "debug" } else { "release" },
+        "environment": report_environment(),
         "tags": {"os": std::env::consts::OS, "session": session_id()},
         // An explicit address keeps the crash service from locating the sender by theirs.
         "user": {"id": crash_report_id(), "ip_address": "0.0.0.0"},
