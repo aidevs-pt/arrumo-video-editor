@@ -690,6 +690,7 @@
     "retry": "Reintentar",
     "loadError": "No se pudieron cargar los recursos.",
     "importError": "No se pudieron importar algunos archivos.",
+    "importEmpty": "Algunos archivos están vacíos, así que no se importaron.",
     "edit": "Editar notas",
     "notes": "Notas de uso",
     "save": "Guardar notas",
@@ -897,6 +898,7 @@
     "loadError": "No se pudieron cargar los borradores.",
     "saveError": "No se pudo guardar el borrador.",
     "importError": "No se pudieron importar algunos clips.",
+    "importEmpty": "Algunos clips son archivos vacíos, así que no se importaron.",
     "intentHint": "Añade un clip o describe el vídeo que quieres crear."
   },
   "outputs": {

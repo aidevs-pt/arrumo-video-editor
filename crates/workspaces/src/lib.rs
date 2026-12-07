@@ -244,8 +244,8 @@ pub use profile_organization::{AssetProfileShare, MAX_PROFILE_DESCRIPTION, Profi
 pub use provider_preferences::{CapabilityProvider, ProviderPreferences};
 pub use render_memory::{RenderMemory, RenderMemorySettings};
 pub use reported::{
-    DISK_FULL, Failed, OrReport, agent_failure, because, because_copied, caused, copied, poisoned,
-    refused, report_as, store_unavailable,
+    DISK_FULL, EMPTY_FILE, EmptyFile, Failed, OrReport, agent_failure, because, because_copied,
+    caused, copied, poisoned, refused, report_as, store_unavailable,
 };
 pub use source_pages::SourceProblem;
 pub use speech_synthesis::SpeechProviderStatus;

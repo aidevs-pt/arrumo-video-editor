@@ -303,6 +303,9 @@ pub(crate) fn copy_asset_in(
     }
     let mut input = File::open(source).io_step("Opening a file")?;
     let length = i64::try_from(input.metadata().io_step("Checking a file")?.len())?;
+    if length == 0 {
+        return Err(crate::EmptyFile.into());
+    }
     let previous_notes: String;
     let notes = if let Some(asset_id) = replacing {
         previous_notes = transaction.query_row(
@@ -499,6 +502,49 @@ mod canonical_tests {
 mod replacement_tests {
     use super::*;
     use crate::{BrandAssetRole, DraftSettings, RunOptions, SupplementalOutputs};
+
+    #[test]
+    fn an_empty_file_is_refused_with_a_readable_answer_and_nothing_kept() {
+        use crate::OrReport;
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let root = asset_root(&database);
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let empty_image = temp.path().join("empty.png");
+        let empty_video = temp.path().join("empty.mp4");
+        let full = temp.path().join("full.png");
+        fs::write(&empty_image, b"").unwrap();
+        fs::write(&empty_video, b"").unwrap();
+        fs::write(&full, b"picture").unwrap();
+        let kept = store.import_asset(&root, workspace, &full).unwrap();
+
+        let attempts = [
+            store.import_asset(&root, workspace, &empty_image),
+            store.import_footage(&root, workspace, &empty_video),
+            store.import_thumbnail_reference(&root, workspace, &empty_image),
+            store.replace_asset(&root, workspace, kept.id, &empty_image),
+        ];
+        for attempt in attempts {
+            let answer = attempt
+                .map_err(|error| -> Box<dyn Error> { error })
+                .or_report("asset_import_failed");
+            assert_eq!(answer.err(), Some(crate::EMPTY_FILE));
+        }
+        let assets: i64 = store
+            .0
+            .query_row("SELECT count(*) FROM workspace_assets", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(assets, 1);
+        assert_eq!(
+            fs::read_dir(root.join(workspace.to_string()))
+                .unwrap()
+                .count(),
+            1
+        );
+    }
 
     #[test]
     fn replacement_retargets_live_references_and_retains_captured_media() {

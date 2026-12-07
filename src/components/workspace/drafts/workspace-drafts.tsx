@@ -28,6 +28,7 @@ import { useViewLayout, ViewLayoutControls, viewListClass } from "../view-layout
 import { VideoCatalogHeader } from "../videos/video-catalog-header";
 import { cn } from "@/lib/utils";
 import { ProfileSwatch } from "@/components/workspace/profile-swatch";
+import { EMPTY_FILE } from "@/lib/command-answers";
 
 type CatalogEntry = { id: number; name: string; color?: string | null };
 type Asset = CatalogEntry & { kind: string };
@@ -66,7 +67,7 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
   const [sources, setSources] = useState<number[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState(false);
-  const [error, setError] = useState<"saveError" | "importError" | null>(null);
+  const [error, setError] = useState<"saveError" | "importError" | "importEmpty" | null>(null);
   const [pending, setPending] = useState<"saving" | "importing" | null>(null);
   const workspaceId = workspace.id;
   const { locale, messages } = useLocale();
@@ -120,8 +121,8 @@ export function WorkspaceDrafts({ workspace, initialProfile, startInQueue = fals
           }
           setAssets((current) => [...current, asset]);
           setSources((current) => [...current, asset.id]);
-        } catch {
-          setError("importError");
+        } catch (failure) {
+          setError(failure === EMPTY_FILE ? "importEmpty" : "importError");
         }
       }
     } catch {
