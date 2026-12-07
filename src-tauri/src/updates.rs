@@ -154,6 +154,29 @@ pub fn launch_ready(settled: bool, app: AppHandle, updates: tauri::State<'_, Upd
     }
 }
 
+/// Ends the launch's guard without the interface, for a launch that stops on purpose, such as one
+/// that won't open data from a newer version: the next launch has no failed start to recover from.
+pub fn launch_settled(app: &AppHandle) {
+    if let Some(marker) = marker(app) {
+        let _ = std::fs::remove_file(marker);
+    }
+}
+
+/// Looks for a newer release and installs it, restarting into it. False when there is none or it
+/// could not be installed.
+pub async fn install_now(app: &AppHandle) -> bool {
+    if !enabled() {
+        return false;
+    }
+    let Ok(Some(update)) = check(app).await else {
+        return false;
+    };
+    if update.download_and_install(|_, _| {}, || {}).await.is_err() {
+        return false;
+    }
+    app.restart();
+}
+
 /// Clears the launch marker when the interface came up, and installs an update the creator chose to install on quit.
 pub fn on_exit(app: &AppHandle) {
     let shown = app

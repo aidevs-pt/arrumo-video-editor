@@ -107,7 +107,11 @@ pub fn serve_mcp(
                             Ok(mut store) => answer(&mut store, database, lanes, output, pending),
                             Err(error) => {
                                 crate::report_error("mcp", &error, &[]);
-                                rpc_error(pending.id, -32603, "The workspace store is unavailable")
+                                let message = crate::newer_database(&error).map_or_else(
+                                    || "The workspace store is unavailable".to_owned(),
+                                    ToString::to_string,
+                                );
+                                rpc_error(pending.id, -32603, &message)
                             }
                         };
                         let _ = send(output, &response);
@@ -320,6 +324,45 @@ mod tests {
             "Studio"
         );
         assert_eq!(responses[4]["result"]["isError"], true);
+    }
+
+    #[test]
+    fn a_call_on_data_from_a_newer_version_says_so() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        let version: i64 = rusqlite::Connection::open(&database)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        rusqlite::Connection::open(&database)
+            .unwrap()
+            .pragma_update(None, "user_version", version + 1)
+            .unwrap();
+        let requests = r#"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"fixture","version":"1"},"capabilities":{}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_workspaces"}}
+"#;
+        let mut output = Vec::new();
+        serve_mcp(
+            &mut store,
+            &database,
+            requests.trim_start().as_bytes(),
+            &mut output,
+        )
+        .unwrap();
+        let responses: Vec<Value> = std::str::from_utf8(&output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(
+            responses[1]["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("newer version of Arrumo")
+        );
     }
 
     #[test]
