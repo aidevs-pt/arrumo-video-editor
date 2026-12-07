@@ -63,7 +63,9 @@ Installed copies of Arrumo read `latest.json` from the latest release, check its
 
 Each release writes its notes from the [Conventional Commits](https://www.conventionalcommits.org/) since the previous release tag (`scripts/release-notes.mjs`): `feat` commits under **New**, `fix` and `perf` under **Fixes**, in the words of the commit subject. Other types, such as `docs`, `ci` and `test`, are left out. The notes go at the top of `CHANGELOG.md` in the release commit, into the GitHub release, and into `latest.json`, so the update dialog shows them with a link to the release page. Write commit subjects for the people who use Arrumo.
 
-A squash merge keeps only the pull request's title, so a pull request that bundles several changes under a title that isn't a Conventional Commit adds nothing. List those changes in `release-notes/<version>.md` before releasing, one Conventional Commit subject per line, such as `feat: Portrait cuts can join any number of parts of the source (#187)`. They're read the same way as commit subjects.
+A squash merge keeps only the pull request's title, so a pull request that bundles several changes lists them in its own file, `release-notes/next/<short-name>.md`, one Conventional Commit subject per line, such as `feat: Portrait cuts can join any number of parts of the source (#187)`. They're read the same way as commit subjects, and a line that repeats a commit subject is listed once. Nobody needs to know the next version to write one, and two pull requests never edit the same file.
+
+The release commit reads every file in `release-notes/next/`, writes them into the version's section of `CHANGELOG.md` and deletes them, so `CHANGELOG.md` stays the record of what each release contained.
 
 ## Messages to everyone using Arrumo
 

@@ -88,7 +88,8 @@ jobs:
           # The changelog goes into CHANGELOG.md, the release and the update dialog.
           delimiter="EOF_$(openssl rand -hex 8)"
           { echo "notes<<$delimiter"; node scripts/release-notes.mjs "$version" --changelog; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          git add CHANGELOG.md
+          # The notes in release-notes/next/ are now in the changelog, so the commit removes them.
+          git add CHANGELOG.md release-notes
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
           # The first release can keep the version already in the files. The release build verifies
