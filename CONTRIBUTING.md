@@ -56,7 +56,12 @@ pnpm build
    [Contributor License Agreement](CLA.md) by replying with a comment. You sign it once per
    repository.
 5. A maintainer reviews the change. We squash-merge, so the pull request title becomes the commit
-   message.
+   message, and a `feat`, `fix` or `perf` title becomes a line in the release notes.
+
+A pull request that bundles several changes worth telling people about can list them in its own
+file, `release-notes/next/<short-name>.md`: one Conventional Commit subject per line, such as
+`feat: Portrait cuts can join any number of parts of the source (#187)`. The next release adds them
+to the notes and removes the file.
 
 ## Labels
 
