@@ -940,7 +940,7 @@ impl WorkspaceStore {
         let (snapshot, plan, index): (String, GenerationPlan, i64) = self.0.query_row(
             "SELECT snapshot_json, plan_json, stage_index FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-             AND state = 'running' AND lease_until > unixepoch() AND plan_json IS NOT NULL",
+             AND state = 'running' AND plan_json IS NOT NULL",
             params![workspace_id, run_id, attempt],
             |row| Ok((row.get(0)?, read_settings(row.get(1)?, 1)?, row.get(2)?)),
         )?;
@@ -1014,7 +1014,7 @@ impl WorkspaceStore {
             let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
             tx.query_row(
                 "SELECT 1 FROM generation_runs WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-                 AND state = 'running' AND lease_until > unixepoch()",
+                 AND state = 'running'",
                 params![workspace_id, run_id, attempt],
                 |_| Ok(()),
             )?;
@@ -1179,7 +1179,7 @@ impl WorkspaceStore {
         let (snapshot, plan): (String, GenerationPlan) = self.0.query_row(
             "SELECT snapshot_json, plan_json FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-             AND state = 'running' AND lease_until > unixepoch() AND plan_json IS NOT NULL",
+             AND state = 'running' AND plan_json IS NOT NULL",
             params![workspace_id, run_id, attempt],
             |row| Ok((row.get(0)?, read_settings(row.get(1)?, 1)?)),
         )?;
@@ -1212,7 +1212,7 @@ impl WorkspaceStore {
         let snapshot: String = self.0.query_row(
             "SELECT snapshot_json FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-             AND state = 'running' AND lease_until > unixepoch()",
+             AND state = 'running'",
             params![workspace_id, run_id, attempt],
             |row| row.get(0),
         )?;
@@ -1866,13 +1866,16 @@ impl ActiveRender<'_> {
             .collect()
     }
 
+    /// Confirms the run is still this render's, between renewals. The attempt is the fence: a lease
+    /// that lapsed while nobody took the run over, as when the computer slept, is renewed at the
+    /// next renewal and the render carries on; a stop, a cancel or a newer attempt ends it.
     fn confirm_lease(&self) -> Result<(), Box<dyn Error>> {
         let held = self
             .store
             .0
             .query_row(
                 "SELECT id FROM generation_runs WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-                 AND state = 'running' AND lease_until > unixepoch()",
+                 AND state = 'running'",
                 params![self.workspace_id, self.run_id, self.attempt],
                 |_| Ok(()),
             )
@@ -5703,11 +5706,35 @@ mod tests {
         renderer.renew_lease().unwrap();
         let mut renewed = Instant::now();
         renderer.keep_lease(&mut renewed).unwrap();
-        // Between renewals a lapsed lease says so in words.
+        // A lease that lapsed while nobody took the run over, as when the computer slept in the
+        // middle of a render, carries on and is renewed.
         lapse();
-        let lost = renderer.keep_lease(&mut renewed).unwrap_err();
-        assert!(lost.to_string().contains("lease lapsed"), "{lost}");
-        assert!(lost.to_string().starts_with(super::LOST_LEASE), "{lost}");
+        renderer.keep_lease(&mut renewed).unwrap();
+        renderer.confirm_lease().unwrap();
+        renderer.renew_lease().unwrap();
+        let held: i64 = store
+            .0
+            .query_row(
+                "SELECT lease_until - unixepoch() FROM generation_runs WHERE id = ?1",
+                [run],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(held > 0, "{held}");
+        // The steps that record results, read the plan or write checkpoints don't refuse it either.
+        lapse();
+        store
+            .checkpoint_generation(
+                workspace,
+                run,
+                attempt,
+                &serde_json::json!({"step": "render"}),
+            )
+            .unwrap();
+        lapse();
+        store
+            .prepare_generation_plan(workspace, run, attempt)
+            .unwrap();
         // Another attempt took over, so this one stops.
         store
             .0
@@ -5723,6 +5750,18 @@ mod tests {
                 .contains(&format!("attempt {}", attempt + 1)),
             "{lost}"
         );
+        assert!(renderer.confirm_lease().is_err());
+        // A cancelled run stops whatever the attempt.
+        store
+            .0
+            .execute(
+                "UPDATE generation_runs SET attempt = ?2, state = 'cancelled' WHERE id = ?1",
+                [run, attempt],
+            )
+            .unwrap();
+        let lost = renderer.confirm_lease().unwrap_err();
+        assert!(lost.to_string().contains("run cancelled"), "{lost}");
+        assert!(renderer.renew_lease().is_err());
     }
 
     #[test]

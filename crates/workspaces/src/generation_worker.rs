@@ -131,7 +131,7 @@ impl WorkspaceStore {
             "UPDATE generation_runs
              SET checkpoint_json = ?4, lease_until = unixepoch() + ?5
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-               AND state = 'running' AND lease_until > unixepoch()
+               AND state = 'running'
              RETURNING lease_until",
             params![
                 workspace_id,

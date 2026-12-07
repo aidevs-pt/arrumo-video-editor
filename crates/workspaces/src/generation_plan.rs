@@ -106,7 +106,7 @@ impl WorkspaceStore {
         let (snapshot, existing): (String, Option<String>) = tx.query_row(
             "SELECT snapshot_json, plan_json FROM generation_runs
              WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-               AND state = 'running' AND lease_until > unixepoch()",
+               AND state = 'running'",
             params![workspace_id, run_id, attempt],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
@@ -119,7 +119,7 @@ impl WorkspaceStore {
             tx.query_row(
                 "UPDATE generation_runs SET plan_json = ?4
                  WHERE workspace_id = ?1 AND id = ?2 AND attempt = ?3
-                   AND state = 'running' AND lease_until > unixepoch() RETURNING id",
+                   AND state = 'running' RETURNING id",
                 params![workspace_id, run_id, attempt, json],
                 |_| Ok(()),
             )?;
