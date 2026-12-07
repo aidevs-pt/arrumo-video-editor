@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPlugin, WorkspaceStore, asset_path, asset_root, script_stage::AGENT_TIMEOUT,
-    source_transcripts::media_duration,
+    source_transcripts::video_duration,
 };
 
 const MAX_TRANSCRIPT_CHARS: usize = 120_000;
@@ -1220,7 +1220,7 @@ impl WorkspaceStore {
         let mut footage = Vec::with_capacity(sources.len());
         let mut spoken = std::collections::BTreeMap::new();
         for &id in &sources {
-            let duration = media_duration(&asset_path(&root, workspace_id, id))?;
+            let duration = video_duration(&asset_path(&root, workspace_id, id))?;
             let name: String = self.0.query_row(
                 "SELECT name FROM workspace_assets WHERE workspace_id = ?1 AND id = ?2",
                 rusqlite::params![workspace_id, id],

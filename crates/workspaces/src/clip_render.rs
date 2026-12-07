@@ -795,7 +795,10 @@ fn cut_audio_filter(length_ms: u32) -> String {
 struct RenderClip {
     asset_id: i64,
     path: PathBuf,
+    /// The cut as rendered: its end is the picture's when the edit's ran up to a frame past it.
     cut: Option<PreviewCut>,
+    /// The cut as the edit has it, which matches the edit's own per-cut settings.
+    planned: Option<PreviewCut>,
     has_audio: bool,
     /// The source picture's size as it plays, turned as the file asks.
     size: (u32, u32),
@@ -807,6 +810,34 @@ struct RenderClip {
 /// What an edit places on its timeline beyond its parts: sounds (see `soundtrack`) and
 /// transitions (see `part_transitions`), with each main cut's footage and range, to find a cut in
 /// a format that cuts the video its own way.
+/// What a render needs from a source: whether it has sound, its picture's size as it plays, and
+/// where its cut ends (`u32::MAX` without a cut).
+struct SourceInfo {
+    has_audio: bool,
+    size: (u32, u32),
+    end_ms: u32,
+}
+
+/// Where a cut ends in a source whose picture lasts `duration` seconds at `rate` ("30000/1001").
+/// An end up to one frame past the picture, as rounding leaves it, ends with the picture; one
+/// further out, or a cut that starts after it, is `None`.
+fn cut_end_within(cut: &PreviewCut, duration: f64, rate: Option<&str>) -> Option<u32> {
+    let frame_ms = rate
+        .and_then(|rate| rate.split_once('/'))
+        .and_then(|(frames, seconds)| {
+            Some(frames.parse::<f64>().ok()? / seconds.parse::<f64>().ok()?)
+        })
+        .filter(|rate| rate.is_finite() && *rate >= 1.0)
+        .map_or(1000.0 / 24.0, |rate| (1000.0 / rate).min(1000.0 / 24.0));
+    let picture_ms = (duration * 1000.0).round();
+    let end = f64::from(cut.end_ms);
+    if end <= picture_ms {
+        return Some(cut.end_ms);
+    }
+    let picture_ms = picture_ms as u32;
+    (end <= picture_ms as f64 + frame_ms.ceil() && picture_ms > cut.start_ms).then_some(picture_ms)
+}
+
 #[derive(Default)]
 struct EditTimeline {
     placed: Vec<(crate::soundtrack::PlacedSound, PathBuf)>,
@@ -1846,7 +1877,11 @@ impl ActiveRender<'_> {
                     return Err(io::Error::other("A managed source video is missing").into());
                 }
                 let path = dunce::canonicalize(&path).io_step("Resolving a path")?;
-                let (has_audio, size) = self.inspect_source(&path, cut)?;
+                let SourceInfo {
+                    has_audio,
+                    size,
+                    end_ms,
+                } = self.inspect_source(&path, cut)?;
                 let audio = match audio.get(&id) {
                     Some(&audio) => Some(
                         dunce::canonicalize(asset_path(root, self.workspace_id, audio))
@@ -1857,7 +1892,8 @@ impl ActiveRender<'_> {
                 Ok(RenderClip {
                     asset_id: id,
                     path,
-                    cut: cut.copied(),
+                    cut: cut.copied().map(|cut| PreviewCut { end_ms, ..cut }),
+                    planned: cut.copied(),
                     has_audio,
                     size,
                     audio,
@@ -1996,7 +2032,7 @@ impl ActiveRender<'_> {
         &self,
         path: &Path,
         cut: Option<&PreviewCut>,
-    ) -> Result<(bool, (u32, u32)), Box<dyn Error>> {
+    ) -> Result<SourceInfo, Box<dyn Error>> {
         self.renew_lease()?;
         let output = crate::quiet_command(crate::media_tools::ffprobe())
             .args([
@@ -2005,7 +2041,7 @@ impl ActiveRender<'_> {
                 "-protocol_whitelist",
                 "file",
                 "-show_entries",
-                "stream=codec_type,duration,width,height:stream_side_data=rotation:format=duration",
+                "stream=codec_type,duration,width,height,avg_frame_rate:stream_side_data=rotation:format=duration",
                 "-of",
                 "json",
             ])
@@ -2022,6 +2058,7 @@ impl ActiveRender<'_> {
             .iter()
             .find(|stream| stream["codec_type"] == "video")
             .ok_or_else(|| io::Error::other("Managed source has no video stream"))?;
+        let mut end_ms = cut.map_or(u32::MAX, |cut| cut.end_ms);
         if let Some(cut) = cut {
             let duration = [&video["duration"], &info["format"]["duration"]]
                 .into_iter()
@@ -2033,13 +2070,14 @@ impl ActiveRender<'_> {
                         .filter(|value| value.is_finite())
                 })
                 .ok_or_else(|| io::Error::other("Could not determine duration of a cut source"))?;
-            if f64::from(cut.end_ms) > (duration * 1000.0).round() {
-                return Err(io::Error::other(format!(
-                    "Preview cut ends beyond the duration of source {}",
-                    cut.asset_id
-                ))
-                .into());
-            }
+            end_ms = cut_end_within(cut, duration, video["avg_frame_rate"].as_str()).ok_or_else(
+                || {
+                    io::Error::other(format!(
+                        "Preview cut ends beyond the duration of source {}",
+                        cut.asset_id
+                    ))
+                },
+            )?;
         }
         let side = |key: &str| {
             video[key]
@@ -2057,10 +2095,11 @@ impl ActiveRender<'_> {
             (Some(width), Some(height)) => (width, height),
             _ => (1920, 1080),
         };
-        Ok((
-            streams.iter().any(|stream| stream["codec_type"] == "audio"),
+        Ok(SourceInfo {
+            has_audio: streams.iter().any(|stream| stream["codec_type"] == "audio"),
             size,
-        ))
+            end_ms,
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2109,7 +2148,7 @@ impl ActiveRender<'_> {
             .iter()
             .map(|clip| {
                 let (from, to) = clip
-                    .cut
+                    .planned
                     .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
                 (clip.asset_id, from, to)
             })
@@ -3691,6 +3730,24 @@ fn probe_duration(path: &Path) -> Result<f64, Box<dyn Error>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cut_may_end_one_frame_past_the_picture() {
+        use super::{PreviewCut, cut_end_within};
+        let cut = |start_ms, end_ms| PreviewCut {
+            asset_id: 1,
+            start_ms,
+            end_ms,
+            grade: None,
+            framing: None,
+        };
+        let rate = Some("30000/1001");
+        assert_eq!(cut_end_within(&cut(0, 4000), 4.0, rate), Some(4000));
+        assert_eq!(cut_end_within(&cut(0, 4033), 4.0, rate), Some(4000));
+        assert_eq!(cut_end_within(&cut(0, 4100), 4.0, rate), None);
+        assert_eq!(cut_end_within(&cut(4000, 4020), 4.0, rate), None);
+        assert_eq!(cut_end_within(&cut(0, 4041), 4.0, None), Some(4000));
+    }
+
     /// Whether FFmpeg cannot run here, as on CI runners without it; a render check then skips.
     fn without_ffmpeg(check: &str) -> bool {
         let missing = crate::quiet_command(crate::media_tools::ffmpeg())
@@ -4588,6 +4645,54 @@ mod tests {
         assert!(near(&pixel_at(&video, 3.0, (0.25, 0.5)), [255, 0, 0]));
         assert!(near(&pixel_at(&video, 3.0, (0.75, 0.5)), [0, 0, 0]));
         assert!(near(&pixel_at(&video, 4.5, (0.5, 0.5)), [255, 0, 0]));
+    }
+
+    #[test]
+    fn a_cut_a_frame_past_the_picture_renders_with_its_own_effect() {
+        use serde_json::json;
+        if without_ffmpeg("cut past the picture") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("red.mp4");
+        // The sound runs a second past the picture, as in recordings that stop the camera first.
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=360x640:r=30:d=3",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=4:sample_rate=48000",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        let edit = |ids: &[i64]| {
+            json!({
+                "summary": "Cut",
+                "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 3020,
+                    "custom_effect": {"steps": [{"filter": "hue", "options": [["s", "0"]]}],
+                                      "purpose": "test"}}],
+                "animations": [], "motion_inserts": [], "motion_overlays": [],
+            })
+        };
+        let video = render_footage_edit(&dir.path().join("past"), &[&footage], edit);
+        let length = crate::source_transcripts::media_duration(&video).unwrap();
+        assert!((length - 3.0).abs() < 0.1, "{length}");
+        let grey = pixel_at(&video, 1.5, (0.5, 0.5));
+        assert!(
+            grey.iter().max().unwrap() - grey.iter().min().unwrap() < 20,
+            "{grey:?}"
+        );
     }
 
     #[test]
@@ -6443,19 +6548,23 @@ mod tests {
     #[test]
     fn cues_land_on_the_same_moment_in_a_format_cut_its_own_way() {
         use super::{AudioCue, PreviewCut, RenderClip, cue_position};
-        let clip = |asset_id: i64, start_ms: u32, end_ms: u32| RenderClip {
-            asset_id,
-            path: std::path::PathBuf::new(),
-            cut: Some(PreviewCut {
+        let clip = |asset_id: i64, start_ms: u32, end_ms: u32| {
+            let cut = Some(PreviewCut {
                 asset_id,
                 start_ms,
                 end_ms,
                 grade: None,
                 framing: None,
-            }),
-            has_audio: true,
-            size: (1920, 1080),
-            audio: None,
+            });
+            RenderClip {
+                asset_id,
+                path: std::path::PathBuf::new(),
+                cut,
+                planned: cut,
+                has_audio: true,
+                size: (1920, 1080),
+                audio: None,
+            }
         };
         // The main edit's cut 1 is footage 7 from 10 s; the line starts 1.5 s into it.
         let cue = AudioCue {
