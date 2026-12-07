@@ -1,0 +1,31 @@
+# A database only records how many migrations it has run, so each number must mean the same
+# thing in every copy of Arrumo. See scripts/check-migrations.mjs.
+name: Migrations
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The newest release and main are compared with this commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - env:
+          # A pull request is checked as part of the branch it targets.
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          options=()
+          released=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          [ -n "$released" ] && options+=(--released "$released")
+          case "$BRANCH" in release/*) options+=(--prefix-of origin/main) ;; esac
+          node scripts/check-migrations.mjs "${options[@]}"
