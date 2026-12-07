@@ -163,8 +163,8 @@ pub(super) fn definitions() -> [Value; 28] {
             "annotations": {"readOnlyHint": true}}),
         json!({"name": "set_media_order_limits", "description": "Set the app-wide limits on new media one asset plan or preview revision may order. Each piece costs provider credits. Pass null to restore a default (12 pieces, 6 clips). Clips may not exceed pieces.",
             "inputSchema": {"type": "object", "properties": {
-                "maxMedia": {"type": ["integer", "null"], "minimum": 0, "maximum": 50},
-                "maxClips": {"type": ["integer", "null"], "minimum": 0, "maximum": 50}
+                "maxMedia": {"type": ["integer", "null"], "minimum": 0, "maximum": u32::MAX},
+                "maxClips": {"type": ["integer", "null"], "minimum": 0, "maximum": u32::MAX}
             }, "required": ["maxMedia", "maxClips"], "additionalProperties": false},
             "annotations": {"idempotentHint": true}}),
         json!({"name": "get_storage_settings", "description": "Read whether the clips uploaded for a video are deleted once it is finished (deleteUsedFootage). Clips another draft, an open video or an animation still uses always stay.",
@@ -294,7 +294,7 @@ pub(super) fn call(
             store
                 .set_media_order_limits(args.max_media, args.max_clips)
                 .map(|limits| json!({"limits": limits}))
-                .or_report("Could not save the limits. Use 0 to 50, with clips no more than pieces")
+                .or_report("Could not save the limits. Use 0 or more, with clips no more than pieces")
         }),
         "get_storage_settings" if arguments.is_empty() => store
             .storage_settings()
