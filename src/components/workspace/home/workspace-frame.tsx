@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLocale } from "@/lib/locale-provider";
+import { MediaRequestDialog } from "./media-request-dialog";
 import { ReviewInbox, useGenerationInbox } from "./review-inbox";
 import { StudioTrailProvider, useStudioTrailItems } from "./studio-trail";
 import { StarPrompt } from "./star-prompt";
@@ -245,6 +246,7 @@ function StudioLayout({ workspaces, workspace, view, onSelect, children }: Param
           {workspace && <Fragment key={workspace.id}>
             <WorkspaceSearch workspaceId={workspace.id} />
             <ReviewInbox workspaceId={workspace.id} state={inbox} />
+            <MediaRequestDialog workspaceId={workspace.id} requests={inbox?.mediaRequests} />
           </Fragment>}
         </header>
         <div key={pathname} className="min-w-0 flex-1 animate-in duration-200 ease-out fade-in slide-in-from-bottom-2">{children}</div>

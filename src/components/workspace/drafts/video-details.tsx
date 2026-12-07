@@ -132,6 +132,7 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
       platform: String(fields.get("platform") ?? "").trim() || null,
       provider_overrides: JSON.parse(String(fields.get("provider-overrides") ?? "{}")) as Record<string, string[]>,
       skip_hooks: JSON.parse(String(fields.get("skip-hooks") ?? "[]")) as string[],
+      media_orders: (String(fields.get("media-orders") ?? "") || undefined) as "usual" | "all" | "none" | undefined,
       ...outputOptions(outputChoice, plan ?? []),
     };
     const subtitleChoice = await subtitles.confirm(options.generate_delivery_subtitles, options.provider_overrides.transcription);
@@ -234,6 +235,16 @@ export function VideoDetails({ workspace, draftId, draft, profiles, onChange, on
                     <FieldLabel htmlFor="run-save-motion">{messages.queue.saveMotion}</FieldLabel>
                     <FieldDescription id="run-save-motion-description">{messages.queue.saveMotionHint}</FieldDescription>
                   </FieldContent>
+                </Field>
+                <Field className="max-w-sm">
+                  <FieldLabel htmlFor="run-media-orders">{messages.queue.mediaOrders}</FieldLabel>
+                  <NativeSelect id="run-media-orders" name="media-orders" defaultValue="" aria-describedby="run-media-orders-description">
+                    <NativeSelectOption value="">{messages.queue.mediaOrdersDefault}</NativeSelectOption>
+                    <NativeSelectOption value="usual">{messages.queue.mediaOrdersUsual}</NativeSelectOption>
+                    <NativeSelectOption value="all">{messages.queue.mediaOrdersAll}</NativeSelectOption>
+                    <NativeSelectOption value="none">{messages.queue.mediaOrdersNone}</NativeSelectOption>
+                  </NativeSelect>
+                  <FieldDescription id="run-media-orders-description">{messages.queue.mediaOrdersHint}</FieldDescription>
                 </Field>
                 <RunHooks workspaceId={workspaceId} disabled={pending !== null} />
                 <RunProviders workspaceId={workspaceId} disabled={pending !== null} />

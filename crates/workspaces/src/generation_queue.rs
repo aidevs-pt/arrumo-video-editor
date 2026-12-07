@@ -29,6 +29,10 @@ pub struct RunOptions {
     /// Plugin hooks this video does not run, as `plugin-id/action-id`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skip_hooks: Vec<String>,
+    /// How much new media this video may order; the app setting decides when unset. An answer
+    /// about media above the usual amounts is kept here too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_orders: Option<crate::MediaOrders>,
 }
 
 /// What one video changes about a format's supplemental outputs. Unset fields keep the
@@ -184,6 +188,7 @@ impl Default for RunOptions {
             formats: None,
             format_overrides: BTreeMap::new(),
             skip_hooks: Vec::new(),
+            media_orders: None,
         }
     }
 }

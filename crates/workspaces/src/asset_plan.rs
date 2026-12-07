@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPlugin, ProductionStage, WorkspaceStore,
+    media_requests::{Counted, MediaDecision},
     motion_design::{WorkspaceImage, answer_animations, assets_answer_schema, run_preview_size},
     motion_scratch::MotionScratch,
     revision_media::Orderable,
@@ -42,10 +43,9 @@ pub(crate) fn run_aspect_ratio(snapshot: &Value) -> &'static str {
 /// Adds the new media the agent may order to its answer schema: every kind a provider makes
 /// now, except animations, which the plan designs itself. Every property stays required, as
 /// strict output checks expect; an empty list orders none.
-fn with_media_schema(mut schema: Value, kinds: &[&str], max_media: usize) -> Value {
+fn with_media_schema(mut schema: Value, kinds: &[&str], max_items: Option<usize>) -> Value {
     schema["properties"]["newMedia"] = json!({
         "type": "array",
-        "maxItems": max_media,
         "items": {
             "type": "object",
             "additionalProperties": false,
@@ -60,6 +60,9 @@ fn with_media_schema(mut schema: Value, kinds: &[&str], max_media: usize) -> Val
             }
         }
     });
+    if let Some(max_items) = max_items {
+        schema["properties"]["newMedia"]["maxItems"] = json!(max_items);
+    }
     if let Some(required) = schema["required"].as_array_mut() {
         required.push(json!("newMedia"));
     }
@@ -256,19 +259,18 @@ fn plan_prompt(
             String::new()
         } else {
             format!(
-                "You can also order up to {max_media} new pieces of media the library lacks, which Arrumo makes \
-                 with the creator's providers and adds to the library and this plan, in newMedia. Order what the \
+                "You can also order new pieces of media the library lacks, which Arrumo makes \
+                 with the creator's providers and adds to the library and this plan, in newMedia. {amount} Order what the \
                  brief, the script or the creator's notes ask for, such as music, sound effects, a picture or \
                  footage, and otherwise only what carries a beat better than the library or an animation. Each \
-                 order costs the creator provider credits. Order at most {max_clips} clips, only where \
+                 order costs the creator provider credits. Order clips only where \
                  real-looking footage helps, such as b-roll of a place, a product in use or an atmosphere, and \
                  never for text, logos, screens or charts. Reuse media made for earlier plans, which is in the \
                  library, instead of ordering it again, and never make media yourself with tools or commands. \
                  Give each order its kind, the script section it serves, a short name, a prompt for the provider \
                  in English, and its use. Return an empty list when none is needed.\nKinds you can order:\n{}\n",
                 crate::revision_media::kind_guide(orderable, false),
-                max_media = orderable.max_media,
-                max_clips = orderable.max_clips,
+                amount = orderable.amount_guide(),
             )
         },
         revision = if earlier.is_empty() {
@@ -472,7 +474,7 @@ impl WorkspaceStore {
             .collect();
         let mut schema = assets_answer_schema(&references, &image_ids);
         if !kinds.is_empty() {
-            schema = with_media_schema(schema, &kinds, orderable.max_media);
+            schema = with_media_schema(schema, &kinds, orderable.max_items());
         }
         let scope = crate::agent_logs::AgentLogScope {
             workspace_id,
@@ -480,26 +482,33 @@ impl WorkspaceStore {
             stage: "assets",
             attempt: Some(attempt),
         };
-        let mut answer = self.run_exploring_agent(
-            database,
-            scope,
-            provider,
-            &plan_prompt(
-                snapshot,
-                script.as_ref(),
-                &library,
-                &images,
-                &earlier,
-                &notes,
-                &orderable,
-            ),
-            &schema,
-            AGENT_TIMEOUT,
-            &[],
-            Default::default(),
-            renew,
-        )?;
-        if let Some(animations) = answer["animations"].as_array_mut() {
+        let round = earlier.len();
+        let saved = self.saved_order::<Value>(workspace_id, run_id, "asset_answer", round)?;
+        let reviewed = saved.is_some();
+        let mut answer = if let Some(saved) = saved {
+            saved
+        } else {
+            self.run_exploring_agent(
+                database,
+                scope,
+                provider,
+                &plan_prompt(
+                    snapshot,
+                    script.as_ref(),
+                    &library,
+                    &images,
+                    &earlier,
+                    &notes,
+                    &orderable,
+                ),
+                &schema,
+                AGENT_TIMEOUT,
+                &[],
+                Default::default(),
+                renew,
+            )?
+        };
+        if let Some(animations) = answer["animations"].as_array_mut().filter(|_| !reviewed) {
             let fonts = self.run_brand_kit(&crate::asset_root(database), workspace_id, run_id)?;
             self.review_motion_answers(
                 database,
@@ -520,6 +529,41 @@ impl WorkspaceStore {
                 &mut || renew(),
             )?;
         }
+        // Kept so a question about media, or a retry, goes on from this answer.
+        if !reviewed {
+            self.save_order(
+                workspace_id,
+                run_id,
+                attempt,
+                "asset_answer",
+                round,
+                &answer,
+            )?;
+        }
+        let limit = if kinds.is_empty() {
+            None
+        } else {
+            let counted = Counted::of(answer["newMedia"].as_array().into_iter().flatten(), &kinds);
+            let autopilot = snapshot["options"]["autopilot"].as_bool().unwrap_or(false);
+            match crate::media_requests::decide(
+                orderable.choice,
+                &counted,
+                orderable.usual(),
+                autopilot,
+            ) {
+                MediaDecision::Ask => {
+                    self.ask_about_media(
+                        (workspace_id, run_id, attempt),
+                        "assets",
+                        &counted,
+                        orderable.usual(),
+                    )?;
+                    unreachable!("asking always stops the step")
+                }
+                MediaDecision::All => Some((None, counted)),
+                MediaDecision::Usual { .. } => Some((Some(orderable.usual()), counted)),
+            }
+        };
         let mut result = asset_plan(&answer, &library, &provider.id).map_err(io::Error::other)?;
         self.pin_library_designs(workspace_id, &mut result)?;
         let _ = self.render_plan_previews(
@@ -529,14 +573,22 @@ impl WorkspaceStore {
             &mut result,
             &mut || renew(),
         );
-        if !kinds.is_empty() {
+        if let Some((limit, counted)) = limit {
             self.generate_planned_media(
                 database,
                 (workspace_id, run_id, attempt),
                 snapshot,
-                (&answer, &orderable, earlier.len()),
+                (&answer, &orderable, round, limit),
                 &mut result,
             )?;
+            if limit.is_some() && counted.above(orderable.max_media, orderable.max_clips) {
+                let summary = result["summary"].as_str().unwrap_or_default().to_owned();
+                result["summary"] = json!(format!(
+                    "{summary} I kept to the usual amount of new media: {} of the {} pieces I wanted.",
+                    orderable.max_media.min(counted.pieces),
+                    counted.pieces
+                ));
+            }
         }
         let specs = answer_animations(&answer, &image_ids);
         renew()?;
@@ -621,7 +673,7 @@ impl WorkspaceStore {
         database: &Path,
         (workspace_id, run_id, attempt): (i64, i64, i64),
         snapshot: &Value,
-        (answer, orderable, round): (&Value, &Orderable, usize),
+        (answer, orderable, round, limit): (&Value, &Orderable, usize, Option<(usize, usize)>),
         result: &mut Value,
     ) -> Result<(), Box<dyn Error>> {
         let made =
@@ -632,8 +684,7 @@ impl WorkspaceStore {
                         database,
                         (workspace_id, run_id, attempt),
                         snapshot,
-                        answer,
-                        orderable,
+                        (answer, orderable, limit),
                     )?;
                     self.save_order(workspace_id, run_id, attempt, "planned_media", round, &made)?;
                     made
@@ -664,32 +715,17 @@ impl WorkspaceStore {
         database: &Path,
         (workspace_id, run_id, attempt): (i64, i64, i64),
         snapshot: &Value,
-        answer: &Value,
-        orderable: &Orderable,
+        (answer, orderable, limit): (&Value, &Orderable, Option<(usize, usize)>),
     ) -> Result<PlannedMedia, Box<dyn Error>> {
         let title = snapshot["draft"]["title"].as_str().unwrap_or_default();
         let profile = snapshot["profile"]["id"].as_i64();
         let kinds = plan_kinds(orderable);
         let mut made = PlannedMedia::default();
-        let mut clips = 0;
-        for order in answer["newMedia"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .take(orderable.max_media)
-        {
+        let orders = answer["newMedia"].as_array().cloned().unwrap_or_default();
+        for order in crate::media_requests::within(&orders, &kinds, limit) {
             let text = |key: &str| order[key].as_str().unwrap_or_default().trim().to_owned();
             let (kind, name, prompt, use_) =
                 (text("kind"), text("name"), text("prompt"), text("use"));
-            if prompt.is_empty() || !kinds.contains(&kind.as_str()) {
-                continue;
-            }
-            if kind == "clip" {
-                if clips == orderable.max_clips {
-                    continue;
-                }
-                clips += 1;
-            }
             let notes = format!("Generated for the video {title}: {use_}");
             let keeper =
                 crate::lease_keeper::LeaseKeeper::start(database, workspace_id, run_id, attempt);
@@ -884,6 +920,7 @@ mod tests {
             aspect_ratio: "9:16",
             max_media: 12,
             max_clips: 6,
+            choice: crate::media_requests::MediaChoice::Usual,
         };
         let kinds = plan_kinds(&Orderable {
             animations: true,
@@ -894,7 +931,7 @@ mod tests {
             ["music", "soundEffect", "image", "clip"],
             "animations are designed, not ordered"
         );
-        let schema = with_media_schema(assets_answer_schema(&[], &[]), &kinds, 12);
+        let schema = with_media_schema(assets_answer_schema(&[], &[]), &kinds, Some(12));
         assert!(
             schema["required"]
                 .as_array()
@@ -915,11 +952,34 @@ mod tests {
         );
         assert!(
             with.contains("9:16, 3 to 10 seconds")
-                && with.contains("at most 6 clips")
-                && with.contains("up to 12 new pieces")
+                && with.contains("Order at most 12 pieces, of which at most 6 clips.")
         );
         assert!(!with.contains("- animation:"));
-        let without = plan_prompt(&portrait, None, &[], &[], &[], &[], &Orderable::default());
+        let asking = plan_prompt(
+            &portrait,
+            None,
+            &[],
+            &[],
+            &[],
+            &[],
+            &Orderable {
+                choice: crate::media_requests::MediaChoice::Ask,
+                ..orderable.clone()
+            },
+        );
+        assert!(asking.contains("usually allows 12 pieces, of which 6 clips"));
+        let without = plan_prompt(
+            &portrait,
+            None,
+            &[],
+            &[],
+            &[],
+            &[],
+            &Orderable {
+                choice: crate::media_requests::MediaChoice::None,
+                ..orderable.clone()
+            },
+        );
         assert!(!without.contains("newMedia"));
     }
 }

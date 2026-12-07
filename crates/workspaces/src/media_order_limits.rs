@@ -1,41 +1,71 @@
-//! How much new media one asset plan or preview revision may order from the creator's
-//! providers. Each order costs provider credits, so the app keeps a limit the creator sets, with
-//! no ceiling on it.
+//! How much new media one asset plan or preview revision usually orders from the creator's
+//! providers. Each order costs provider credits, so above these amounts Arrumo asks first, unless
+//! the creator chose to make everything or to order nothing.
 
 use rusqlite::OptionalExtension;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::WorkspaceStore;
 
 pub const DEFAULT_MAX_MEDIA: u32 = 12;
 pub const DEFAULT_MAX_CLIPS: u32 = 6;
 
+/// What happens when a plan or revision orders more than the usual amounts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaOrderMode {
+    /// Nothing is ordered until the creator answers.
+    #[default]
+    Ask,
+    /// Everything the agent orders is made.
+    MakeAll,
+    /// The agent orders no new media.
+    None,
+}
+
+impl MediaOrderMode {
+    fn stored(self) -> Option<&'static str> {
+        match self {
+            Self::Ask => None,
+            Self::MakeAll => Some("make_all"),
+            Self::None => Some("none"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct MediaOrderLimits {
-    /// New pieces of media of any kind one plan or revision may order.
+    /// New pieces of media of any kind one plan or revision usually orders.
     pub max_media: u32,
-    /// How many of them may be video clips, which cost the most.
+    /// How many of them are usually video clips, which cost the most.
     pub max_clips: u32,
+    pub mode: MediaOrderMode,
     pub default_max_media: u32,
     pub default_max_clips: u32,
 }
 
 impl WorkspaceStore {
     pub fn media_order_limits(&self) -> rusqlite::Result<MediaOrderLimits> {
-        let (media, clips): (Option<u32>, Option<u32>) = self
+        let (media, clips, mode): (Option<u32>, Option<u32>, Option<String>) = self
             .0
             .query_row(
-                "SELECT max_media, max_clips FROM media_order_limits WHERE id = 1",
+                "SELECT max_media, max_clips, mode FROM media_order_limits WHERE id = 1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?
             .unwrap_or_default();
+        let mode = match mode.as_deref() {
+            Some("make_all") => MediaOrderMode::MakeAll,
+            Some("none") => MediaOrderMode::None,
+            _ => MediaOrderMode::Ask,
+        };
         let max_media = media.unwrap_or(DEFAULT_MAX_MEDIA);
         Ok(MediaOrderLimits {
             max_media,
             // Clips are some of the media, so never more than it.
             max_clips: clips.unwrap_or(DEFAULT_MAX_CLIPS).min(max_media),
+            mode,
             default_max_media: DEFAULT_MAX_MEDIA,
             default_max_clips: DEFAULT_MAX_CLIPS,
         })
@@ -58,6 +88,16 @@ impl WorkspaceStore {
         )?;
         self.media_order_limits()
     }
+
+    /// Chooses what happens above the usual amounts.
+    pub fn set_media_order_mode(&self, mode: MediaOrderMode) -> rusqlite::Result<MediaOrderLimits> {
+        self.0.execute(
+            "INSERT INTO media_order_limits (id, mode) VALUES (1, ?1)
+             ON CONFLICT(id) DO UPDATE SET mode = excluded.mode",
+            [mode.stored()],
+        )?;
+        self.media_order_limits()
+    }
 }
 
 #[cfg(test)]
@@ -77,13 +117,56 @@ mod tests {
             store.set_media_order_limits(Some(4), Some(5)).is_err(),
             "clips are part of the media"
         );
-        let none = store.set_media_order_limits(Some(0), Some(0)).unwrap();
-        assert_eq!((none.max_media, none.max_clips), (0, 0));
+        let zero = store.set_media_order_limits(Some(0), Some(0)).unwrap();
+        assert_eq!(
+            (zero.max_media, zero.max_clips),
+            (0, 0),
+            "ask before ordering anything"
+        );
         // A lower media limit with the default clips keeps clips within it.
         let low = store.set_media_order_limits(Some(2), None).unwrap();
         assert_eq!((low.max_media, low.max_clips), (2, 2));
         let reset = store.set_media_order_limits(None, None).unwrap();
         assert_eq!((reset.max_media, reset.max_clips), (12, 6));
+        assert_eq!(reset.mode, MediaOrderMode::Ask);
+        let never = store.set_media_order_mode(MediaOrderMode::MakeAll).unwrap();
+        assert_eq!((never.mode, never.max_media), (MediaOrderMode::MakeAll, 12));
+        let raised = store.set_media_order_limits(Some(20), None).unwrap();
+        assert_eq!(
+            raised.mode,
+            MediaOrderMode::MakeAll,
+            "the amounts keep the mode"
+        );
+        let none = store.set_media_order_mode(MediaOrderMode::None).unwrap();
+        assert_eq!(none.mode, MediaOrderMode::None);
+        let ask = store.set_media_order_mode(MediaOrderMode::Ask).unwrap();
+        assert_eq!((ask.mode, ask.max_media), (MediaOrderMode::Ask, 20));
+    }
+
+    #[test]
+    fn a_stored_zero_becomes_ordering_nothing() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/070-media-order-limits.sql"))
+            .unwrap();
+        connection
+            .execute("INSERT INTO media_order_limits VALUES (1, 0, 0)", [])
+            .unwrap();
+        for migration in [
+            include_str!("../migrations/079-media-order-limits-no-ceiling.sql"),
+            "CREATE TABLE generation_runs (id INTEGER PRIMARY KEY);",
+            include_str!("../migrations/080-media-requests.sql"),
+        ] {
+            connection.execute_batch(migration).unwrap();
+        }
+        let row: (Option<i64>, Option<i64>, Option<String>) = connection
+            .query_row(
+                "SELECT max_media, max_clips, mode FROM media_order_limits",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (None, None, Some("none".into())));
     }
 
     #[test]

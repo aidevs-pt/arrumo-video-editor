@@ -14,7 +14,12 @@ type RunNotice = { run_id: number; title: string; profile: string | null; at: nu
 
 type Inbox = { reviews: RunNotice[]; completions: (RunNotice & { unread: boolean })[] };
 
-type InboxState = { workspaceId: number; inbox?: Inbox; working?: number; failed: boolean };
+export type MediaRequest = {
+  id: number; run_id: number; title: string; stage: "assets" | "preview";
+  pieces: number; clips: number; usual_pieces: number; usual_clips: number; kinds: Record<string, number>;
+};
+
+type InboxState = { workspaceId: number; inbox?: Inbox; working?: number; mediaRequests?: MediaRequest[]; failed: boolean };
 type RunState = { state: string; pending_review_id: number | null; progress?: { stage: string } | null };
 
 const workingStates = new Set(["queued", "running"]);
@@ -29,13 +34,14 @@ export function useGenerationInbox(workspaceId: number | undefined) {
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const [rows, runs] = await Promise.all([
+        const [rows, runs, mediaRequests] = await Promise.all([
           invoke<Inbox>("generation_inbox", { workspaceId: id }),
           invoke<RunState[]>("list_generation_runs", { workspaceId: id }),
+          invoke<MediaRequest[]>("pending_media_requests", { workspaceId: id }).catch(() => []),
         ]);
         const working = runs.filter((run) => workingStates.has(run.state) && run.pending_review_id === null
           && !(run.state === "queued" && run.progress?.stage === "verify_delivery")).length;
-        if (active) setState({ workspaceId: id, inbox: rows, working, failed: false });
+        if (active) setState({ workspaceId: id, inbox: rows, working, mediaRequests, failed: false });
       } catch {
         if (active) setState((current) => ({
           workspaceId: id,

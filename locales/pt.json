@@ -355,11 +355,11 @@
     "renderMemoryRanOut": "Um render ficou sem memória a {date}. Escolhe aqui um nível mais baixo ou fecha outras apps, e volta a tentar o vídeo.",
     "mediaLimits": "Multimédia que o agente pode pedir",
     "mediaLimitsIntro": "Quando um briefing, um guião ou uma revisão pedem música, efeitos sonoros, imagens ou clipes, o agente pede-os aos teus fornecedores. Cada peça gasta créditos do fornecedor.",
-    "mediaLimitPieces": "Peças por plano ou revisão",
+    "mediaLimitPieces": "Peças habituais por plano ou revisão",
     "mediaLimitPiecesHint": "Qualquer tipo de multimédia, de 0 para cima. Predefinição: {default}.",
     "mediaLimitClips": "Das quais clipes de vídeo",
     "mediaLimitClipsHint": "Os clipes são os que custam mais. Não mais do que as peças. Predefinição: {default}.",
-    "mediaLimitsSaved": "O agente pode agora pedir até {media} peças, das quais {clips} clipes.",
+    "mediaLimitsSaved": "O agente pede até {media} peças, das quais {clips} clipes, e pergunta-te antes de pedir mais.",
     "mediaLimitsError": "Não foi possível guardar os limites de multimédia.",
     "appliesTo": "Aplica-se a",
     "appScope": "Todos os espaços de trabalho",
@@ -426,7 +426,14 @@
     "density": "Densidade",
     "densityHint": "A compacta mostra mais linhas e controlos mais pequenos; o texto mantém o tamanho.",
     "densityComfortable": "Confortável",
-    "densityCompact": "Compacta"
+    "densityCompact": "Compacta",
+    "mediaLimitMode": "Acima do habitual",
+    "mediaLimitModeHint": "O que acontece quando o agente quer mais para um vídeo.",
+    "mediaLimitModeAsk": "Perguntar-me primeiro",
+    "mediaLimitModeMakeAll": "Criar sem perguntar",
+    "mediaLimitModeNone": "Não pedir multimédia nova",
+    "mediaLimitsSavedMakeAll": "O agente pede agora o que cada vídeo precisa, sem perguntar.",
+    "mediaLimitsSavedNone": "O agente já não pede multimédia nova."
   },
   "studio": {
     "videos": "Vídeos",
@@ -1080,7 +1087,13 @@
     "allProfiles": "Todos",
     "activityStartedStage": "Começou: {stage}",
     "activityResumed": "Retomado depois de uma interrupção",
-    "resumed": "Retomada"
+    "resumed": "Retomada",
+    "mediaOrders": "Multimédia nova para este vídeo",
+    "mediaOrdersHint": "Cada peça que o agente pede gasta créditos dos teus fornecedores.",
+    "mediaOrdersDefault": "Como nas Definições",
+    "mediaOrdersUsual": "Até ao habitual",
+    "mediaOrdersAll": "Tudo o que precisar",
+    "mediaOrdersNone": "Nenhuma"
   },
   "onboarding": {
     "tagline": "De filmagens em bruto a vídeos brilhantes.",
@@ -2251,5 +2264,22 @@
     "small": "Pequeno",
     "medium": "Médio",
     "large": "Grande"
+  },
+  "mediaRequest": {
+    "title": "Mais multimédia do que o habitual",
+    "description": "«{title}» quer {pieces} peças de multimédia nova, {clips} delas clipes de vídeo. O habitual é pedir até {usualPieces}, das quais {usualClips} clipes. Cada peça gasta créditos dos teus fornecedores, e nada é pedido até escolheres.",
+    "untitled": "Um vídeo",
+    "kinds": {
+      "music": "Música",
+      "soundEffect": "Efeitos sonoros",
+      "image": "Imagens",
+      "clip": "Clipes de vídeo",
+      "animation": "Animações"
+    },
+    "stopAsking": "Não perguntar outra vez: criar sempre o que o agente pedir",
+    "later": "Mais tarde",
+    "keepUsual": "Ficar pelo habitual",
+    "makeAll": "Criar tudo",
+    "failed": "Não foi possível guardar a resposta. Tenta de novo."
   }
 }

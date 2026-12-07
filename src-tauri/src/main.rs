@@ -99,12 +99,16 @@ fn get_media_order_limits(
 fn set_media_order_limits(
     max_media: Option<u32>,
     max_clips: Option<u32>,
+    mode: Option<arrumo_workspaces::MediaOrderMode>,
     store: State<'_, Store>,
 ) -> Result<arrumo_workspaces::MediaOrderLimits, &'static str> {
+    let store = store.lock().map_err(store_unavailable)?;
     store
-        .lock()
-        .map_err(store_unavailable)?
         .set_media_order_limits(max_media, max_clips)
+        .and_then(|limits| match mode {
+            Some(mode) => store.set_media_order_mode(mode),
+            None => Ok(limits),
+        })
         .or_report("media_limits_failed")
 }
 
@@ -2277,6 +2281,8 @@ fn main() {
             completed_video::detach_completed_media,
             guided_preview::preview_pending_supplemental,
             guided_preview::review_supplemental_items,
+            guided_preview::pending_media_requests,
+            guided_preview::answer_media_request,
             guided_preview::review_preview_formats,
             completed_video::read_completed_subtitle_revision,
             completed_video::save_completed_subtitle_revision,

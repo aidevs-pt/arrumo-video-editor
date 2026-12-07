@@ -74,6 +74,17 @@ struct ControlInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MediaAnswerInput {
+    workspace_id: i64,
+    run_id: i64,
+    request_id: i64,
+    answer: crate::MediaAnswer,
+    #[serde(default)]
+    stop_asking: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReviewInput {
     workspace_id: i64,
     run_id: i64,
@@ -278,7 +289,7 @@ struct CalendarInput {
     end: String,
 }
 
-pub(super) fn definitions() -> [Value; 44] {
+pub(super) fn definitions() -> [Value; 46] {
     let id = json!({"type": "integer", "minimum": 1});
     let workspace = json!({"type": "object", "properties": {"workspaceId": id},
         "required": ["workspaceId"], "additionalProperties": false});
@@ -323,6 +334,8 @@ pub(super) fn definitions() -> [Value; 44] {
                 "workspaceId": id, "draftId": id, "requestKey": {"type": "string", "minLength": 1, "maxLength": 128},
                 "options": {"type": "object", "properties": {
                     "autopilot": {"type": "boolean"}, "generate_delivery_subtitles": {"type": "boolean", "default": true}, "save_motion_to_library": {"type": "boolean", "default": true}, "platform": {"type": ["string", "null"]},
+                    "media_orders": {"enum": ["usual", "all", "none"],
+                        "description": "New media this video may order: up to the usual amounts, everything the agent orders, or none. Without it the app setting decides, and Arrumo may ask before ordering above the usual amounts."},
                     "provider_overrides": {"type": "object", "additionalProperties": {
                         "type": "array", "items": {"type": "string"}, "uniqueItems": true
                     }},
@@ -500,6 +513,15 @@ pub(super) fn definitions() -> [Value; 44] {
                 "saveMotionIndexes": {"type": "array", "items": {"type": "integer", "minimum": 0}, "uniqueItems": true,
                     "description": "On Assets approval, save these zero-based motion item indexes. An empty list saves none."}
             }, "required": ["workspaceId", "runId", "resultId", "decision"], "additionalProperties": false}}),
+        json!({"name": "get_media_request", "description": "Read the question a paused run is waiting on when its plan or revision ordered more new media than the usual amounts: the pieces and clips ordered by kind, and the usual amounts. Each piece costs the creator provider credits.",
+            "inputSchema": {"type": "object", "properties": {"workspaceId": id, "runId": id},
+                "required": ["workspaceId", "runId"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}}),
+        json!({"name": "answer_media_request", "description": "Answer a media request for the rest of this video: all makes everything ordered, usual keeps to the usual amounts (the agent's most important pieces). stopAsking makes everything without asking for every later video too. The choice spends the creator's credits, so ask them unless they already told you.",
+            "inputSchema": {"type": "object", "properties": {
+                "workspaceId": id, "runId": id, "requestId": id,
+                "answer": {"enum": ["all", "usual"]}, "stopAsking": {"type": "boolean", "default": false}
+            }, "required": ["workspaceId", "runId", "requestId", "answer"], "additionalProperties": false}}),
     ]
 }
 
@@ -564,6 +586,24 @@ pub(super) fn call(
                     answer
                 })
                 .or_report("Could not read production progress")
+        }),
+        "get_media_request" => parse(arguments).and_then(|args: RunInput| {
+            store
+                .pending_media_request(args.workspace_id, args.run_id)
+                .map(|request| json!({"request": request}))
+                .or_report("Could not read the media request")
+        }),
+        "answer_media_request" => parse(arguments).and_then(|args: MediaAnswerInput| {
+            store
+                .answer_media_request(
+                    args.workspace_id,
+                    args.run_id,
+                    args.request_id,
+                    args.answer,
+                    args.stop_asking,
+                )
+                .map(|()| json!({"submitted": true, "next": AFTER_SUBMIT}))
+                .or_report("Could not answer. Check that the run still waits on this request")
         }),
         "wait_for_run" => parse(arguments).and_then(|args: WaitInput| {
             wait_for_run(store, args.workspace_id, args.run_id, args.timeout_seconds)
@@ -879,6 +919,20 @@ fn wait_for_run(
             .progress
             .as_ref()
             .and_then(|progress| progress.stage.clone());
+        let asking = run.state == "paused"
+            && run.pending_review_id.is_none()
+            && store
+                .pending_media_request(workspace_id, run_id)
+                .or_report("Could not read the media request")?
+                .is_some();
+        if asking {
+            return Ok(
+                json!({"run": run_summary(&run), "stage": stage, "waiting": false,
+                "next": "The run ordered more new media than the usual amounts and waits for an answer. \
+                         Read it with get_media_request and answer with answer_media_request; the \
+                         choice spends the creator's credits, so ask them unless they already told you."}),
+            );
+        }
         if let Some(next) = attention(&run) {
             return Ok(
                 json!({"run": run_summary(&run), "stage": stage, "waiting": false, "next": next}),

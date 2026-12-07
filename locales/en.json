@@ -355,11 +355,11 @@
     "renderMemoryRanOut": "A render ran out of memory on {date}. Choose a lower level here, or close other apps, then retry the video.",
     "mediaLimits": "Media the agent may order",
     "mediaLimitsIntro": "When a brief, script or review asks for music, sound effects, images or clips, the agent orders them from your providers. Each piece costs provider credits.",
-    "mediaLimitPieces": "Pieces per plan or revision",
+    "mediaLimitPieces": "Usual pieces per plan or revision",
     "mediaLimitPiecesHint": "Any kind of media, 0 or more. Default: {default}.",
     "mediaLimitClips": "Of which video clips",
     "mediaLimitClipsHint": "Clips cost the most. No more than the pieces. Default: {default}.",
-    "mediaLimitsSaved": "The agent may now order up to {media} pieces, of which {clips} clips.",
+    "mediaLimitsSaved": "The agent orders up to {media} pieces, of which {clips} clips, and asks you before more.",
     "mediaLimitsError": "The media limits couldn't be saved.",
     "appliesTo": "Applies to",
     "appScope": "Every workspace",
@@ -426,7 +426,14 @@
     "density": "Density",
     "densityHint": "Compact fits more rows and smaller controls on screen; text keeps its size.",
     "densityComfortable": "Comfortable",
-    "densityCompact": "Compact"
+    "densityCompact": "Compact",
+    "mediaLimitMode": "Above the usual amount",
+    "mediaLimitModeHint": "What happens when the agent wants more for a video.",
+    "mediaLimitModeAsk": "Ask me first",
+    "mediaLimitModeMakeAll": "Make it without asking",
+    "mediaLimitModeNone": "Don’t order new media",
+    "mediaLimitsSavedMakeAll": "The agent now orders what each video needs, without asking.",
+    "mediaLimitsSavedNone": "The agent no longer orders new media."
   },
   "studio": {
     "videos": "Videos",
@@ -1080,7 +1087,13 @@
     "allProfiles": "All",
     "activityStartedStage": "Started: {stage}",
     "activityResumed": "Picked up again after an interruption",
-    "resumed": "Picked up again"
+    "resumed": "Picked up again",
+    "mediaOrders": "New media for this video",
+    "mediaOrdersHint": "Each piece the agent orders uses your provider credits.",
+    "mediaOrdersDefault": "As in Settings",
+    "mediaOrdersUsual": "Up to the usual amount",
+    "mediaOrdersAll": "As much as it needs",
+    "mediaOrdersNone": "None"
   },
   "onboarding": {
     "tagline": "Messy footage in. Brilliant video out.",
@@ -2251,5 +2264,22 @@
     "small": "Small",
     "medium": "Medium",
     "large": "Large"
+  },
+  "mediaRequest": {
+    "title": "More media than usual",
+    "description": "“{title}” wants {pieces} new pieces of media, {clips} of them video clips. Usually it orders up to {usualPieces}, of which {usualClips} clips. Each piece uses your provider credits, and nothing is ordered until you choose.",
+    "untitled": "A video",
+    "kinds": {
+      "music": "Music",
+      "soundEffect": "Sound effects",
+      "image": "Images",
+      "clip": "Video clips",
+      "animation": "Animations"
+    },
+    "stopAsking": "Don’t ask again: always make what the agent orders",
+    "later": "Later",
+    "keepUsual": "Keep to the usual amount",
+    "makeAll": "Make everything",
+    "failed": "The answer couldn’t be saved. Try again."
   }
 }

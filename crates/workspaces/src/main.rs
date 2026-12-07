@@ -55,6 +55,7 @@ const COMMANDS: &[&str] = &[
     "agent-settings",
     "agent-setups",
     "analyze-media",
+    "answer-media-request",
     "apply-backup-import",
     "asset-organization",
     "assets",
@@ -131,6 +132,7 @@ const COMMANDS: &[&str] = &[
     "list-plugin-action-jobs",
     "mcp",
     "media-order-limits",
+    "media-request",
     "motion-item-shares",
     "motion-library",
     "motion-template",
@@ -195,6 +197,7 @@ const COMMANDS: &[&str] = &[
     "set-delete-used-footage",
     "set-format-delivery",
     "set-media-order-limits",
+    "set-media-order-mode",
     "set-motion-item-shares",
     "set-output-schedule",
     "set-plugin-active",
@@ -244,6 +247,7 @@ const RUN_COMMANDS: &[&str] = &[
     "review-stage",
     "review-preview-formats",
     "review-supplemental-items",
+    "answer-media-request",
     "queue-plugin-action-job",
     "production-progress",
 ];
@@ -819,6 +823,16 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
         [database, command] if command == "media-order-limits" => {
             let limits = WorkspaceStore::open(Path::new(database))?.media_order_limits()?;
+            println!("{}", serde_json::to_string(&limits)?);
+        }
+        [database, command, mode] if command == "set-media-order-mode" => {
+            let mode = match utf8(mode)? {
+                "ask" => arrumo_workspaces::MediaOrderMode::Ask,
+                "make-all" => arrumo_workspaces::MediaOrderMode::MakeAll,
+                "none" => arrumo_workspaces::MediaOrderMode::None,
+                _ => return Err("Use ask, make-all or none".into()),
+            };
+            let limits = WorkspaceStore::open(Path::new(database))?.set_media_order_mode(mode)?;
             println!("{}", serde_json::to_string(&limits)?);
         }
         [database, command, media, clips] if command == "set-media-order-limits" => {
@@ -1563,6 +1577,39 @@ fn run() -> Result<(), Box<dyn Error>> {
             )?;
             println!("null");
         }
+        [database, command, workspace, run] if command == "media-request" => {
+            let request = WorkspaceStore::open(Path::new(database))?
+                .pending_media_request(utf8(workspace)?.parse()?, utf8(run)?.parse()?)?;
+            println!("{}", serde_json::to_string(&request)?);
+        }
+        [
+            database,
+            command,
+            workspace,
+            run,
+            request,
+            answer,
+            rest @ ..,
+        ] if command == "answer-media-request" && rest.len() <= 1 => {
+            let answer = match utf8(answer)? {
+                "all" => arrumo_workspaces::MediaAnswer::All,
+                "usual" => arrumo_workspaces::MediaAnswer::Usual,
+                _ => return Err("Answer all or usual".into()),
+            };
+            let stop_asking = match rest.first().map(|value| utf8(value)).transpose()? {
+                None => false,
+                Some("stop-asking") => true,
+                Some(_) => return Err("The last word may only be stop-asking".into()),
+            };
+            WorkspaceStore::open(Path::new(database))?.answer_media_request(
+                utf8(workspace)?.parse()?,
+                utf8(run)?.parse()?,
+                utf8(request)?.parse()?,
+                answer,
+                stop_asking,
+            )?;
+            println!("null");
+        }
         [database, command, workspace, run, result, decisions, notes]
             if command == "review-supplemental-items" =>
         {
@@ -2208,6 +2255,8 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "submit-motion-artifacts <workspace-id> <run-id> <attempt> <artifacts-json> | submit-stage <workspace-id> <run-id> <attempt> <stage> <result-json> | ",
                 "review-preview-formats <workspace-id> <run-id> <result-id> <decisions-json> <notes> | ",
                 "review-supplemental-items <workspace-id> <run-id> <result-id> <decisions-json> <notes> | ",
+                "media-request <workspace-id> <run-id> | ",
+                "answer-media-request <workspace-id> <run-id> <request-id> <all|usual> [stop-asking] | ",
                 "review-stage <workspace-id> <run-id> <result-id> <approved|rejected|revise> <notes> [motion-indexes-json] | ",
                 "plugin-catalog | export-plugin-package <plugin-id> <sha256> <new-zip> | install-plugin-manifest <manifest.json> | install-plugin-zip <package.zip> [--sha256 <digest>] | completed-subtitles <workspace-id> <run-id> <format-id> [revision] | revise-completed-subtitles <workspace-id> <run-id> <format-id> <expected-revision> <srt-file> | completed-subtitle-languages <workspace-id> <run-id> <format-id> | completed-subtitle-track <workspace-id> <run-id> <format-id> <language> [revision] | revise-completed-subtitle-track <workspace-id> <run-id> <format-id> <language> <expected-revision> <srt-file> | watch-motion-queue | process-motion-stage <workspace-id> <run-id> | render-run-motion <workspace-id> <run-id> <plugin-id> <digest> <sdk-worker> <output-directory> [toolchain] | run-installed-motion-renderer <plugin-id> <digest> <sdk-worker> <output-directory> [toolchain] | remove-plugin-manifest <plugin-id> | ",
                 "install-plugin-release <catalog.json> <plugin-id> <version> <package.zip> | ",
@@ -2223,7 +2272,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | remove-agent-setup <plugin-id> | ",
                 "agent-settings <app|workspace-id> | set-agent-provider <app|workspace-id> <plugin-id|unset> | ",
                 "preview-settings | set-preview-max-edge <pixels|auto> | render-memory | set-render-memory <light|balanced|fast|maximum|auto> | ",
-                "media-order-limits | set-media-order-limits <pieces|default> <clips|default> | ",
+                "media-order-limits | set-media-order-limits <pieces|default> <clips|default> | set-media-order-mode <ask|make-all|none> | ",
                 "snapshot-database <new-sqlite-file> | watch-delivery-queue | process-script-stage <workspace-id> <run-id> | process-supplemental-writing <workspace-id> <run-id> | generate-image <workspace-id> <16:9|9:16|1:1> <providers-json> [reference-asset-ids-json] (prompt on stdin) | process-asset-plan <workspace-id> <run-id> | process-preview-edit <workspace-id> <run-id> | process-media-stage <workspace-id> <run-id> [preview-edit-json] | ",
                 "scheduled-outputs <workspace-id> <start-date> <end-date> [profile-id] | set-output-schedule <workspace-id> <run-id> <format-id> <date|clear> | ",
                 "delete-generation <workspace-id> <run-id> <confirmed-title> | recover-delivery-cleanup <workspace-id> | delete-completed-video <workspace-id> <run-id> <confirmed-title> | completed-video <workspace-id> <run-id> | verified-video-source <workspace-id> <run-id> <format-id> | import-completed-video-variant <workspace-id> <run-id> <format-id> <source.mp4> | attach-completed-media <workspace-id> <run-id> <format-id> <asset-id> | detach-completed-media <workspace-id> <run-id> <attachment-id> | ",

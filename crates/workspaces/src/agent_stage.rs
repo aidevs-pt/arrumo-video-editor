@@ -98,6 +98,14 @@ impl WorkspaceStore {
         });
         let timing = crate::telemetry::time_step(stage, &[("agent", provider.id.clone().into())]);
         let outcome = work(&run, provider, attempt);
+        if outcome
+            .as_ref()
+            .is_err_and(|error| crate::media_requests::is_awaiting_answer(&**error))
+        {
+            timing.finish(true);
+            drop(keeper);
+            return Ok(None);
+        }
         if outcome.is_err() {
             // Inside the step's timing, so the warning shows in its trace.
             crate::telemetry::warn(

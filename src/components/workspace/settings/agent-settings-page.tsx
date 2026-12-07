@@ -454,11 +454,12 @@ function StorageSettings() {
   );
 }
 
-type MediaOrderLimits = { max_media: number; max_clips: number; default_max_media: number; default_max_clips: number };
+type MediaOrderMode = "ask" | "make_all" | "none";
+type MediaOrderLimits = { max_media: number; max_clips: number; mode: MediaOrderMode; default_max_media: number; default_max_clips: number };
 /** The most the app can store; there is no other ceiling. */
 const MAX_MEDIA_LIMIT = 4_294_967_295;
 
-/** How much new media one plan or preview revision may order from providers; each piece costs credits. */
+/** How much new media one plan or preview revision usually orders from providers, and what happens above that; each piece costs credits. */
 function MediaOrderLimitSettings() {
   const { messages: { settings: text } } = useLocale();
   const [limits, setLimits] = useState<MediaOrderLimits>();
@@ -497,6 +498,16 @@ function MediaOrderLimitSettings() {
     }
   }
 
+  async function choose(mode: MediaOrderMode) {
+    if (!limits || mode === limits.mode) return;
+    try {
+      show(await invoke<MediaOrderLimits>("set_media_order_limits", { maxMedia: limits.max_media, maxClips: limits.max_clips, mode }));
+      setState("saved");
+    } catch {
+      setState("error");
+    }
+  }
+
   if (!limits) return state === "error" ? <Alert variant="destructive"><AlertDescription>{text.mediaLimitsError}</AlertDescription></Alert>
     : <Skeleton className="h-32" />;
   const field = (key: "media" | "clips", labelId: string) => (
@@ -512,16 +523,27 @@ function MediaOrderLimitSettings() {
         <h3 id="settings-media-limits">{text.mediaLimits}</h3>
         <p className="text-sm text-muted-foreground">{text.mediaLimitsIntro}</p>
       </div>
-      <SettingRow label={text.mediaLimitPieces} labelId="settings-media-pieces"
-        hint={text.mediaLimitPiecesHint.replace("{default}", String(limits.default_max_media))}>
-        {field("media", "settings-media-pieces")}
+      <SettingRow label={text.mediaLimitMode} labelId="settings-media-mode" hint={text.mediaLimitModeHint}>
+        <NativeSelect aria-labelledby="settings-media-mode" value={limits.mode} onChange={(event) => void choose(event.target.value as MediaOrderMode)}>
+          <NativeSelectOption value="ask">{text.mediaLimitModeAsk}</NativeSelectOption>
+          <NativeSelectOption value="make_all">{text.mediaLimitModeMakeAll}</NativeSelectOption>
+          <NativeSelectOption value="none">{text.mediaLimitModeNone}</NativeSelectOption>
+        </NativeSelect>
       </SettingRow>
-      <SettingRow label={text.mediaLimitClips} labelId="settings-media-clips"
-        hint={text.mediaLimitClipsHint.replace("{default}", String(limits.default_max_clips))}>
-        {field("clips", "settings-media-clips")}
-      </SettingRow>
+      {limits.mode === "ask" && <>
+        <SettingRow label={text.mediaLimitPieces} labelId="settings-media-pieces"
+          hint={text.mediaLimitPiecesHint.replace("{default}", String(limits.default_max_media))}>
+          {field("media", "settings-media-pieces")}
+        </SettingRow>
+        <SettingRow label={text.mediaLimitClips} labelId="settings-media-clips"
+          hint={text.mediaLimitClipsHint.replace("{default}", String(limits.default_max_clips))}>
+          {field("clips", "settings-media-clips")}
+        </SettingRow>
+      </>}
       {state !== "idle" && <p role="status" className={cn("px-5 py-3 text-sm", state === "error" ? "text-destructive" : "text-muted-foreground")}>
         {state === "error" ? text.mediaLimitsError
+          : limits.mode === "make_all" ? text.mediaLimitsSavedMakeAll
+          : limits.mode === "none" ? text.mediaLimitsSavedNone
           : text.mediaLimitsSaved.replace("{media}", String(limits.max_media)).replace("{clips}", String(limits.max_clips))}
       </p>}
     </section>

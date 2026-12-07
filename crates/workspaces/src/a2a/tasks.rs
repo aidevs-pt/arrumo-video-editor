@@ -207,6 +207,13 @@ fn render(
             }
         }
     });
+    if run.state == "paused"
+        && let Some(request) = store
+            .pending_media_request(workspace_id, run.id)
+            .map_err(crate::report_as("a2a_task_failed", INTERNAL))?
+    {
+        task["status"]["message"]["parts"][0]["data"]["mediaRequest"] = json!(request);
+    }
     if include_artifacts && run.state == "completed" {
         let delivery = store
             .verified_delivery(workspace_id, run.id)
