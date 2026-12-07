@@ -101,7 +101,7 @@ Someone who installs a stable build over a newer beta keeps their data untouched
 
    The release build downloads Microsoft's Artifact Signing client for `signtool` (checked against its SHA-256) and signs with `scripts/windows-sign.ps1`, which asks GitHub for a fresh token for each file. Tauri runs it on the app executable and both installers, before it signs the update files, so updates install the signed build.
 
-7. **Create the beta channel's branch** once: an empty branch named `channel-beta` holding a short `README.md` that says it carries the beta update manifest. The workflow adds and replaces `latest.json` there. Protect it from deletion. Protect `release/*` like `main`, with the deploy key exempt, and let only the deploy key and maintainers move `stable`.
+7. **Create the beta channel's branch** once: an empty branch named `channel-beta` holding a short `README.md` that says it carries the beta update manifest. The workflow adds and replaces `latest.json` there. Protect `release/*` like `main`, with the deploy key exempt, and let only the deploy key and maintainers create, move or delete `channel-beta` and `stable`.
 
 ## Before each release
 

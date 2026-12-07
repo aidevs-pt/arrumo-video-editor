@@ -521,24 +521,29 @@ jobs:
           echo "::error::releases/latest is \"$latest\" but should be \"$expected\". Fix it by hand now: stable copies update from it."
           exit 1
       # Copies on the beta channel read the manifest from the channel-beta branch, which holds
-      # nothing else. Published releases can't change, so a fixed release couldn't carry it.
+      # nothing else. Published releases can't change, so a fixed release couldn't carry it. Only
+      # the release deploy key and maintainers can push there.
+      - uses: actions/checkout@v7
+        if: needs.prepare.outputs.channel == 'beta'
+        with:
+          ref: channel-beta
+          path: channel
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - name: Point the beta channel at this release
         if: needs.prepare.outputs.channel == 'beta'
+        working-directory: channel
         run: |
-          git clone --quiet --depth 1 --branch channel-beta "https://x-access-token:$GH_TOKEN@github.com/$REPO" channel \
-            || { echo "::error::The channel-beta branch is missing; see docs/releasing.md"; exit 1; }
-          current=$(jq -r '.version // "0.0.0"' channel/latest.json 2>/dev/null || echo 0.0.0)
+          current=$(jq -r '.version // "0.0.0"' latest.json 2>/dev/null || echo 0.0.0)
           if [ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
             echo "::notice::The beta channel already offers $current; left as it is."
             exit 0
           fi
-          cp history/latest.json channel/latest.json
-          cd channel
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp ../history/latest.json latest.json
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
           git add latest.json
           git diff --cached --quiet || git commit --quiet -m "chore(beta): offer v$VERSION"
-          git push --quiet origin channel-beta
+          git push --quiet origin HEAD:channel-beta
       # main's changelog lists every release. A stable release wrote its section on its release
       # branch, so it is copied to main, where the next release reads which versions were betas.
       # The stable branch follows the newest stable release: coding agents install Arrumo's agent
