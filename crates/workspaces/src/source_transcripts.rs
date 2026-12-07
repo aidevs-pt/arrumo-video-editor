@@ -324,6 +324,40 @@ pub(crate) fn media_duration(path: &Path) -> io::Result<f64> {
     Ok(duration)
 }
 
+/// How long a video's picture lasts: its video stream's duration, or the file's when the stream
+/// doesn't say. The render cuts against this, and a file's sound can run past its picture.
+pub(crate) fn video_duration(path: &Path) -> io::Result<f64> {
+    let output = crate::quiet_command(crate::media_tools::ffprobe())
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=duration:format=duration",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .launch_output()?;
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(because("Could not read the clip duration"))?;
+    let duration = [&info["streams"][0]["duration"], &info["format"]["duration"]]
+        .into_iter()
+        .filter_map(serde_json::Value::as_str)
+        .find_map(|text| {
+            text.parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite() && *value >= 0.0)
+        });
+    match duration {
+        Some(duration) if output.status.success() => Ok(duration),
+        _ => Err(io::Error::other("Could not read the clip duration")),
+    }
+}
+
 fn extract_chunk(source: &Path, offset: f64, wave: &Path) -> io::Result<()> {
     let status = crate::quiet_command(crate::media_tools::ffmpeg())
         .args([
@@ -367,6 +401,30 @@ fn extract_chunk(source: &Path, offset: f64, wave: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_video_lasts_as_long_as_its_picture_when_its_sound_runs_longer() {
+        if crate::quiet_command(crate::media_tools::ffmpeg())
+            .arg("-version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("clip.mp4");
+        let made = crate::quiet_command(crate::media_tools::ffmpeg())
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
+            .arg("color=c=red:s=160x90:r=30:d=2")
+            .args(["-f", "lavfi", "-i", "sine=d=3", "-pix_fmt", "yuv420p", "-y"])
+            .arg(&file)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let picture = video_duration(&file).unwrap();
+        assert!((picture - 2.0).abs() < 0.05, "{picture}");
+        assert!(media_duration(&file).unwrap() > 2.9);
+    }
 
     fn word(text: &str, start: f64) -> TranscriptWord {
         TranscriptWord {

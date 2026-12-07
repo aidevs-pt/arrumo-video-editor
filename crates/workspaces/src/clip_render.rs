@@ -807,6 +807,34 @@ struct RenderClip {
 /// What an edit places on its timeline beyond its parts: sounds (see `soundtrack`) and
 /// transitions (see `part_transitions`), with each main cut's footage and range, to find a cut in
 /// a format that cuts the video its own way.
+/// What a render needs from a source: whether it has sound, its picture's size as it plays, and
+/// where its cut ends (`u32::MAX` without a cut).
+struct SourceInfo {
+    has_audio: bool,
+    size: (u32, u32),
+    end_ms: u32,
+}
+
+/// Where a cut ends in a source whose picture lasts `duration` seconds at `rate` ("30000/1001").
+/// An end up to one frame past the picture, as rounding leaves it, ends with the picture; one
+/// further out, or a cut that starts after it, is `None`.
+fn cut_end_within(cut: &PreviewCut, duration: f64, rate: Option<&str>) -> Option<u32> {
+    let frame_ms = rate
+        .and_then(|rate| rate.split_once('/'))
+        .and_then(|(frames, seconds)| {
+            Some(frames.parse::<f64>().ok()? / seconds.parse::<f64>().ok()?)
+        })
+        .filter(|rate| rate.is_finite() && *rate >= 1.0)
+        .map_or(1000.0 / 24.0, |rate| (1000.0 / rate).min(1000.0 / 24.0));
+    let picture_ms = (duration * 1000.0).round();
+    let end = f64::from(cut.end_ms);
+    if end <= picture_ms {
+        return Some(cut.end_ms);
+    }
+    let picture_ms = picture_ms as u32;
+    (end <= picture_ms as f64 + frame_ms.ceil() && picture_ms > cut.start_ms).then_some(picture_ms)
+}
+
 #[derive(Default)]
 struct EditTimeline {
     placed: Vec<(crate::soundtrack::PlacedSound, PathBuf)>,
@@ -1846,7 +1874,11 @@ impl ActiveRender<'_> {
                     return Err(io::Error::other("A managed source video is missing").into());
                 }
                 let path = dunce::canonicalize(&path).io_step("Resolving a path")?;
-                let (has_audio, size) = self.inspect_source(&path, cut)?;
+                let SourceInfo {
+                    has_audio,
+                    size,
+                    end_ms,
+                } = self.inspect_source(&path, cut)?;
                 let audio = match audio.get(&id) {
                     Some(&audio) => Some(
                         dunce::canonicalize(asset_path(root, self.workspace_id, audio))
@@ -1857,7 +1889,7 @@ impl ActiveRender<'_> {
                 Ok(RenderClip {
                     asset_id: id,
                     path,
-                    cut: cut.copied(),
+                    cut: cut.copied().map(|cut| PreviewCut { end_ms, ..cut }),
                     has_audio,
                     size,
                     audio,
@@ -1993,7 +2025,7 @@ impl ActiveRender<'_> {
         &self,
         path: &Path,
         cut: Option<&PreviewCut>,
-    ) -> Result<(bool, (u32, u32)), Box<dyn Error>> {
+    ) -> Result<SourceInfo, Box<dyn Error>> {
         self.renew_lease()?;
         let output = crate::quiet_command(crate::media_tools::ffprobe())
             .args([
@@ -2002,7 +2034,7 @@ impl ActiveRender<'_> {
                 "-protocol_whitelist",
                 "file",
                 "-show_entries",
-                "stream=codec_type,duration,width,height:stream_side_data=rotation:format=duration",
+                "stream=codec_type,duration,width,height,avg_frame_rate:stream_side_data=rotation:format=duration",
                 "-of",
                 "json",
             ])
@@ -2019,6 +2051,7 @@ impl ActiveRender<'_> {
             .iter()
             .find(|stream| stream["codec_type"] == "video")
             .ok_or_else(|| io::Error::other("Managed source has no video stream"))?;
+        let mut end_ms = cut.map_or(u32::MAX, |cut| cut.end_ms);
         if let Some(cut) = cut {
             let duration = [&video["duration"], &info["format"]["duration"]]
                 .into_iter()
@@ -2030,13 +2063,14 @@ impl ActiveRender<'_> {
                         .filter(|value| value.is_finite())
                 })
                 .ok_or_else(|| io::Error::other("Could not determine duration of a cut source"))?;
-            if f64::from(cut.end_ms) > (duration * 1000.0).round() {
-                return Err(io::Error::other(format!(
-                    "Preview cut ends beyond the duration of source {}",
-                    cut.asset_id
-                ))
-                .into());
-            }
+            end_ms = cut_end_within(cut, duration, video["avg_frame_rate"].as_str()).ok_or_else(
+                || {
+                    io::Error::other(format!(
+                        "Preview cut ends beyond the duration of source {}",
+                        cut.asset_id
+                    ))
+                },
+            )?;
         }
         let side = |key: &str| {
             video[key]
@@ -2054,10 +2088,11 @@ impl ActiveRender<'_> {
             (Some(width), Some(height)) => (width, height),
             _ => (1920, 1080),
         };
-        Ok((
-            streams.iter().any(|stream| stream["codec_type"] == "audio"),
+        Ok(SourceInfo {
+            has_audio: streams.iter().any(|stream| stream["codec_type"] == "audio"),
             size,
-        ))
+            end_ms,
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3688,6 +3723,24 @@ fn probe_duration(path: &Path) -> Result<f64, Box<dyn Error>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cut_may_end_one_frame_past_the_picture() {
+        use super::{PreviewCut, cut_end_within};
+        let cut = |start_ms, end_ms| PreviewCut {
+            asset_id: 1,
+            start_ms,
+            end_ms,
+            grade: None,
+            framing: None,
+        };
+        let rate = Some("30000/1001");
+        assert_eq!(cut_end_within(&cut(0, 4000), 4.0, rate), Some(4000));
+        assert_eq!(cut_end_within(&cut(0, 4033), 4.0, rate), Some(4000));
+        assert_eq!(cut_end_within(&cut(0, 4100), 4.0, rate), None);
+        assert_eq!(cut_end_within(&cut(4000, 4020), 4.0, rate), None);
+        assert_eq!(cut_end_within(&cut(0, 4041), 4.0, None), Some(4000));
+    }
+
     /// Whether FFmpeg cannot run here, as on CI runners without it; a render check then skips.
     fn without_ffmpeg(check: &str) -> bool {
         let missing = crate::quiet_command(crate::media_tools::ffmpeg())
