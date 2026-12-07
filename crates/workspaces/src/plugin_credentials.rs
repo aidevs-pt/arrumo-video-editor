@@ -160,11 +160,46 @@ fn credential_exists(key: &str) -> io::Result<bool> {
     Ok(read_credential(key)?.is_some())
 }
 
+/// The system credential store can't be used at the moment, as while a Mac is in dark wake (asleep,
+/// briefly awake for background work) or while the store is locked. Nothing is wrong with Arrumo,
+/// so it is not reported, and a later read can succeed.
+#[derive(Debug)]
+pub struct CredentialStoreUnavailable(pub(crate) Box<dyn std::error::Error + Send + Sync>);
+
+impl std::fmt::Display for CredentialStoreUnavailable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("The system credential store can't be used right now")
+    }
+}
+
+impl std::error::Error for CredentialStoreUnavailable {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&*self.0)
+    }
+}
+
+/// Whether a keychain failure only means "not now": a locked store, or a Mac in dark wake, which
+/// refuses because it can't show any interface (errSecInDarkWake, errSecInteractionNotAllowed).
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn unavailable_for_now(error: &keyring::Error) -> bool {
+    match error {
+        keyring::Error::NoStorageAccess(_) => true,
+        keyring::Error::PlatformFailure(cause) => {
+            let text = cause.to_string().to_lowercase();
+            text.contains("dark wake") || text.contains("interaction is not allowed")
+        }
+        _ => false,
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn read_credential(key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
     match credential_entry(key)?.get_secret() {
         Ok(secret) => Ok(Some(Zeroizing::new(secret)).filter(|value| !value.is_empty())),
         Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) if unavailable_for_now(&error) => Err(io::Error::other(
+            CredentialStoreUnavailable(Box::new(error)),
+        )),
         Err(error) => Err(io::Error::other(crate::Failed::new(
             "Could not access system credential store",
             error,
@@ -194,4 +229,30 @@ fn read_credential(_: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn save_credential(_: &str, _: Option<&[u8]>) -> io::Result<()> {
     Err(io::Error::other("System credential store unavailable"))
+}
+
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
+mod store_tests {
+    use super::unavailable_for_now;
+
+    #[test]
+    fn a_locked_or_sleeping_store_is_only_unavailable_for_now() {
+        let platform = |text: &str| keyring::Error::PlatformFailure(text.to_owned().into());
+        assert!(unavailable_for_now(&platform(
+            "In dark wake, no UI possible"
+        )));
+        assert!(unavailable_for_now(&platform(
+            "User interaction is not allowed."
+        )));
+        assert!(unavailable_for_now(&keyring::Error::NoStorageAccess(
+            "The keychain is locked".to_owned().into()
+        )));
+        assert!(!unavailable_for_now(&platform(
+            "The specified item could not be found"
+        )));
+        assert!(!unavailable_for_now(&keyring::Error::NoEntry));
+    }
 }
