@@ -46,17 +46,27 @@ function readUsage(workspaceId: number) {
   return read;
 }
 
-/** Each keyed provider's allowance in this workspace, refreshed every half hour and when plugins change. */
+/** Each keyed provider's allowance in this workspace, refreshed every half hour and when plugins change.
+ * A hidden window waits until it is shown again: a sleeping Mac can't read the keychain. */
 export function useProviderUsage(workspaceId: number | undefined) {
   const [usage, setUsage] = useState<{ workspaceId: number; providers: ProviderUsage[]; names: Record<string, string> }>();
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    const refresh = () => setRevision((value) => value + 1);
+    let refreshedAt = Date.now();
+    const refresh = () => { refreshedAt = Date.now(); setRevision((value) => value + 1); };
     const changed = () => { reads.clear(); refresh(); };
+    const due = () => {
+      if (document.visibilityState === "visible" && Date.now() - refreshedAt >= REFRESH_MS) refresh();
+    };
     window.addEventListener(PLUGINS_CHANGED, changed);
-    const timer = setInterval(refresh, REFRESH_MS);
-    return () => { window.removeEventListener(PLUGINS_CHANGED, changed); clearInterval(timer); };
+    document.addEventListener("visibilitychange", due);
+    const timer = setInterval(due, REFRESH_MS);
+    return () => {
+      window.removeEventListener(PLUGINS_CHANGED, changed);
+      document.removeEventListener("visibilitychange", due);
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {

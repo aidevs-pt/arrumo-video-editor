@@ -225,7 +225,7 @@ pub fn report_error(
     error: &(dyn std::error::Error + 'static),
     details: &[(&str, &str)],
 ) {
-    if already_handled(error) || is_disk_full(error) {
+    if already_handled(error) || is_disk_full(error) || credential_store_unavailable(error) {
         return;
     }
     let cause = error_chain(error);
@@ -521,6 +521,19 @@ pub(crate) fn is_needs_setup(error: &(dyn Error + 'static)) -> bool {
 
 /// Whether the error, or one it wraps, is a full disk: the creator's to fix by freeing space,
 /// not a fault in the app.
+/// A credential store that is locked or asleep is not a failure; a later read can succeed. An
+/// `io::Error`'s source skips the error it wraps, so each one is looked inside too.
+fn credential_store_unavailable(error: &(dyn Error + 'static)) -> bool {
+    use crate::plugin_credentials::CredentialStoreUnavailable;
+    crate::quiet_process::error_sources(error).any(|error| {
+        error.is::<CredentialStoreUnavailable>()
+            || error
+                .downcast_ref::<std::io::Error>()
+                .and_then(std::io::Error::get_ref)
+                .is_some_and(|inner| inner.is::<CredentialStoreUnavailable>())
+    })
+}
+
 pub fn is_disk_full(error: &(dyn Error + 'static)) -> bool {
     std::iter::successors(Some(error), |&error| error.source()).any(|error| {
         error
@@ -993,6 +1006,17 @@ pub fn install_crash_reporter(database: std::path::PathBuf) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_credential_store_that_is_asleep_or_locked_is_not_a_failure() {
+        let unavailable = crate::plugin_credentials::CredentialStoreUnavailable(Box::new(
+            std::io::Error::other("errSecInDarkWake"),
+        ));
+        let read: Box<dyn Error> = std::io::Error::other(unavailable).into();
+        assert!(credential_store_unavailable(&*read));
+        let other: Box<dyn Error> = std::io::Error::other("Could not access").into();
+        assert!(!credential_store_unavailable(&*other));
+    }
+
     use super::*;
 
     #[test]
