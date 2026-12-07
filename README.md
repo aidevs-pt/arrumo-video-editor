@@ -100,6 +100,8 @@ Agents can then create workspaces, start videos and review drafts. [`skills/arru
 /plugin install arrumo@arrumo
 ```
 
+The plugin comes from the newest stable release of Arrumo, so its skill matches the app on the download page.
+
 See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI, MCP and A2A, and the [reference](https://www.aidevs.pt/tools/arrumo/docs/developer/reference) for every command, tool and operation.
 
 ## Extend it
