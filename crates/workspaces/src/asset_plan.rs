@@ -483,7 +483,7 @@ impl WorkspaceStore {
             attempt: Some(attempt),
         };
         let round = earlier.len();
-        let saved = self.saved_order::<Value>(workspace_id, run_id, "asset_answer", round)?;
+        let saved = self.take_asked_answer(workspace_id, run_id, attempt, "asset_answer", round)?;
         let reviewed = saved.is_some();
         let mut answer = if let Some(saved) = saved {
             saved
@@ -529,17 +529,7 @@ impl WorkspaceStore {
                 &mut || renew(),
             )?;
         }
-        // Kept so a question about media, or a retry, goes on from this answer.
-        if !reviewed {
-            self.save_order(
-                workspace_id,
-                run_id,
-                attempt,
-                "asset_answer",
-                round,
-                &answer,
-            )?;
-        }
+        let mut result = asset_plan(&answer, &library, &provider.id).map_err(io::Error::other)?;
         let limit = if kinds.is_empty() {
             None
         } else {
@@ -552,6 +542,15 @@ impl WorkspaceStore {
                 autopilot,
             ) {
                 MediaDecision::Ask => {
+                    // The answer to the question goes on from this plan instead of a new one.
+                    self.save_order(
+                        workspace_id,
+                        run_id,
+                        attempt,
+                        "asset_answer",
+                        round,
+                        &answer,
+                    )?;
                     self.ask_about_media(
                         (workspace_id, run_id, attempt),
                         "assets",
@@ -564,7 +563,6 @@ impl WorkspaceStore {
                 MediaDecision::Usual { .. } => Some((Some(orderable.usual()), counted)),
             }
         };
-        let mut result = asset_plan(&answer, &library, &provider.id).map_err(io::Error::other)?;
         self.pin_library_designs(workspace_id, &mut result)?;
         let _ = self.render_plan_previews(
             database,

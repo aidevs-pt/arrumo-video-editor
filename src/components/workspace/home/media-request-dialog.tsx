@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useLocale } from "@/lib/locale-provider";
+import { cn } from "@/lib/utils";
 import type { MediaRequest } from "./review-inbox";
 
 const KIND_ORDER = ["clip", "image", "music", "soundEffect", "animation"] as const;
@@ -36,7 +37,7 @@ export function MediaRequestDialog({ workspaceId, requests }: { workspaceId: num
   const kinds = request ? KIND_ORDER.filter((kind) => (request.kinds[kind] ?? 0) > 0) : [];
   return (
     <AlertDialog open={request !== undefined} onOpenChange={(open) => { if (!open && request && !busy) setLater((ids) => [...ids, request.id]); }}>
-      <AlertDialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto data-[size=default]:max-w-[calc(100vw-2rem)] data-[size=default]:sm:max-w-lg">
+      <AlertDialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto data-[size=default]:max-w-[calc(100vw-2rem)] data-[size=default]:sm:max-w-xl">
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -57,10 +58,11 @@ export function MediaRequestDialog({ workspaceId, requests }: { workspaceId: num
           <Label htmlFor="media-request-stop-asking" className="text-sm font-normal leading-snug">{copy.stopAsking}</Label>
         </div>
         {state?.failed && state.id === request?.id && <Alert variant="destructive"><AlertDescription>{copy.failed}</AlertDescription></Alert>}
-        <AlertDialogFooter className="sm:flex sm:flex-wrap">
-          <AlertDialogCancel disabled={busy} className="sm:me-auto">{copy.later}</AlertDialogCancel>
-          <Button variant="outline" disabled={busy || stopAsking} onClick={() => void answer("usual")}>{copy.keepUsual}</Button>
-          <Button disabled={busy} onClick={() => void answer("all")}>{copy.makeAll}</Button>
+        {/* Side-by-side buttons share one size; "keep to the usual amount" can't stop the asking, so it hides. */}
+        <AlertDialogFooter className={cn("grid grid-cols-1 gap-2 sm:grid-cols-3 sm:justify-normal", stopAsking && "sm:grid-cols-2")}>
+          <AlertDialogCancel disabled={busy} className="h-auto min-h-9 w-full whitespace-normal">{copy.later}</AlertDialogCancel>
+          {!stopAsking && <Button variant="outline" className="h-auto min-h-9 w-full whitespace-normal" disabled={busy} onClick={() => void answer("usual")}>{copy.keepUsual}</Button>}
+          <Button className="h-auto min-h-9 w-full whitespace-normal" disabled={busy} onClick={() => void answer("all")}>{copy.makeAll}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -319,31 +319,25 @@ impl WorkspaceStore {
         if let Some(saved) = self.saved_revision_media(workspace_id, run_id, round)? {
             return Ok(saved);
         }
-        let answer =
-            match self.saved_order::<Value>(workspace_id, run_id, "revision_orders", round)? {
-                Some(answer) => answer,
-                None => {
-                    let answer = match self.ask_for_revision_orders(
-                        database,
-                        (workspace_id, run_id, attempt),
-                        snapshot,
-                        provider,
-                        (&review, &orderable, &kinds),
-                    )? {
-                        Ok(answer) => answer,
-                        Err(problem) => return Ok(problem),
-                    };
-                    self.save_order(
-                        workspace_id,
-                        run_id,
-                        attempt,
-                        "revision_orders",
-                        round,
-                        &answer,
-                    )?;
-                    answer
-                }
-            };
+        let answer = match self.take_asked_answer(
+            workspace_id,
+            run_id,
+            attempt,
+            "revision_orders",
+            round,
+        )? {
+            Some(answer) => answer,
+            None => match self.ask_for_revision_orders(
+                database,
+                (workspace_id, run_id, attempt),
+                snapshot,
+                provider,
+                (&review, &orderable, &kinds),
+            )? {
+                Ok(answer) => answer,
+                Err(problem) => return Ok(problem),
+            },
+        };
         let orders = answer["orders"].as_array().cloned().unwrap_or_default();
         let counted = Counted::of(&orders, &kinds);
         let autopilot = snapshot["options"]["autopilot"].as_bool().unwrap_or(false);
@@ -354,6 +348,14 @@ impl WorkspaceStore {
             autopilot,
         ) {
             MediaDecision::Ask => {
+                self.save_order(
+                    workspace_id,
+                    run_id,
+                    attempt,
+                    "revision_orders",
+                    round,
+                    &answer,
+                )?;
                 self.ask_about_media(
                     (workspace_id, run_id, attempt),
                     "preview",
@@ -542,6 +544,25 @@ impl WorkspaceStore {
         Ok(saved.and_then(|saved| serde_json::from_value(saved["media"].clone()).ok()))
     }
 
+    /// The agent's answer a step kept when it asked about media, used once: the step that
+    /// follows the creator's answer goes on from it, and a later retry asks the agent again.
+    pub(crate) fn take_asked_answer(
+        &self,
+        workspace_id: i64,
+        run_id: i64,
+        attempt: i64,
+        slot: &str,
+        round: usize,
+    ) -> Result<Option<Value>, Box<dyn Error>> {
+        let saved = self
+            .saved_order::<Value>(workspace_id, run_id, slot, round)?
+            .filter(|answer| !answer.is_null());
+        if saved.is_some() {
+            self.save_order(workspace_id, run_id, attempt, slot, round, &Value::Null)?;
+        }
+        Ok(saved)
+    }
+
     /// Keeps what a step ordered in the run's checkpoint, beside anything else saved there.
     pub(crate) fn save_order<T: serde::Serialize>(
         &self,
@@ -689,6 +710,46 @@ mod tests {
             review_with_notes(&[approvals]).is_none(),
             "a bare approval is not a note"
         );
+    }
+
+    #[test]
+    fn the_answer_kept_for_a_media_question_is_used_once() {
+        let mut store = WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                crate::DraftSettings {
+                    title: "Launch".into(),
+                    intent: "Demo".into(),
+                    profile_id: None,
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &crate::RunOptions::default())
+            .unwrap();
+        let claim = store.claim_generation(workspace).unwrap().unwrap();
+        let answer = json!({"orders": [{"kind": "music", "prompt": "calm"}]});
+        store
+            .save_order(
+                workspace,
+                run.id,
+                claim.attempt,
+                "revision_orders",
+                2,
+                &answer,
+            )
+            .unwrap();
+        let take = |round| {
+            store
+                .take_asked_answer(workspace, run.id, claim.attempt, "revision_orders", round)
+                .unwrap()
+        };
+        assert_eq!(take(1), None, "another round's answer is not this one's");
+        assert_eq!(take(2), Some(answer));
+        assert_eq!(take(2), None, "a later retry asks the agent again");
     }
 
     #[test]
