@@ -22,6 +22,7 @@ mod delivery_stream;
 mod desktop_job_workers;
 mod engine_check;
 mod guided_preview;
+mod keep_awake;
 mod media_tools;
 mod media_worker;
 mod motion_library;
@@ -2049,6 +2050,7 @@ fn main() {
                 database.clone(),
             )?);
             plugin_settings::ensure_canvas_renderer(database.clone());
+            keep_awake::start(database.clone());
             tauri::async_runtime::spawn_blocking(move || {
                 let Ok(store) = WorkspaceStore::open(&database) else {
                     eprintln!("Arrumo could not open the store to retry managed file cleanup.");
