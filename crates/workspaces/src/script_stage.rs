@@ -49,37 +49,43 @@ fn answer_schema() -> Value {
     })
 }
 
-/// Checks the agent's answer and turns it into the stage result reviewers see.
-fn script_result(answer: &Value, agent: &str) -> Result<Value, &'static str> {
-    let invalid = "The agent's script did not follow the expected structure";
-    let field = |value: &Value, key: &str, max: usize| -> Result<String, &'static str> {
+/// Checks the agent's answer and turns it into the stage result reviewers see. A broken rule is
+/// named by where it is and what is wrong, never with the text itself.
+fn script_result(answer: &Value, agent: &str) -> Result<Value, String> {
+    let field = |value: &Value, at: &str, key: &str, max: usize| -> Result<String, String> {
         let text = value
             .get(key)
             .and_then(Value::as_str)
-            .ok_or(invalid)?
+            .ok_or_else(|| format!("{at}{key} is missing or not text"))?
             .trim();
-        if text.chars().count() > max || text.contains('\0') {
-            return Err(invalid);
+        if text.chars().count() > max {
+            return Err(format!("{at}{key} is longer than {max} characters"));
+        }
+        if text.contains('\0') {
+            return Err(format!("{at}{key} contains a null character"));
         }
         Ok(text.to_owned())
     };
-    let summary = field(answer, "summary", 400)?;
+    let summary = field(answer, "", "summary", 400)?;
     let sections = answer
         .get("sections")
         .and_then(Value::as_array)
-        .ok_or(invalid)?;
+        .ok_or("sections is missing or not a list")?;
     if sections.is_empty() {
-        return Err(invalid);
+        return Err("sections is empty".into());
     }
     let mut markdown = String::new();
     let mut parsed = Vec::with_capacity(sections.len());
-    for section in sections {
-        let heading = field(section, "heading", 120)?;
-        let timing = field(section, "timing", 40)?;
-        let narration = field(section, "narration", 4000)?;
-        let idea = field(section, "idea", 1000)?;
-        if heading.is_empty() || narration.is_empty() {
-            return Err(invalid);
+    for (index, section) in sections.iter().enumerate() {
+        let at = format!("sections[{index}].");
+        let heading = field(section, &at, "heading", 120)?;
+        let timing = field(section, &at, "timing", 40)?;
+        let narration = field(section, &at, "narration", 4000)?;
+        let idea = field(section, &at, "idea", 1000)?;
+        for (key, text) in [("heading", &heading), ("narration", &narration)] {
+            if text.is_empty() {
+                return Err(format!("{at}{key} is empty"));
+            }
         }
         markdown.push_str(&format!("## {heading}"));
         if !timing.is_empty() {
@@ -100,6 +106,14 @@ fn script_result(answer: &Value, agent: &str) -> Result<Value, &'static str> {
         "kinds": crate::editing_guides::video_kinds(Some(answer)),
         "agent": agent,
     }))
+}
+
+/// The same request again, with the rule the last answer broke.
+fn repair_prompt(prompt: &str, broken: &str) -> String {
+    format!(
+        "{prompt}\n\nYour previous answer could not be used: {broken}. Answer again in full, \
+         keeping every field within the schema and its length limits."
+    )
 }
 
 /// Everything the agent may use, as data. Creator text is quoted so it cannot pose as instructions.
@@ -257,26 +271,41 @@ impl WorkspaceStore {
             Vec::new()
         };
         let prompt = script_prompt(snapshot, &footage, &clips, &earlier);
-        let answer = self.run_exploring_agent(
-            database,
-            crate::agent_logs::AgentLogScope {
-                workspace_id,
-                run_id: Some(run_id),
-                stage: "script",
-                attempt: Some(attempt),
-            },
-            provider,
-            &prompt,
-            &answer_schema(),
-            AGENT_TIMEOUT,
-            &[],
-            Default::default(),
-            || {
+        let ask = |prompt: &str| {
+            self.run_exploring_agent(
+                database,
+                crate::agent_logs::AgentLogScope {
+                    workspace_id,
+                    run_id: Some(run_id),
+                    stage: "script",
+                    attempt: Some(attempt),
+                },
+                provider,
+                prompt,
+                &answer_schema(),
+                AGENT_TIMEOUT,
+                &[],
+                Default::default(),
+                || {
+                    self.renew_generation_lease(workspace_id, run_id, attempt)?;
+                    Ok(())
+                },
+            )
+        };
+        let answer = ask(&prompt)?;
+        // One more turn when the answer breaks a rule, told which one, before the step fails.
+        let mut result = match script_result(&answer, &provider.id) {
+            Ok(result) => result,
+            Err(broken) => {
                 self.renew_generation_lease(workspace_id, run_id, attempt)?;
-                Ok(())
-            },
-        )?;
-        let mut result = script_result(&answer, &provider.id).map_err(io::Error::other)?;
+                let answer = ask(&repair_prompt(&prompt, &broken))?;
+                script_result(&answer, &provider.id).map_err(|broken| {
+                    io::Error::other(format!(
+                        "The agent's script did not follow the expected structure: {broken}"
+                    ))
+                })?
+            }
+        };
         if !untranscribed.is_empty() {
             result["footage_without_transcript"] = json!(untranscribed);
         }
@@ -393,7 +422,29 @@ mod tests {
         let mut missing = answer();
         missing["sections"][1]["narration"] = json!("  ");
         assert!(script_result(&missing, "codex").is_err());
-        assert!(script_result(&json!({"summary": "hi"}), "codex").is_err());
+        assert_eq!(
+            script_result(&json!({"summary": "hi"}), "codex").unwrap_err(),
+            "sections is missing or not a list"
+        );
+        assert_eq!(
+            script_result(&long, "codex").unwrap_err(),
+            "sections[0].heading is longer than 120 characters"
+        );
+        assert_eq!(
+            script_result(&missing, "codex").unwrap_err(),
+            "sections[1].narration is empty"
+        );
+        let mut summary = answer();
+        summary["summary"] = json!("x".repeat(401));
+        assert_eq!(
+            script_result(&summary, "codex").unwrap_err(),
+            "summary is longer than 400 characters"
+        );
+        assert!(
+            repair_prompt("Draft it.", "summary is empty").starts_with(
+                "Draft it.\n\nYour previous answer could not be used: summary is empty."
+            )
+        );
     }
 
     #[test]
