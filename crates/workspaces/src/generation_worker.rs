@@ -47,6 +47,13 @@ pub enum RunControl {
     Stop,
 }
 
+/// What a failure report carries beyond the run's detail: the error underneath it, and the
+/// error at its bottom, which groups the report with others that failed the same way.
+struct FailureReport<'a> {
+    cause: Option<&'a str>,
+    root: Option<&'a str>,
+}
+
 impl WorkspaceStore {
     pub fn claim_generation(&self, workspace_id: i64) -> rusqlite::Result<Option<GenerationClaim>> {
         self.use_render_memory();
@@ -181,8 +188,10 @@ impl WorkspaceStore {
             run_id,
             attempt,
             &detail,
-            Some(&cause),
-            Some(&root),
+            Some(FailureReport {
+                cause: Some(&cause),
+                root: Some(&root),
+            }),
         )?;
         if crate::render_memory::is_out_of_memory(error) {
             self.record_out_of_memory(run_id)?;
@@ -200,19 +209,35 @@ impl WorkspaceStore {
         detail: &str,
         cause: Option<&str>,
     ) -> rusqlite::Result<GenerationRun> {
-        self.fail_generation_reporting(workspace_id, run_id, attempt, detail, cause, None)
+        self.fail_generation_reporting(
+            workspace_id,
+            run_id,
+            attempt,
+            detail,
+            Some(FailureReport { cause, root: None }),
+        )
     }
 
-    /// [`Self::fail_generation_because`] with the root cause, the error at the bottom of
-    /// `cause`, which groups the report with others that failed the same way.
+    /// Fails the run with `detail` for the creator, who can fix what stopped it (such as signing
+    /// the agent in), so nothing is reported.
+    pub(crate) fn fail_generation_for_creator(
+        &self,
+        workspace_id: i64,
+        run_id: i64,
+        attempt: i64,
+        detail: &str,
+    ) -> rusqlite::Result<GenerationRun> {
+        self.fail_generation_reporting(workspace_id, run_id, attempt, detail, None)
+    }
+
+    /// Fails the run with `detail` and sends `report`, or nothing when the creator can fix it.
     fn fail_generation_reporting(
         &self,
         workspace_id: i64,
         run_id: i64,
         attempt: i64,
         detail: &str,
-        cause: Option<&str>,
-        root: Option<&str>,
+        report: Option<FailureReport<'_>>,
     ) -> rusqlite::Result<GenerationRun> {
         let detail = detail.trim();
         if detail.is_empty() || detail.len() > 2000 || detail.contains('\0') {
@@ -246,17 +271,19 @@ impl WorkspaceStore {
         )?;
         tx.commit()?;
         let attempt_text = attempt.to_string();
-        crate::report_failure_with(
-            "generation",
-            &detail,
-            &[
-                ("stage", stage.as_deref().unwrap_or_default()),
-                ("agent", agent.as_deref().unwrap_or_default()),
-                ("attempt", &attempt_text),
-                ("cause", cause.unwrap_or_default()),
-                ("root", root.unwrap_or_default()),
-            ],
-        );
+        if let Some(FailureReport { cause, root }) = report {
+            crate::report_failure_with(
+                "generation",
+                &detail,
+                &[
+                    ("stage", stage.as_deref().unwrap_or_default()),
+                    ("agent", agent.as_deref().unwrap_or_default()),
+                    ("attempt", &attempt_text),
+                    ("cause", cause.unwrap_or_default()),
+                    ("root", root.unwrap_or_default()),
+                ],
+            );
+        }
         self.queue_generation_failed_hooks(workspace_id, run_id, attempt, detail);
         Ok(run)
     }
@@ -547,6 +574,42 @@ mod tests {
             .map(|event| event.kind)
             .collect();
         assert_eq!(kinds, ["submitted", "claimed", "transition"]);
+    }
+
+    #[test]
+    fn a_failure_the_creator_can_fix_still_fails_the_run_with_its_detail() {
+        let mut store = WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                DraftSettings {
+                    title: "Demo".into(),
+                    intent: "Brief".into(),
+                    profile_id: None,
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "request", &RunOptions::default())
+            .unwrap();
+        let claim = store.claim_generation(workspace).unwrap().unwrap();
+        let reason = crate::agent_run::AgentRunError::NeedsCreator(
+            crate::plugin_catalog::CreatorReason::SignedOut,
+        )
+        .to_string();
+        let failed = store
+            .fail_generation_for_creator(workspace, run.id, claim.attempt, &reason)
+            .unwrap();
+        assert_eq!(failed.state, "failed");
+        let last = store
+            .generation_activity(workspace, run.id)
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(last.detail.as_deref(), Some(reason.as_str()));
+        assert!(reason.starts_with("The agent isn't signed in"));
     }
 
     #[test]

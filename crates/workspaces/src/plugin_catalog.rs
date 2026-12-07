@@ -11,8 +11,8 @@ use crate::{
     OrReport, PluginCode, PluginPackageInfo, PluginSetting, RegistryReleaseSource, WorkspaceStore,
 };
 
-pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 18] = [
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 19] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
 ];
 
 pub const MAX_PLUGIN_MANIFEST_BYTES: usize = 64 * 1024;
@@ -674,6 +674,55 @@ pub(crate) struct StructuredResult {
     pub pointer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_pointer: Option<String>,
+    /// Schema 19: where the agent's own message is when `error_pointer` says it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_message_pointer: Option<String>,
+    /// Schema 19: messages that mean the creator can fix the failure, such as signing in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub creator_errors: Vec<CreatorError>,
+}
+
+/// A failure message the creator can act on: when the agent's message contains `contains`
+/// (ignoring case), the run says what to do instead of reporting a failure.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CreatorError {
+    pub contains: String,
+    pub reason: CreatorReason,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CreatorReason {
+    SignedOut,
+    UsageLimit,
+    Offline,
+}
+
+impl StructuredRun {
+    /// The schema-19 fields: a message pointer needs `errorPointer` and a document on standard
+    /// output; each phrase is short plain text.
+    fn valid_result_messages(&self, schema_version: u32) -> bool {
+        let result = &self.result;
+        let declared = result.error_message_pointer.is_some() || !result.creator_errors.is_empty();
+        !declared
+            || schema_version >= 19
+                && result.error_pointer.is_some()
+                && result.source != StructuredSource::OutputFile
+                && result
+                    .error_message_pointer
+                    .as_deref()
+                    .is_some_and(|value| {
+                        value.len() <= 128
+                            && value.starts_with('/')
+                            && value.split('/').skip(1).all(|part| !part.is_empty())
+                    })
+                && result.creator_errors.len() <= 16
+                && result.creator_errors.iter().all(|error| {
+                    (3..=200).contains(&error.contains.chars().count())
+                        && !error.contains.chars().any(char::is_control)
+                })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -964,6 +1013,7 @@ impl PluginManifest {
                 || provider.cli.structured_run.as_ref().is_some_and(|run| {
                     manifest.schema_version < 7
                         || !run.valid()
+                        || !run.valid_result_messages(manifest.schema_version)
                         || run.image_input.is_some() && manifest.schema_version < 13
                         || !run.valid_conditions(&manifest)
                 })
@@ -1421,6 +1471,66 @@ mod connect_tests {
         ];
         for change in broken {
             assert!(manifest(18, change).is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+mod result_message_tests {
+    use super::*;
+
+    fn manifest(
+        schema: u32,
+        change: impl FnOnce(&mut serde_json::Value),
+    ) -> Result<PluginManifest, Box<dyn Error>> {
+        let mut value = serde_json::json!({
+            "schemaVersion": schema, "id": "example-agent", "name": "Example agent",
+            "description": "An agent provider.",
+            "capabilities": {"agents": {"name": "Agent", "description": "Runs editing stages."}},
+            "agentProvider": {"label": "Example", "setupUrl": "https://example.com/setup",
+                "cli": {"executable": "example", "authStatusArgs": ["auth", "status"],
+                    "structuredRun": {"args": ["--print", "--schema", "{schema}"],
+                        "result": {"source": "stdoutLastLine", "pointer": "/structured_output",
+                            "errorPointer": "/is_error", "errorMessagePointer": "/result",
+                            "creatorErrors": [{"contains": "Not logged in", "reason": "signedOut"}]}}}}
+        });
+        change(&mut value["agentProvider"]["cli"]["structuredRun"]["result"]);
+        PluginManifest::parse(value.to_string().as_bytes())
+    }
+
+    #[test]
+    fn failure_messages_need_schema_nineteen_and_an_error_pointer() {
+        let parsed = manifest(19, |_| {}).expect("valid failure messages");
+        let run = parsed.agent_provider.unwrap().cli.structured_run.unwrap();
+        assert_eq!(
+            run.result.creator_errors[0].reason,
+            CreatorReason::SignedOut
+        );
+        assert!(manifest(18, |_| {}).is_err());
+        assert!(
+            manifest(18, |result| {
+                result
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("errorMessagePointer");
+                result.as_object_mut().unwrap().remove("creatorErrors");
+            })
+            .is_ok()
+        );
+        let broken: [fn(&mut serde_json::Value); 6] = [
+            |r| {
+                r.as_object_mut().unwrap().remove("errorPointer");
+            },
+            |r| {
+                r.as_object_mut().unwrap().remove("errorMessagePointer");
+            },
+            |r| r["errorMessagePointer"] = "result".into(),
+            |r| r["creatorErrors"][0]["contains"] = "no".into(),
+            |r| r["creatorErrors"][0]["contains"] = "line\nbreak".into(),
+            |r| r["creatorErrors"][0]["reason"] = "bug".into(),
+        ];
+        for change in broken {
+            assert!(manifest(19, change).is_err());
         }
     }
 }

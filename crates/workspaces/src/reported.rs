@@ -163,6 +163,8 @@ pub fn agent_failure(code: &'static str, error: &(dyn Error + 'static)) -> &'sta
         .find_map(|error| error.downcast_ref::<AgentRunError>());
     let answer = match agent {
         Some(AgentRunError::Unavailable) => return "agent_unavailable",
+        // The creator can fix it, such as by signing the agent in: not a failure to report.
+        Some(AgentRunError::NeedsCreator(_)) => return "agent_failed",
         Some(AgentRunError::TimedOut) => "agent_timed_out",
         Some(_) => "agent_failed",
         None => code,
