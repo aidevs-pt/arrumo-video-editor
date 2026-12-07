@@ -74,6 +74,34 @@ pub async fn preview_pending_supplemental(
 }
 
 #[tauri::command]
+pub fn pending_media_requests(
+    workspace_id: i64,
+    store: State<'_, crate::Store>,
+) -> Result<Vec<arrumo_workspaces::MediaRequest>, &'static str> {
+    store
+        .lock()
+        .map_err(store_unavailable)?
+        .pending_media_requests(workspace_id)
+        .or_report("media_request_failed")
+}
+
+#[tauri::command]
+pub fn answer_media_request(
+    workspace_id: i64,
+    run_id: i64,
+    request_id: i64,
+    answer: arrumo_workspaces::MediaAnswer,
+    stop_asking: bool,
+    store: State<'_, crate::Store>,
+) -> Result<(), &'static str> {
+    store
+        .lock()
+        .map_err(store_unavailable)?
+        .answer_media_request(workspace_id, run_id, request_id, answer, stop_asking)
+        .or_report("media_request_failed")
+}
+
+#[tauri::command]
 pub async fn review_supplemental_items(
     workspace_id: i64,
     run_id: i64,

@@ -7,7 +7,11 @@ use std::{collections::BTreeMap, error::Error, io, path::Path};
 
 use serde_json::{Value, json};
 
-use crate::{AgentPlugin, WorkspaceStore, audio_generation::AudioKind};
+use crate::{
+    AgentPlugin, WorkspaceStore,
+    audio_generation::AudioKind,
+    media_requests::{Counted, MediaChoice, MediaDecision},
+};
 
 const MAX_PROMPT: usize = 1200;
 
@@ -21,15 +25,18 @@ pub(crate) struct Orderable {
     pub animations: bool,
     /// The run's aspect ratio, for images.
     pub aspect_ratio: &'static str,
-    /// How many pieces one order may make, and how many of them clips (the app's limits).
+    /// How many pieces one order usually makes, and how many of them clips (the app's amounts).
     pub max_media: usize,
     pub max_clips: usize,
+    /// What happens above those amounts.
+    pub choice: MediaChoice,
 }
 
 impl Orderable {
     pub(crate) fn kinds(&self) -> Vec<&'static str> {
         let mut kinds = Vec::new();
-        if self.max_media == 0 {
+        let capped = self.choice == MediaChoice::Usual;
+        if self.choice == MediaChoice::None || (capped && self.max_media == 0) {
             return kinds;
         }
         if self.music {
@@ -41,13 +48,41 @@ impl Orderable {
         if !self.image_order.is_empty() {
             kinds.push("image");
         }
-        if self.clips.is_some() && self.max_clips > 0 {
+        if self.clips.is_some() && (!capped || self.max_clips > 0) {
             kinds.push("clip");
         }
         if self.animations {
             kinds.push("animation");
         }
         kinds
+    }
+
+    pub(crate) fn usual(&self) -> (usize, usize) {
+        (self.max_media, self.max_clips)
+    }
+
+    /// The most orders the agent's answer may hold: only a choice of the usual amounts caps it.
+    pub(crate) fn max_items(&self) -> Option<usize> {
+        (self.choice == MediaChoice::Usual).then_some(self.max_media)
+    }
+
+    /// How much the agent may order, for its prompt.
+    pub(crate) fn amount_guide(&self) -> String {
+        let (pieces, clips) = self.usual();
+        match self.choice {
+            MediaChoice::Usual | MediaChoice::None => {
+                format!("Order at most {pieces} pieces, of which at most {clips} clips.")
+            }
+            MediaChoice::Ask => format!(
+                "The creator usually allows {pieces} pieces, of which {clips} clips. Order more only \
+                 when the video needs it: anything above either amount waits for the creator's \
+                 approval, and they may keep only the first pieces, so list orders from most to \
+                 least important."
+            ),
+            MediaChoice::All => "There is no set amount: order what the video needs, from most to \
+                 least important."
+                .to_owned(),
+        }
     }
 }
 
@@ -60,15 +95,14 @@ pub(crate) struct RevisionMedia {
     pub problem: Option<String>,
 }
 
-fn order_schema(kinds: &[&str], max_media: usize) -> Value {
-    json!({
+fn order_schema(kinds: &[&str], max_items: Option<usize>) -> Value {
+    let mut schema = json!({
         "type": "object",
         "additionalProperties": false,
         "required": ["orders"],
         "properties": {
             "orders": {
                 "type": "array",
-                "maxItems": max_media,
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -83,7 +117,11 @@ fn order_schema(kinds: &[&str], max_media: usize) -> Value {
                 }
             }
         }
-    })
+    });
+    if let Some(max_items) = max_items {
+        schema["properties"]["orders"]["maxItems"] = json!(max_items);
+    }
+    schema
 }
 
 /// How the agent describes each kind it can order, one line per kind.
@@ -151,12 +189,11 @@ fn order_prompt(
          yourself with tools or commands; voice-over is not ordered here, it is written in the edit.\n\
          Give each order a short name the creator will recognise, a prompt for the provider in \
          English, and its use: where and why it goes in the video.\n\
-         Order at most {max_media} pieces, of which at most {max_clips} clips.\n\
+         {amount}\n\
          {footage}Kinds you can order:\n{}\n\nBRIEF (JSON):\n{}",
         kind_guide(orderable, true),
         serde_json::to_string_pretty(&brief).unwrap_or_default(),
-        max_media = orderable.max_media,
-        max_clips = orderable.max_clips,
+        amount = orderable.amount_guide(),
         footage = if footage {
             "This video is cut from recorded footage: an image or clip appears in it only inside an \
              animation, so order an animation that shows it along with any image or clip.\n"
@@ -225,6 +262,7 @@ impl WorkspaceStore {
             aspect_ratio: crate::asset_plan::run_aspect_ratio(snapshot),
             max_media: limits.max_media as usize,
             max_clips: limits.max_clips as usize,
+            choice: MediaChoice::for_run(snapshot, limits.mode),
         })
     }
 
@@ -281,81 +319,70 @@ impl WorkspaceStore {
         if let Some(saved) = self.saved_revision_media(workspace_id, run_id, round)? {
             return Ok(saved);
         }
-        let footage = snapshot["draft"]["source_ids"]
-            .as_array()
-            .is_some_and(|ids| !ids.is_empty());
-        let prompt = order_prompt(
-            snapshot,
-            &review,
-            &self.library_overview(database, workspace_id)?,
-            &orderable,
-            footage,
-        );
-        let answer = match self.run_logged_agent(
-            crate::agent_logs::AgentLogScope {
-                workspace_id,
-                run_id: Some(run_id),
-                stage: "preview",
-                attempt: Some(attempt),
+        let answer = match self.take_asked_answer(
+            workspace_id,
+            run_id,
+            attempt,
+            "revision_orders",
+            round,
+        )? {
+            Some(answer) => answer,
+            None => match self.ask_for_revision_orders(
+                database,
+                (workspace_id, run_id, attempt),
+                snapshot,
+                provider,
+                (&review, &orderable, &kinds),
+            )? {
+                Ok(answer) => answer,
+                Err(problem) => return Ok(problem),
             },
-            provider,
-            &prompt,
-            &order_schema(&kinds, orderable.max_media),
-            crate::script_stage::AGENT_TIMEOUT,
-            || {
-                self.renew_generation_lease(workspace_id, run_id, attempt)
-                    .map(|_| ())
-                    .map_err(Into::into)
-            },
+        };
+        let orders = answer["orders"].as_array().cloned().unwrap_or_default();
+        let counted = Counted::of(&orders, &kinds);
+        let autopilot = snapshot["options"]["autopilot"].as_bool().unwrap_or(false);
+        let limit = match crate::media_requests::decide(
+            orderable.choice,
+            &counted,
+            orderable.usual(),
+            autopilot,
         ) {
-            Ok(answer) => answer,
-            // The revision goes on with the library as it is.
-            Err(error) => {
-                crate::report_failure_with(
-                    "revision_media",
-                    &"The agent could not order media for a revision",
-                    &[("cause", &crate::error_chain(&error))],
-                );
-                return Ok(RevisionMedia {
-                    problem: Some(
-                        "I could not order the new media the notes asked for, so this version uses the library as it is."
-                            .into(),
-                    ),
-                    ..RevisionMedia::default()
-                });
+            MediaDecision::Ask => {
+                self.save_order(
+                    workspace_id,
+                    run_id,
+                    attempt,
+                    "revision_orders",
+                    round,
+                    &answer,
+                )?;
+                self.ask_about_media(
+                    (workspace_id, run_id, attempt),
+                    "preview",
+                    &counted,
+                    orderable.usual(),
+                )?;
+                unreachable!("asking always stops the step")
             }
+            MediaDecision::All => None,
+            MediaDecision::Usual { .. } => Some(orderable.usual()),
         };
         let profile = snapshot["profile"]["id"].as_i64();
         let title = snapshot["draft"]["title"].as_str().unwrap_or_default();
         let mut media = RevisionMedia::default();
         let mut failed = Vec::new();
-        let orders = answer["orders"].as_array().cloned().unwrap_or_default();
         // Pictures and clips first, so an animation ordered with them can use them.
         let rank = |kind: &str| match kind {
             "image" | "clip" => 0,
             "animation" => 2,
             _ => 1,
         };
-        let mut orders: Vec<&Value> = orders
-            .iter()
-            .take(orderable.max_media)
-            .filter(|order| kinds.contains(&order["kind"].as_str().unwrap_or_default()))
-            .collect();
+        let mut orders = crate::media_requests::within(&orders, &kinds, limit);
         orders.sort_by_key(|order| rank(order["kind"].as_str().unwrap_or_default()));
-        let mut clips = 0;
         for order in orders {
-            if order["kind"] == "clip" {
-                if clips == orderable.max_clips {
-                    continue;
-                }
-                clips += 1;
-            }
             let text = |key: &str| order[key].as_str().unwrap_or_default().trim().to_owned();
             let (kind, name, prompt, use_) =
                 (text("kind"), text("name"), text("prompt"), text("use"));
-            if prompt.is_empty() {
-                continue;
-            }
             let seconds = order["seconds"].as_u64().unwrap_or(0) as f64;
             let notes = format!("Generated for the video {title}: {use_}");
             let keeper =
@@ -396,8 +423,76 @@ impl WorkspaceStore {
                 failed.join(", ")
             ));
         }
+        if limit.is_some() && counted.above(orderable.max_media, orderable.max_clips) {
+            let kept = format!(
+                "I kept to the usual amount of new media: {} of the {} pieces I wanted.",
+                orderable.max_media.min(counted.pieces),
+                counted.pieces
+            );
+            media.problem = Some(match media.problem.take() {
+                Some(problem) => format!("{problem} {kept}"),
+                None => kept,
+            });
+        }
         self.save_revision_media(workspace_id, run_id, attempt, round, &media)?;
         Ok(media)
+    }
+
+    /// The agent's orders for a revision, or what to tell the creator when it could not order.
+    fn ask_for_revision_orders(
+        &self,
+        database: &Path,
+        (workspace_id, run_id, attempt): (i64, i64, i64),
+        snapshot: &Value,
+        provider: &AgentPlugin,
+        (review, orderable, kinds): (&Value, &Orderable, &[&str]),
+    ) -> Result<Result<Value, RevisionMedia>, Box<dyn Error>> {
+        let footage = snapshot["draft"]["source_ids"]
+            .as_array()
+            .is_some_and(|ids| !ids.is_empty());
+        let prompt = order_prompt(
+            snapshot,
+            review,
+            &self.library_overview(database, workspace_id)?,
+            orderable,
+            footage,
+        );
+        Ok(
+            match self.run_logged_agent(
+                crate::agent_logs::AgentLogScope {
+                    workspace_id,
+                    run_id: Some(run_id),
+                    stage: "preview",
+                    attempt: Some(attempt),
+                },
+                provider,
+                &prompt,
+                &order_schema(kinds, orderable.max_items()),
+                crate::script_stage::AGENT_TIMEOUT,
+                || {
+                    self.renew_generation_lease(workspace_id, run_id, attempt)
+                        .map(|_| ())
+                        .map_err(Into::into)
+                },
+            ) {
+                Ok(answer) => Ok(answer),
+                // The revision goes on with the library as it is.
+                Err(error) => {
+                    crate::report_failure_with(
+                        "revision_media",
+                        &"The agent could not order media for a revision",
+                        &[("cause", &crate::error_chain(&error))],
+                    );
+                    Err(RevisionMedia {
+                    problem: Some(
+                        "I could not order the new media the notes asked for, so this version uses the library as it is."
+                            .into(),
+                    ),
+                    ..RevisionMedia::default()
+                })
+                }
+            },
+        )
     }
 
     /// What this revision already ordered, kept in the run's checkpoint so a retry of the same
@@ -447,6 +542,25 @@ impl WorkspaceStore {
             .map(|checkpoint| checkpoint[slot].clone())
             .filter(|saved| saved["round"].as_u64() == Some(round as u64));
         Ok(saved.and_then(|saved| serde_json::from_value(saved["media"].clone()).ok()))
+    }
+
+    /// The agent's answer a step kept when it asked about media, used once: the step that
+    /// follows the creator's answer goes on from it, and a later retry asks the agent again.
+    pub(crate) fn take_asked_answer(
+        &self,
+        workspace_id: i64,
+        run_id: i64,
+        attempt: i64,
+        slot: &str,
+        round: usize,
+    ) -> Result<Option<Value>, Box<dyn Error>> {
+        let saved = self
+            .saved_order::<Value>(workspace_id, run_id, slot, round)?
+            .filter(|answer| !answer.is_null());
+        if saved.is_some() {
+            self.save_order(workspace_id, run_id, attempt, slot, round, &Value::Null)?;
+        }
+        Ok(saved)
     }
 
     /// Keeps what a step ordered in the run's checkpoint, beside anything else saved there.
@@ -599,6 +713,46 @@ mod tests {
     }
 
     #[test]
+    fn the_answer_kept_for_a_media_question_is_used_once() {
+        let mut store = WorkspaceStore::open(":memory:").unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                crate::DraftSettings {
+                    title: "Launch".into(),
+                    intent: "Demo".into(),
+                    profile_id: None,
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &crate::RunOptions::default())
+            .unwrap();
+        let claim = store.claim_generation(workspace).unwrap().unwrap();
+        let answer = json!({"orders": [{"kind": "music", "prompt": "calm"}]});
+        store
+            .save_order(
+                workspace,
+                run.id,
+                claim.attempt,
+                "revision_orders",
+                2,
+                &answer,
+            )
+            .unwrap();
+        let take = |round| {
+            store
+                .take_asked_answer(workspace, run.id, claim.attempt, "revision_orders", round)
+                .unwrap()
+        };
+        assert_eq!(take(1), None, "another round's answer is not this one's");
+        assert_eq!(take(2), Some(answer));
+        assert_eq!(take(2), None, "a later retry asks the agent again");
+    }
+
+    #[test]
     fn a_retry_reuses_what_the_revision_already_ordered() {
         let mut store = WorkspaceStore::open(":memory:").unwrap();
         let workspace = store.create("Studio").unwrap().id;
@@ -673,17 +827,25 @@ mod tests {
             max_clips: 6,
             ..Orderable::default()
         };
+        let with = |max_media, choice| Orderable {
+            max_media,
+            choice,
+            ..audio.clone()
+        };
         assert!(
-            Orderable {
-                max_media: 0,
-                ..audio.clone()
-            }
-            .kinds()
-            .is_empty(),
-            "a limit of 0 orders nothing"
+            with(0, MediaChoice::Usual).kinds().is_empty(),
+            "keeping to an amount of 0 orders nothing"
+        );
+        assert!(with(12, MediaChoice::None).kinds().is_empty());
+        assert_eq!(
+            with(0, MediaChoice::Ask).kinds().len(),
+            3,
+            "an amount of 0 still lets the agent ask"
         );
         assert_eq!(audio.kinds(), ["music", "soundEffect", "animation"]);
-        let schema = order_schema(&audio.kinds(), 12);
+        assert!(order_schema(&audio.kinds(), None)["properties"]["orders"]["maxItems"].is_null());
+        let schema = order_schema(&audio.kinds(), Some(12));
+        assert_eq!(schema["properties"]["orders"]["maxItems"], json!(12));
         assert_eq!(
             schema["properties"]["orders"]["items"]["properties"]["kind"]["enum"],
             json!(["music", "soundEffect", "animation"])
@@ -698,6 +860,15 @@ mod tests {
         assert!(prompt.contains("- music:") && prompt.contains("- soundEffect:"));
         assert!(!prompt.contains("- image:") && !prompt.contains("- clip:"));
         assert!(prompt.contains("Never make media yourself"));
+        assert!(prompt.contains("waits for the creator's approval"));
+        let usual = order_prompt(
+            &json!({}),
+            &json!({"notes": "x"}),
+            &json!({}),
+            &with(12, MediaChoice::Usual),
+            false,
+        );
+        assert!(usual.contains("Order at most 12 pieces, of which at most 6 clips."));
     }
 
     #[test]

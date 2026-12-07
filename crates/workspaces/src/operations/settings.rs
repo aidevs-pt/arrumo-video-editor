@@ -50,6 +50,8 @@ struct PreviewInput {
 struct MediaLimitsInput {
     max_media: Option<u32>,
     max_clips: Option<u32>,
+    #[serde(default)]
+    mode: Option<crate::MediaOrderMode>,
 }
 
 #[derive(Deserialize)]
@@ -158,13 +160,14 @@ pub(super) fn definitions() -> [Value; 28] {
                 "maxEdge": {"type": ["integer", "null"], "minimum": 144, "maximum": 2160}
             }, "required": ["maxEdge"], "additionalProperties": false},
             "annotations": {"idempotentHint": true}}),
-        json!({"name": "get_media_order_limits", "description": "Read how much new media one asset plan or preview revision may order from providers: pieces of any kind, and how many of them may be video clips.",
+        json!({"name": "get_media_order_limits", "description": "Read how much new media one asset plan or preview revision usually orders from providers (pieces of any kind, and how many of them video clips) and what happens above that (mode: ask, make_all or none).",
             "inputSchema": {"type": "object", "additionalProperties": false},
             "annotations": {"readOnlyHint": true}}),
-        json!({"name": "set_media_order_limits", "description": "Set the app-wide limits on new media one asset plan or preview revision may order. Each piece costs provider credits. Pass null to restore a default (12 pieces, 6 clips). Clips may not exceed pieces.",
+        json!({"name": "set_media_order_limits", "description": "Set the app-wide usual amounts of new media one asset plan or preview revision orders. Each piece costs provider credits. Pass null to restore a default (12 pieces, 6 clips). Clips may not exceed pieces. mode chooses what happens above them: ask (the run waits for an answer), make_all, or none (order no new media); omit it to keep the current mode.",
             "inputSchema": {"type": "object", "properties": {
                 "maxMedia": {"type": ["integer", "null"], "minimum": 0, "maximum": u32::MAX},
-                "maxClips": {"type": ["integer", "null"], "minimum": 0, "maximum": u32::MAX}
+                "maxClips": {"type": ["integer", "null"], "minimum": 0, "maximum": u32::MAX},
+                "mode": {"enum": ["ask", "make_all", "none"]}
             }, "required": ["maxMedia", "maxClips"], "additionalProperties": false},
             "annotations": {"idempotentHint": true}}),
         json!({"name": "get_storage_settings", "description": "Read whether the clips uploaded for a video are deleted once it is finished (deleteUsedFootage). Clips another draft, an open video or an animation still uses always stay.",
@@ -293,6 +296,10 @@ pub(super) fn call(
         "set_media_order_limits" => parse(arguments).and_then(|args: MediaLimitsInput| {
             store
                 .set_media_order_limits(args.max_media, args.max_clips)
+                .and_then(|limits| match args.mode {
+                    Some(mode) => store.set_media_order_mode(mode),
+                    None => Ok(limits),
+                })
                 .map(|limits| json!({"limits": limits}))
                 .or_report("Could not save the limits. Use 0 or more, with clips no more than pieces")
         }),

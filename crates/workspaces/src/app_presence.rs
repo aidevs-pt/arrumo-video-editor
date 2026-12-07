@@ -25,6 +25,7 @@ pub(crate) const NEEDS_THE_APP: &[&str] = &[
     "review_production_result",
     "review_preview_formats",
     "review_supplemental_items",
+    "answer_media_request",
     "queue_plugin_action_job",
     "get_generation_run",
     "get_production_progress",

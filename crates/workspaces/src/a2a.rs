@@ -366,7 +366,10 @@ fn review_task(
     }
     if !matches!(
         data.operation.as_str(),
-        "review_production_result" | "review_supplemental_items" | "review_preview_formats"
+        "review_production_result"
+            | "review_supplemental_items"
+            | "review_preview_formats"
+            | "answer_media_request"
     ) {
         return Err((-32004, "Task messages support review decisions"));
     }
@@ -461,5 +464,104 @@ mod tests {
         let rejected = dispatch(&mut store, database, Some("0.3"), request);
         assert_eq!(rejected["id"], "fixture");
         assert_eq!(rejected["error"]["code"], -32009);
+    }
+    #[test]
+    fn a_media_question_is_read_and_answered_like_a_review() {
+        let database = Path::new(":memory:");
+        let mut store = WorkspaceStore::open(database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let draft = store
+            .create_video_draft(
+                workspace,
+                crate::DraftSettings {
+                    title: "Harbour".into(),
+                    intent: "A day at the harbour".into(),
+                    profile_id: None,
+                    source_ids: vec![],
+                },
+            )
+            .unwrap();
+        let run = store
+            .enqueue_video_draft(workspace, draft.id, "key", &crate::RunOptions::default())
+            .unwrap();
+        let claim = store.claim_generation(workspace).unwrap().unwrap();
+        let wanted = crate::media_requests::Counted {
+            pieces: 15,
+            clips: 2,
+            kinds: [("image".to_owned(), 15)].into(),
+        };
+        assert!(
+            store
+                .ask_about_media(
+                    (workspace, run.id, claim.attempt),
+                    "assets",
+                    &wanted,
+                    (12, 6)
+                )
+                .is_err()
+        );
+
+        // The shared operations tell an agent what the run waits on.
+        let call = |store: &mut WorkspaceStore, name: &str, arguments: Value| {
+            crate::operations::invoke(
+                store,
+                database,
+                name,
+                arguments.as_object().unwrap().clone(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let waiting = call(
+            &mut store,
+            "wait_for_run",
+            json!({"workspaceId": workspace, "runId": run.id, "timeoutSeconds": 1}),
+        );
+        assert!(
+            waiting["next"]
+                .as_str()
+                .unwrap()
+                .contains("get_media_request")
+        );
+        let read = call(
+            &mut store,
+            "get_media_request",
+            json!({"workspaceId": workspace, "runId": run.id}),
+        );
+        assert_eq!(read["request"]["pieces"], 15);
+        let request_id = read["request"]["id"].as_i64().unwrap();
+
+        // Over A2A the task carries the question and takes the answer as a task message.
+        let task_id = format!("generation-{workspace}-{}", run.id);
+        let get =
+            json!({"jsonrpc": "2.0", "id": "get", "method": "GetTask", "params": {"id": task_id}});
+        let task = dispatch(
+            &mut store,
+            database,
+            Some("1.0"),
+            get.to_string().as_bytes(),
+        );
+        let data = &task["result"]["status"]["message"]["parts"][0]["data"];
+        assert_eq!(
+            task["result"]["status"]["state"],
+            "TASK_STATE_INPUT_REQUIRED"
+        );
+        assert_eq!(data["mediaRequest"]["id"], request_id);
+        let answer = json!({"jsonrpc": "2.0", "id": "answer", "method": "SendMessage", "params": {"message": {
+            "messageId": "answer", "role": "ROLE_USER", "taskId": task_id,
+            "parts": [{"data": {"operation": "answer_media_request",
+                "arguments": {"requestId": request_id, "answer": "usual"}}}]}}});
+        let reply = dispatch(
+            &mut store,
+            database,
+            Some("1.0"),
+            answer.to_string().as_bytes(),
+        );
+        assert_eq!(
+            reply["result"]["task"]["status"]["state"],
+            "TASK_STATE_SUBMITTED"
+        );
+        let answered = store.generation_run(workspace, run.id).unwrap().unwrap();
+        assert_eq!(answered.snapshot["options"]["media_orders"], "usual");
     }
 }
