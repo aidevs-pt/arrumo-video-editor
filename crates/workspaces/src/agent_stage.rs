@@ -132,13 +132,24 @@ impl WorkspaceStore {
                     .unwrap_or_else(|| fallback.to_owned());
                 let cause = crate::error_chain(&*error);
                 eprintln!("Arrumo: the {stage} step of run {run_id} failed: {reason}\n{cause}");
-                match self.fail_generation_because(
-                    workspace_id,
-                    run_id,
-                    attempt,
-                    &reason,
-                    (cause != reason).then_some(cause.as_str()),
-                ) {
+                let for_creator = crate::quiet_process::error_sources(&*error).any(|error| {
+                    matches!(
+                        error.downcast_ref::<AgentRunError>(),
+                        Some(AgentRunError::NeedsCreator(_))
+                    )
+                });
+                let failed = if for_creator {
+                    self.fail_generation_for_creator(workspace_id, run_id, attempt, &reason)
+                } else {
+                    self.fail_generation_because(
+                        workspace_id,
+                        run_id,
+                        attempt,
+                        &reason,
+                        (cause != reason).then_some(cause.as_str()),
+                    )
+                };
+                match failed {
                     Ok(_) if crate::render_memory::is_out_of_memory(&*error) => {
                         self.record_out_of_memory(run_id)?;
                         Err(crate::Handled::new(&*error).into())

@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::{
     AgentPlugin,
     agent_cli::find_agent_cli,
-    plugin_catalog::{StructuredRun, StructuredSource},
+    plugin_catalog::{CreatorReason, StructuredRun, StructuredSource},
     poisoned,
 };
 
@@ -41,6 +41,9 @@ pub enum AgentRunError {
     Broke(&'static str, RunCause),
     /// The agent exited with an error; the cause holds the error lines it printed.
     Exited(RunCause),
+    /// The agent said why it stopped, and the creator can fix it, such as by signing in. Shown
+    /// to the creator, never reported.
+    NeedsCreator(CreatorReason),
 }
 
 /// What made an agent run break, kept for crash reports. Runs compare equal whatever the cause.
@@ -70,6 +73,15 @@ impl fmt::Display for AgentRunError {
             Self::TimedOut => "The agent did not answer in time",
             Self::Failed(reason) | Self::Broke(reason, _) => reason,
             Self::Exited(_) => EXITED,
+            Self::NeedsCreator(CreatorReason::SignedOut) => {
+                "The agent isn't signed in. Sign in to it, then retry"
+            }
+            Self::NeedsCreator(CreatorReason::UsageLimit) => {
+                "The agent reached its usage limit. Retry once it resets"
+            }
+            Self::NeedsCreator(CreatorReason::Offline) => {
+                "The agent couldn't reach its service. Check the connection, then retry"
+            }
         })
     }
 }
@@ -231,7 +243,7 @@ pub(crate) fn run_structured_session(
         }
     }
 
-    run_agent_process(
+    if let Err(error) = run_agent_process(
         executable,
         args,
         work_folder.unwrap_or(directory.path()),
@@ -239,7 +251,9 @@ pub(crate) fn run_structured_session(
         timeout,
         transcript,
         tick,
-    )?;
+    ) {
+        return Err(with_declared_failure(run, error, transcript));
+    }
     let document = match run.result.source {
         StructuredSource::Stdout => transcript
             .output
@@ -678,15 +692,85 @@ fn last_line(bytes: &[u8]) -> &[u8] {
         .unwrap_or_default()
 }
 
+/// An agent that exited with an error, told by what it printed last when it says why: a failure
+/// the creator can fix, or its message added to the cause.
+fn with_declared_failure(
+    run: &StructuredRun,
+    error: AgentRunError,
+    transcript: &AgentTranscript,
+) -> AgentRunError {
+    let AgentRunError::Exited(cause) = error else {
+        return error;
+    };
+    let status = match run.result.source {
+        StructuredSource::Stdout => transcript.output.lock().map(|bytes| bytes.clone()),
+        StructuredSource::StdoutLastLine => transcript
+            .output
+            .lock()
+            .map(|bytes| last_line(&bytes).to_vec()),
+        StructuredSource::OutputFile => Ok(Vec::new()),
+    }
+    .unwrap_or_default();
+    match declared_failure(run, &status) {
+        Some(Ok(reason)) => AgentRunError::NeedsCreator(reason),
+        Some(Err(message)) => {
+            AgentRunError::Exited(RunCause(format!("{}\n{message}", cause.0).into()))
+        }
+        None => AgentRunError::Exited(cause),
+    }
+}
+
+/// When the agent's last output says it failed, why: a reason the creator can fix, or the first
+/// line of its message (secrets masked) for the report. `None` when it doesn't say.
+fn declared_failure(run: &StructuredRun, document: &[u8]) -> Option<Result<CreatorReason, String>> {
+    let document: Value = serde_json::from_slice(document).ok()?;
+    let failed = document.pointer(run.result.error_pointer.as_deref()?)?;
+    if failed.as_bool() != Some(true) {
+        return None;
+    }
+    declared_message(run, &document)
+}
+
+/// The agent's own message in a document that says it failed. Never read otherwise: the same
+/// place can hold the answer, which may quote the brief.
+fn declared_message(
+    run: &StructuredRun,
+    document: &Value,
+) -> Option<Result<CreatorReason, String>> {
+    let message = document
+        .pointer(run.result.error_message_pointer.as_deref()?)?
+        .as_str()?;
+    let lower = message.to_lowercase();
+    if let Some(error) = run
+        .result
+        .creator_errors
+        .iter()
+        .find(|error| lower.contains(&error.contains.to_lowercase()))
+    {
+        return Some(Ok(error.reason));
+    }
+    let line = message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    Some(Err(crate::telemetry::mask_secrets(line)
+        .chars()
+        .take(600)
+        .collect()))
+}
+
 fn extract_answer(run: &StructuredRun, document: &[u8]) -> Result<Value, AgentRunError> {
     let unreadable = AgentRunError::Failed("The agent's answer was not valid JSON");
     let document: Value = serde_json::from_slice(document).map_err(crate::refused(unreadable))?;
     if let Some(pointer) = &run.result.error_pointer
         && document.pointer(pointer).and_then(Value::as_bool) == Some(true)
     {
-        return Err(AgentRunError::Failed(
-            "The agent reported that it could not finish",
-        ));
+        const UNFINISHED: &str = "The agent reported that it could not finish";
+        return Err(match declared_message(run, &document) {
+            Some(Ok(reason)) => AgentRunError::NeedsCreator(reason),
+            Some(Err(message)) => AgentRunError::Broke(UNFINISHED, RunCause(message.into())),
+            None => AgentRunError::Failed(UNFINISHED),
+        });
     }
     let answer = match run.result.pointer.as_deref() {
         None | Some("") => document,
@@ -738,6 +822,51 @@ mod tests {
         );
         assert!(!lines.contains("abcdefghijklmnopqrstuvwxyz0123"), "{lines}");
         assert_eq!(lines.lines().count(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_agent_that_exits_saying_why_is_told_by_its_last_event() {
+        use crate::plugin_catalog::{CreatorError, CreatorReason};
+        let mut events = run(
+            StructuredSource::StdoutLastLine,
+            Some("/structured_output"),
+            Some("/is_error"),
+        );
+        events.result.error_message_pointer = Some("/result".into());
+        events.result.creator_errors = vec![CreatorError {
+            contains: "Not logged in".into(),
+            reason: CreatorReason::SignedOut,
+        }];
+        let exit = |line: &str| {
+            let work = tempfile::tempdir().unwrap();
+            let transcript = super::AgentTranscript::default();
+            let error = super::run_agent_process(
+                "/bin/sh".into(),
+                vec![
+                    "-c".into(),
+                    format!("echo '{{\"type\":\"system\"}}'; echo '{line}'; exit 1").into(),
+                ],
+                work.path(),
+                "",
+                std::time::Duration::from_secs(20),
+                &transcript,
+                || Ok(()),
+            )
+            .unwrap_err();
+            super::with_declared_failure(&events, error, &transcript)
+        };
+        assert_eq!(
+            exit(r#"{"is_error":true,"result":"Not logged in - Please run /login"}"#),
+            AgentRunError::NeedsCreator(CreatorReason::SignedOut)
+        );
+        let other = exit(r#"{"is_error":true,"result":"API Error: 529 Overloaded"}"#);
+        assert!(matches!(other, AgentRunError::Exited(_)));
+        let cause = std::error::Error::source(&other).unwrap().to_string();
+        assert!(
+            cause.starts_with("Exit code 1") && cause.ends_with("API Error: 529 Overloaded"),
+            "{cause}"
+        );
     }
 
     #[cfg(unix)]
@@ -815,10 +944,55 @@ mod tests {
                 source,
                 pointer: pointer.map(Into::into),
                 error_pointer: error.map(Into::into),
+                error_message_pointer: None,
+                creator_errors: Vec::new(),
             },
             ephemeral_args: None,
             resume: None,
         }
+    }
+
+    #[test]
+    fn the_agent_s_own_failure_message_is_read_only_when_it_says_it_failed() {
+        use crate::plugin_catalog::{CreatorError, CreatorReason};
+        let mut events = run(
+            StructuredSource::StdoutLastLine,
+            Some("/structured_output"),
+            Some("/is_error"),
+        );
+        events.result.error_message_pointer = Some("/result".into());
+        events.result.creator_errors = vec![CreatorError {
+            contains: "not logged in".into(),
+            reason: CreatorReason::SignedOut,
+        }];
+        let signed_out =
+            br#"{"type":"result","is_error":true,"result":"Not logged in \u00b7 Please run /login"}"#;
+        assert_eq!(
+            super::declared_failure(&events, signed_out),
+            Some(Ok(CreatorReason::SignedOut))
+        );
+        assert_eq!(
+            extract_answer(&events, signed_out).unwrap_err(),
+            AgentRunError::NeedsCreator(CreatorReason::SignedOut)
+        );
+        let other =
+            br#"{"is_error":true,"result":"API Error: 500 sk-ant-api03-abcdefghijklmnopqrstuvwxyz\nmore"}"#;
+        let Some(Err(message)) = super::declared_failure(&events, other) else {
+            panic!("a message for the report");
+        };
+        assert!(message.starts_with("API Error: 500") && !message.contains("abcdefghijklmnop"));
+        assert!(!message.contains("more"));
+        // A finished answer's text is never read as a message.
+        let answered = br#"{"is_error":false,"result":"The brief says not logged in","structured_output":{"a":1}}"#;
+        assert_eq!(super::declared_failure(&events, answered), None);
+        assert_eq!(extract_answer(&events, answered).unwrap()["a"], 1);
+        // Without a message pointer, as before schema 19.
+        let plain = run(
+            StructuredSource::StdoutLastLine,
+            Some("/structured_output"),
+            Some("/is_error"),
+        );
+        assert_eq!(super::declared_failure(&plain, signed_out), None);
     }
 
     #[test]
@@ -873,6 +1047,8 @@ mod tests {
                 source: StructuredSource::OutputFile,
                 pointer: None,
                 error_pointer: None,
+                error_message_pointer: None,
+                creator_errors: Vec::new(),
             },
             ephemeral_args: None,
             resume: None,
@@ -925,6 +1101,8 @@ mod tests {
                 source: StructuredSource::Stdout,
                 pointer: None,
                 error_pointer: None,
+                error_message_pointer: None,
+                creator_errors: Vec::new(),
             },
             ephemeral_args: None,
             resume: None,
@@ -980,6 +1158,8 @@ mod tests {
                 source: StructuredSource::Stdout,
                 pointer: None,
                 error_pointer: None,
+                error_message_pointer: None,
+                creator_errors: Vec::new(),
             },
             ephemeral_args: None,
             resume: None,
