@@ -115,7 +115,7 @@ function repository() {
 
 test("stable, betas, a promotion, a hot-fix and the next cycle keep their numbers and notes apart", () => {
   const { folder, git, commit, release, plan } = repository();
-  const headings = () => readFileSync(join(folder, "CHANGELOG.md"), "utf8").split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3).replace(/\d{4}-\d{2}-\d{2}/, "date"));
+  const headings = () => readFileSync(join(folder, "CHANGELOG.md"), "utf8").replaceAll("\r", "").split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3).replace(/\d{4}-\d{2}-\d{2}/, "date"));
 
   // The stable that starts the channels: a release branch at main's head, then a hot-fix from it.
   commit("fix: Before channels (#2)");

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { HEADING, insertSection, sectionOf } from "./changelog.mjs";
+import { HEADING, insertSection, sectionOf, unixLines } from "./changelog.mjs";
 
 const changelog = `${HEADING}\n## 0.3.0 (2026-12-30, preview)\n\n### New\n\n- Next (#9)\n\n## 0.2.2 (2026-12-20, preview)\n\n### Fixes\n\n- Earlier (#8)\n`;
 
@@ -24,8 +24,13 @@ test("the newest and the first section go to the ends, and an empty changelog ge
   assert.equal(insertSection("", "0.1.0", "## 0.1.0 (2026-11-24)\n\nFirst."), `${HEADING}\n## 0.1.0 (2026-11-24)\n\nFirst.\n`);
 });
 
+test("a changelog checked out with Windows line ends is read the same", () => {
+  const windows = changelog.replaceAll("\n", "\r\n");
+  assert.equal(insertSection(windows, "0.2.2", sectionOf(windows, "0.2.2")), changelog);
+});
+
 test("rewriting the repository's changelog keeps every byte", () => {
-  const real = readFileSync(fileURLToPath(new URL("../CHANGELOG.md", import.meta.url)), "utf8");
+  const real = unixLines(readFileSync(fileURLToPath(new URL("../CHANGELOG.md", import.meta.url)), "utf8"));
   const [, newest] = /^## (\d+\.\d+\.\d+) /m.exec(real);
   assert.equal(insertSection(real, newest, sectionOf(real, newest)), real);
 });

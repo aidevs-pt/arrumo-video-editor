@@ -17,10 +17,13 @@ export const compareVersions = (left, right) => {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 };
 
+/** A Windows checkout can give the file CRLF line ends; the scripts read and write LF. */
+export const unixLines = (text) => text.replaceAll("\r\n", "\n");
+
 /** The changelog's sections as written, each from its `## ` heading to the next one. */
 function sections(text) {
   const found = [];
-  for (const line of text.replace(HEADING, "").trim().split("\n")) {
+  for (const line of unixLines(text).replace(HEADING, "").trim().split("\n")) {
     const match = SECTION.exec(line);
     if (match) found.push({ version: match.slice(1, 4).join("."), lines: [line] });
     else if (found.length) found.at(-1).lines.push(line);
