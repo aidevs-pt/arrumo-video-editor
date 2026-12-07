@@ -795,7 +795,10 @@ fn cut_audio_filter(length_ms: u32) -> String {
 struct RenderClip {
     asset_id: i64,
     path: PathBuf,
+    /// The cut as rendered: its end is the picture's when the edit's ran up to a frame past it.
     cut: Option<PreviewCut>,
+    /// The cut as the edit has it, which matches the edit's own per-cut settings.
+    planned: Option<PreviewCut>,
     has_audio: bool,
     /// The source picture's size as it plays, turned as the file asks.
     size: (u32, u32),
@@ -1890,6 +1893,7 @@ impl ActiveRender<'_> {
                     asset_id: id,
                     path,
                     cut: cut.copied().map(|cut| PreviewCut { end_ms, ..cut }),
+                    planned: cut.copied(),
                     has_audio,
                     size,
                     audio,
@@ -2141,7 +2145,7 @@ impl ActiveRender<'_> {
             .iter()
             .map(|clip| {
                 let (from, to) = clip
-                    .cut
+                    .planned
                     .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
                 (clip.asset_id, from, to)
             })
@@ -4641,6 +4645,54 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_a_frame_past_the_picture_renders_with_its_own_effect() {
+        use serde_json::json;
+        if without_ffmpeg("cut past the picture") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let footage = dir.path().join("red.mp4");
+        // The sound runs a second past the picture, as in recordings that stop the camera first.
+        assert!(make_media(
+            &footage,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=360x640:r=30:d=3",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=4:sample_rate=48000",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        ));
+        let edit = |ids: &[i64]| {
+            json!({
+                "summary": "Cut",
+                "cuts": [{"asset_id": ids[0], "start_ms": 0, "end_ms": 3020,
+                    "custom_effect": {"steps": [{"filter": "hue", "options": [["s", "0"]]}],
+                                      "purpose": "test"}}],
+                "animations": [], "motion_inserts": [], "motion_overlays": [],
+            })
+        };
+        let video = render_footage_edit(&dir.path().join("past"), &[&footage], edit);
+        let length = crate::source_transcripts::media_duration(&video).unwrap();
+        assert!((length - 3.0).abs() < 0.1, "{length}");
+        let grey = pixel_at(&video, 1.5, (0.5, 0.5));
+        assert!(
+            grey.iter().max().unwrap() - grey.iter().min().unwrap() < 20,
+            "{grey:?}"
+        );
+    }
+
+    #[test]
     fn the_logo_stays_on_where_the_parts_differ_in_colour_tags() {
         use serde_json::json;
         if without_ffmpeg("logo over joined parts") {
@@ -6457,19 +6509,23 @@ mod tests {
     #[test]
     fn cues_land_on_the_same_moment_in_a_format_cut_its_own_way() {
         use super::{AudioCue, PreviewCut, RenderClip, cue_position};
-        let clip = |asset_id: i64, start_ms: u32, end_ms: u32| RenderClip {
-            asset_id,
-            path: std::path::PathBuf::new(),
-            cut: Some(PreviewCut {
+        let clip = |asset_id: i64, start_ms: u32, end_ms: u32| {
+            let cut = Some(PreviewCut {
                 asset_id,
                 start_ms,
                 end_ms,
                 grade: None,
                 framing: None,
-            }),
-            has_audio: true,
-            size: (1920, 1080),
-            audio: None,
+            });
+            RenderClip {
+                asset_id,
+                path: std::path::PathBuf::new(),
+                cut,
+                planned: cut,
+                has_audio: true,
+                size: (1920, 1080),
+                audio: None,
+            }
         };
         // The main edit's cut 1 is footage 7 from 10 s; the line starts 1.5 s into it.
         let cue = AudioCue {
