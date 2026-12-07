@@ -137,7 +137,7 @@ impl Framing {
             format!("max(0\\,min({size}-{out}\\,{centre}*{size}-{out}/2))")
         };
         format!(
-            "scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}:{}:{},setsar=1,fps=30",
+            "scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}:{}:{},setsar=1,fps=30:start_time=0",
             axis(self.x, self.to_x, "iw", "ow"),
             axis(self.y, self.to_y, "ih", "oh"),
         )
@@ -146,7 +146,7 @@ impl Framing {
 
 fn fit_filter(width: u32, height: u32) -> String {
     format!(
-        "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
+        "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30:start_time=0"
     )
 }
 
@@ -2247,6 +2247,30 @@ impl ActiveRender<'_> {
                 command.args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]);
                 "1:a:0"
             };
+            // The picture is decoded from a few frames early on the cut's grid of frames, and those
+            // are dropped, so its first frame is the one the grid picks, as in the extra footage a
+            // transition shows beside it, rather than the first decoded.
+            let lead = clip.cut.map_or(0.0, |cut| {
+                (f64::from(cut.start_ms) * 30.0 / 1000.0 + 1e-6)
+                    .floor()
+                    .min(3.0)
+            });
+            let audio_inputs = if audio_source == "0:a:0" { 1 } else { 2 };
+            let picture_input = match &clip.cut {
+                Some(cut) if lead > 0.0 => {
+                    let from = f64::from(cut.start_ms) / 1000.0 - lead / 30.0;
+                    command
+                        .args(["-ss", &format!("{:.6}", (from * 1e6).floor() / 1e6), "-i"])
+                        .arg(&clip.path);
+                    audio_inputs
+                }
+                _ => 0,
+            };
+            let trim = if picture_input == 0 {
+                String::new()
+            } else {
+                format!(",trim=start_frame={lead},setpts=PTS-STARTPTS")
+            };
             let grade = clip
                 .cut
                 .and_then(|cut| cut.grade)
@@ -2338,7 +2362,7 @@ impl ActiveRender<'_> {
                 None => (framed, framed),
             };
             let mut graph = if effects.is_plain() {
-                format!("[0:v]{grade}{filter}[{framed}];")
+                format!("[{picture_input}:v]{grade}{filter}{trim}[{framed}];")
             } else {
                 let cut = clip
                     .cut
@@ -2346,10 +2370,10 @@ impl ActiveRender<'_> {
                 let window = crate::picture_effects::Window {
                     start: f64::from(cut.0) / 1000.0,
                     end: f64::from(cut.1) / 1000.0,
-                    offset: f64::from(cut.0) / 1000.0,
+                    offset: f64::from(cut.0) / 1000.0 - lead / 30.0,
                 };
                 format!(
-                    "[0:v]{}[{framed}];",
+                    "[{picture_input}:v]{}{trim}[{framed}];",
                     crate::picture_effects::graph(
                         effects,
                         &grade,
@@ -2383,7 +2407,7 @@ impl ActiveRender<'_> {
                 ));
             }
             let mut inputs = Vec::new();
-            let first_input = if audio_source == "0:a:0" { 1 } else { 2 };
+            let first_input = audio_inputs + usize::from(picture_input != 0);
             if layered {
                 let played = clip.cut.map_or(0.0, |cut| {
                     timings[index].played_seconds(cut.start_ms, cut.end_ms)
@@ -2478,10 +2502,11 @@ impl ActiveRender<'_> {
             }
             Ok::<(), Box<dyn Error>>(())
         };
-        // Source frames from `from_ms` for `seconds`, framed as the cut is at its start or end,
-        // for a transition to play into or out of the cut.
+        // Source frames from `from` seconds for `seconds`, framed as the cut is at its start or
+        // end, for a transition to play into or out of the cut. `from` is on the cut's own grid of
+        // frames, so the handle's frames continue the cut's without repeating or skipping one.
         let render_handle = |index: usize,
-                             (from_ms, seconds): (u32, f64),
+                             (from, seconds): (f64, f64),
                              at_end: bool,
                              name: &str,
                              check: crate::parallel_render::Check<'_>|
@@ -2513,16 +2538,25 @@ impl ActiveRender<'_> {
                     crate::picture_effects::Window {
                         start: f64::from(cut.0) / 1000.0,
                         end: f64::from(cut.1) / 1000.0,
-                        offset: f64::from(from_ms) / 1000.0,
+                        offset: from - (from * 30.0 + 1e-6).floor().min(3.0) / 30.0,
                     },
                     "h",
                 )
             };
+            // Decoding starts a few frames early on the same grid, and those frames are dropped:
+            // a piece's first frame is otherwise the first decoded one, not the one the grid picks.
+            let lead = (from * 30.0 + 1e-6).floor().min(3.0);
+            let picture = format!("{picture},trim=start_frame={lead},setpts=PTS-STARTPTS");
             let threads = crate::render_memory::budget().encode_threads.to_string();
             let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
             command
                 .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
-                .args(["-ss", &format!("{from_ms}ms"), "-i"])
+                // Rounded down, so a source frame exactly where decoding starts is kept.
+                .args([
+                    "-ss",
+                    &format!("{:.6}", ((from - lead / 30.0) * 1e6).floor() / 1e6),
+                    "-i",
+                ])
                 .arg(&clip.path)
                 .args(["-an", "-vf", &picture])
                 .args(["-frames:v", &format!("{:.0}", seconds * 30.0)])
@@ -2564,25 +2598,28 @@ impl ActiveRender<'_> {
                         let (start_ms, end_ms) = clips[index]
                             .cut
                             .map_or((0, u32::MAX), |cut| (cut.start_ms, cut.end_ms));
-                        let before = whole_frames((into / 2.0).min(f64::from(start_ms) / 1000.0));
+                        let start = f64::from(start_ms) / 1000.0;
+                        let before = whole_frames((into / 2.0).min(start));
                         if before >= frame {
-                            let from = start_ms - (before * 1000.0).round() as u32;
                             handles.0 = render_handle(
                                 index,
-                                (from, before),
+                                ((start - before).max(0.0), before),
                                 false,
                                 &format!("before-{name}"),
                                 &mut *check,
                             )?;
                         }
                         if out > 0.0 && end_ms != u32::MAX {
-                            let left =
-                                probe_duration(&clips[index].path)? - f64::from(end_ms) / 1000.0;
+                            // The cut ends after its last whole frame, where the next would show.
+                            let shown =
+                                (f64::from(end_ms - start_ms) * 30.0 / 1000.0 - 1e-6).ceil();
+                            let next = start + shown * frame;
+                            let left = probe_duration(&clips[index].path)? - next;
                             let after = whole_frames((out / 2.0).min(left));
                             if after >= frame {
                                 handles.1 = render_handle(
                                     index,
-                                    (end_ms, after),
+                                    (next, after),
                                     true,
                                     &format!("after-{name}"),
                                     &mut *check,
@@ -5141,6 +5178,167 @@ mod tests {
         assert!(near(&red, [255, 0, 128]), "{red:?}");
         let blue = pixel_at(&video, 5.0, (0.75, 0.5));
         assert!(near(&blue, [128, 0, 255]), "{blue:?}");
+    }
+
+    /// The frame number each frame of `video` shows from `seconds` on, as a bar in one colour
+    /// channel (0 red, 2 blue) whose height counts frames; `None` where the bar is too faint.
+    fn bar_frames(
+        video: &std::path::Path,
+        seconds: Option<(f64, f64)>,
+        channel: usize,
+    ) -> Vec<Option<i64>> {
+        let mut command = crate::quiet_command(crate::media_tools::ffmpeg());
+        command.args(["-v", "error"]);
+        if let Some((start, length)) = seconds {
+            command.args(["-ss", &format!("{start:.3}"), "-t", &format!("{length:.3}")]);
+        }
+        let output = command
+            .arg("-i")
+            .arg(video)
+            .args([
+                "-an",
+                "-vf",
+                "fps=30,crop=2:ih:iw/2:0,scale=1:640",
+                "-fps_mode",
+                "passthrough",
+            ])
+            .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        output
+            .stdout
+            .chunks(640 * 3)
+            .map(|column| {
+                let lit: Vec<f64> = (0..640)
+                    .filter(|row| column[row * 3 + channel] > 60)
+                    .map(|row| row as f64)
+                    .collect();
+                (!lit.is_empty() && lit.len() < 20).then(|| {
+                    let middle = lit.iter().sum::<f64>() / lit.len() as f64;
+                    ((middle - 12.5) / 8.0).round() as i64
+                })
+            })
+            .collect()
+    }
+
+    /// Source footage at `rate` frames a second: three seconds with a red bar, then three with a
+    /// blue one, each bar one step lower every frame, so a frame says which source frame it is.
+    fn counted_footage(path: &std::path::Path, rate: &str) -> bool {
+        let bar = |channel: &str| {
+            let lit = "255*between(Y,10+8*mod(N,75),15+8*mod(N,75))";
+            let (r, b) = if channel == "r" {
+                (lit, "0")
+            } else {
+                ("0", lit)
+            };
+            format!("color=c=black:s=360x640:r={rate}:d=3,format=gbrp,geq=r='{r}':g='0':b='{b}'")
+        };
+        let (red, blue) = (bar("r"), bar("b"));
+        make_media(
+            path,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                &red,
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=400:d=3:sample_rate=48000",
+                "-f",
+                "lavfi",
+                "-i",
+                &blue,
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=600:d=3:sample_rate=48000",
+                "-filter_complex",
+                "[0:v][1:a][2:v][3:a]concat=n=2:v=1:a=1[v][a]",
+                "-map",
+                "[v]",
+                "-map",
+                "[a]",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-y",
+            ],
+        )
+    }
+
+    /// Through a dissolve, each side of the join shows its own source frames in order, as one
+    /// continuous decode of the same footage would: no frame repeated or skipped where the extra
+    /// footage beside a cut meets the cut, at the frame rates cameras and phones record.
+    #[test]
+    fn a_dissolve_shows_each_side_s_frames_in_order_at_any_frame_rate() {
+        use serde_json::json;
+        if without_ffmpeg("frame continuity") {
+            return;
+        }
+        let mut broken = Vec::new();
+        for rate in ["24", "25", "30000/1001", "30", "60"] {
+            let dir = tempfile::tempdir().unwrap();
+            let footage = dir.path().join("counted.mp4");
+            assert!(counted_footage(&footage, rate));
+            // Red from 0.5 s to 2.5 s, then blue from 3.5 s, dissolving for half a second.
+            let edit = |ids: &[i64]| {
+                json!({
+                    "summary": "Cut",
+                    "cuts": [{"asset_id": ids[0], "start_ms": 500, "end_ms": 2500},
+                             {"asset_id": ids[0], "start_ms": 3500, "end_ms": 5500}],
+                    "animations": [], "motion_inserts": [], "motion_overlays": [],
+                    "transitions": [{"into": {"of": "cut", "index": 1}, "kind": "fade", "ms": 500}],
+                })
+            };
+            let video = render_footage_edit(&dir.path().join("joined"), &[&footage], edit);
+            let frames_per_frame = {
+                let (n, d) = rate.split_once('/').unwrap_or((rate, "1"));
+                n.parse::<f64>().unwrap() / d.parse::<f64>().unwrap() / 30.0
+            };
+            for (side, channel) in [("red", 0), ("blue", 2)] {
+                let frames = bar_frames(&video, None, channel);
+                let shown: Vec<(usize, i64)> = frames
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, frame)| frame.map(|frame| (index, frame)))
+                    .collect();
+                assert!(shown.len() >= 60, "{rate} {side}: {frames:?}");
+                // Counted on past the bar's wrap, then compared with a steady pace.
+                let mut lap = 0;
+                let mut last = shown[0].1;
+                let drift: Vec<f64> = shown
+                    .iter()
+                    .map(|&(index, frame)| {
+                        if frame + 37 < last {
+                            lap += 75;
+                        }
+                        last = frame;
+                        (frame + lap) as f64 - index as f64 * frames_per_frame
+                    })
+                    .collect();
+                let spread = drift.iter().cloned().fold(f64::MIN, f64::max)
+                    - drift.iter().cloned().fold(f64::MAX, f64::min);
+                // At a whole ratio every frame keeps the pace; otherwise frames repeat or skip on a
+                // steady pattern, which drifts by less than a frame. A slip at a join adds a frame.
+                let allowed = if frames_per_frame.fract() == 0.0 {
+                    0.1
+                } else {
+                    0.95
+                };
+                if spread > allowed {
+                    broken.push(format!("{rate} {side}: {shown:?}"));
+                }
+            }
+        }
+        assert!(
+            broken.is_empty(),
+            "a frame repeated or skipped at a join: {broken:#?}"
+        );
     }
 
     #[test]
