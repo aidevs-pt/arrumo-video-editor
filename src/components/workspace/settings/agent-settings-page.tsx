@@ -455,7 +455,8 @@ function StorageSettings() {
 }
 
 type MediaOrderLimits = { max_media: number; max_clips: number; default_max_media: number; default_max_clips: number };
-const MAX_MEDIA_LIMIT = 50;
+/** The most the app can store; there is no other ceiling. */
+const MAX_MEDIA_LIMIT = 4_294_967_295;
 
 /** How much new media one plan or preview revision may order from providers; each piece costs credits. */
 function MediaOrderLimitSettings() {
@@ -499,7 +500,7 @@ function MediaOrderLimitSettings() {
   if (!limits) return state === "error" ? <Alert variant="destructive"><AlertDescription>{text.mediaLimitsError}</AlertDescription></Alert>
     : <Skeleton className="h-32" />;
   const field = (key: "media" | "clips", labelId: string) => (
-    <Input aria-labelledby={labelId} type="number" inputMode="numeric" min={0} max={key === "media" ? MAX_MEDIA_LIMIT : Number(draft.media) || 0}
+    <Input aria-labelledby={labelId} type="number" inputMode="numeric" min={0} max={key === "media" ? undefined : Number(draft.media) || 0}
       className="w-24" value={draft[key]}
       onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
       onBlur={() => void save(draft.media, draft.clips)}

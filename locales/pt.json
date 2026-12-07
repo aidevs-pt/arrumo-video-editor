@@ -356,7 +356,7 @@
     "mediaLimits": "Multimédia que o agente pode pedir",
     "mediaLimitsIntro": "Quando um briefing, um guião ou uma revisão pedem música, efeitos sonoros, imagens ou clipes, o agente pede-os aos teus fornecedores. Cada peça gasta créditos do fornecedor.",
     "mediaLimitPieces": "Peças por plano ou revisão",
-    "mediaLimitPiecesHint": "Qualquer tipo de multimédia, de 0 a 50. Predefinição: {default}.",
+    "mediaLimitPiecesHint": "Qualquer tipo de multimédia, de 0 para cima. Predefinição: {default}.",
     "mediaLimitClips": "Das quais clipes de vídeo",
     "mediaLimitClipsHint": "Os clipes são os que custam mais. Não mais do que as peças. Predefinição: {default}.",
     "mediaLimitsSaved": "O agente pode agora pedir até {media} peças, das quais {clips} clipes.",

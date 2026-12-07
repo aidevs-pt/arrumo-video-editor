@@ -356,7 +356,7 @@
     "mediaLimits": "Medios que el agente puede pedir",
     "mediaLimitsIntro": "Cuando un brief, un guion o una revisión piden música, efectos de sonido, imágenes o clips, el agente los pide a tus proveedores. Cada pieza consume créditos del proveedor.",
     "mediaLimitPieces": "Piezas por plan o revisión",
-    "mediaLimitPiecesHint": "Cualquier tipo de medio, de 0 a 50. Por defecto: {default}.",
+    "mediaLimitPiecesHint": "Cualquier tipo de medio, de 0 en adelante. Por defecto: {default}.",
     "mediaLimitClips": "De ellas, clips de vídeo",
     "mediaLimitClipsHint": "Los clips son los que más cuestan. No más que las piezas. Por defecto: {default}.",
     "mediaLimitsSaved": "Ahora el agente puede pedir hasta {media} piezas, de ellas {clips} clips.",

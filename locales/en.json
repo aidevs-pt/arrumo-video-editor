@@ -356,7 +356,7 @@
     "mediaLimits": "Media the agent may order",
     "mediaLimitsIntro": "When a brief, script or review asks for music, sound effects, images or clips, the agent orders them from your providers. Each piece costs provider credits.",
     "mediaLimitPieces": "Pieces per plan or revision",
-    "mediaLimitPiecesHint": "Any kind of media, from 0 to 50. Default: {default}.",
+    "mediaLimitPiecesHint": "Any kind of media, 0 or more. Default: {default}.",
     "mediaLimitClips": "Of which video clips",
     "mediaLimitClipsHint": "Clips cost the most. No more than the pieces. Default: {default}.",
     "mediaLimitsSaved": "The agent may now order up to {media} pieces, of which {clips} clips.",

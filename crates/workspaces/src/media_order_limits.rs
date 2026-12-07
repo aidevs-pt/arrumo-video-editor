@@ -1,5 +1,6 @@
 //! How much new media one asset plan or preview revision may order from the creator's
-//! providers. Each order costs provider credits, so the app keeps a ceiling the creator can raise.
+//! providers. Each order costs provider credits, so the app keeps a limit the creator sets, with
+//! no ceiling on it.
 
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -8,8 +9,6 @@ use crate::WorkspaceStore;
 
 pub const DEFAULT_MAX_MEDIA: u32 = 12;
 pub const DEFAULT_MAX_CLIPS: u32 = 6;
-/// The highest either limit may be set to.
-pub const MAX_MEDIA_LIMIT: u32 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct MediaOrderLimits {
@@ -49,8 +48,7 @@ impl WorkspaceStore {
         max_clips: Option<u32>,
     ) -> rusqlite::Result<MediaOrderLimits> {
         let media = max_media.unwrap_or(DEFAULT_MAX_MEDIA);
-        let valid = |value: Option<u32>| value.is_none_or(|value| value <= MAX_MEDIA_LIMIT);
-        if !valid(max_media) || !valid(max_clips) || max_clips.is_some_and(|clips| clips > media) {
+        if max_clips.is_some_and(|clips| clips > media) {
             return Err(rusqlite::Error::InvalidQuery);
         }
         self.0.execute(
@@ -73,7 +71,8 @@ mod tests {
         assert_eq!((limits.max_media, limits.max_clips), (12, 6));
         let raised = store.set_media_order_limits(Some(30), Some(20)).unwrap();
         assert_eq!((raised.max_media, raised.max_clips), (30, 20));
-        assert!(store.set_media_order_limits(Some(51), None).is_err());
+        let many = store.set_media_order_limits(Some(400), Some(120)).unwrap();
+        assert_eq!((many.max_media, many.max_clips), (400, 120));
         assert!(
             store.set_media_order_limits(Some(4), Some(5)).is_err(),
             "clips are part of the media"
@@ -85,5 +84,48 @@ mod tests {
         assert_eq!((low.max_media, low.max_clips), (2, 2));
         let reset = store.set_media_order_limits(None, None).unwrap();
         assert_eq!((reset.max_media, reset.max_clips), (12, 6));
+    }
+
+    #[test]
+    fn limits_set_under_the_old_ceiling_are_kept_and_can_go_past_it() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/070-media-order-limits.sql"))
+            .unwrap();
+        connection
+            .execute("INSERT INTO media_order_limits VALUES (1, 50, 50)", [])
+            .unwrap();
+        assert!(
+            connection
+                .execute("UPDATE media_order_limits SET max_media = 51", [])
+                .is_err()
+        );
+        connection
+            .execute_batch(include_str!(
+                "../migrations/079-media-order-limits-no-ceiling.sql"
+            ))
+            .unwrap();
+        let read = |connection: &rusqlite::Connection| {
+            connection
+                .query_row(
+                    "SELECT max_media, max_clips FROM media_order_limits WHERE id = 1",
+                    [],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+                )
+                .unwrap()
+        };
+        assert_eq!(read(&connection), (50, 50));
+        connection
+            .execute(
+                "UPDATE media_order_limits SET max_media = 400, max_clips = 90",
+                [],
+            )
+            .unwrap();
+        assert_eq!(read(&connection), (400, 90));
+        assert!(
+            connection
+                .execute("UPDATE media_order_limits SET max_media = -1", [])
+                .is_err()
+        );
     }
 }
