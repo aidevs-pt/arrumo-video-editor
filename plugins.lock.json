@@ -1,0 +1,36 @@
+{
+  "plugins": {
+    "auto-dubbing": {
+      "version": "0.1.0",
+      "sha256": "df7359dfb938e8eece17bdc896c12d7e24a27d8b66bccbf05ed75def0a68b5b3"
+    },
+    "canvas": {
+      "version": "0.1.0",
+      "sha256": "dd07c66a2b72d284b793c50fd8b1bc23449f77efbc9cb7df84f6ae9194623566"
+    },
+    "claude-code": {
+      "version": "0.1.5",
+      "sha256": "dc8acb0be78be47a0b9ee700a7c29b79b53d89c5a22abc7c2a5dc10f9fabd1fe"
+    },
+    "codex": {
+      "version": "0.1.4",
+      "sha256": "0eb86a5dcd2d5eb5410659f1cea357feadea1e343384b801389aab9d771b195b"
+    },
+    "elevenlabs": {
+      "version": "0.1.0",
+      "sha256": "3a1001b69d2a041cb512c76cb897fdaaf46ee24d958de9fc53debee2dec9bb49"
+    },
+    "gemini": {
+      "version": "0.1.0",
+      "sha256": "fab59e56177d26024f7ccd3c3ecbc7adad6c20910176046b5bcdb76498375ffd"
+    },
+    "higgsfield": {
+      "version": "0.2.1",
+      "sha256": "e4c41a63cf55b87702fad8cabe9375e6f5e169026e8a9acbad48e0797359d1f8"
+    },
+    "openai": {
+      "version": "0.1.0",
+      "sha256": "769cb3efef180b2b53f933824b73cbede438e762706aa58becaff569eb3d437c"
+    }
+  }
+}

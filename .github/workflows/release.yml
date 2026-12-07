@@ -5,16 +5,22 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: "beta: a pre-release from main for copies on the beta channel. stable: a full release for everyone, made from a beta (Promote) or from a release branch (Hot-fix)"
+        type: choice
+        options: [beta, stable]
+        default: beta
+      promote:
+        description: "Stable only. Promote: the beta version to release as stable, such as 0.2.2"
+        default: ""
+      hotfix:
+        description: "Stable only. Hot-fix: the release branch to release from, such as release/0.2"
+        default: ""
       version:
-        description: "patch, minor, major, or an exact version such as 0.2.0"
-        required: true
-        default: patch
-      preview:
-        description: "Preview: publish as a pre-release that the updater and the latest download skip"
-        type: boolean
-        default: false
+        description: "Leave empty: the version is worked out. `major` starts a beta cycle at the next major version; an exact version such as 0.4.0 overrides the one worked out"
+        default: ""
       resume:
-        description: "Finish an existing draft instead of starting a release: its version, such as 0.1.0. Version and Preview are then taken from the draft"
+        description: "Finish an existing draft instead of starting a release: its version, such as 0.2.1. The channel is then taken from the draft"
         default: ""
       platforms:
         description: "Platforms to build; with Resume, only the ones that failed"
@@ -36,7 +42,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version || steps.resume.outputs.version }}
       notes: ${{ steps.version.outputs.notes || steps.resume.outputs.notes }}
-      preview: ${{ steps.resume.outputs.preview || inputs.preview }}
+      channel: ${{ steps.resume.outputs.channel || inputs.channel }}
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - id: matrix
@@ -49,8 +55,8 @@ jobs:
             {platform: "macos", os: "macos-latest", args: "--target universal-apple-darwin --config macos-signing.json --config macos-dmg.json"}
           ] | map(select($only == "all" or .platform == $only)) | {include: .}')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-      # Resuming reuses the draft's tag, notes and pre-release flag, so a failed platform can be
-      # rebuilt without a new version.
+      # Resuming reuses the draft's tag, notes and channel, so a failed platform can be rebuilt
+      # without a new version. A beta's draft is a pre-release.
       - id: resume
         if: inputs.resume != ''
         env:
@@ -61,18 +67,26 @@ jobs:
             || { echo "::error::v$VERSION has no release to resume"; exit 1; }
           [ "$(jq .isDraft <<< "$draft")" = true ] || { echo "::error::v$VERSION is already published"; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "preview=$(jq .isPrerelease <<< "$draft")" >> "$GITHUB_OUTPUT"
+          if [ "$(jq .isPrerelease <<< "$draft")" = true ]; then echo "channel=beta"; else echo "channel=stable"; fi >> "$GITHUB_OUTPUT"
           # The notes the update dialog shows were stored in the draft's update manifest.
           gh release download "v$VERSION" --repo "${{ github.repository }}" --pattern latest.json --dir "$RUNNER_TEMP" || true
           delimiter="EOF_$(openssl rand -hex 8)"
           { echo "notes<<$delimiter"; jq -r '.notes // ""' "$RUNNER_TEMP/latest.json" 2>/dev/null; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+      # The release scripts always come from main, where this workflow runs. The code being
+      # released can be a release branch whose own copies are older.
       - if: inputs.resume == ''
         uses: actions/checkout@v7
         with:
+          path: tooling
+      - if: inputs.resume == ''
+        uses: actions/checkout@v7
+        with:
+          ref: main
           path: video-editor
-          # The changelog needs the history since the previous release tag.
+          # Every branch and tag: the version and the changelog are worked out from them.
           fetch-depth: 0
-          # "Protect main" exempts this deploy key, so the version bump can be pushed.
+          # "Protect main" and "Protect release branches" exempt this deploy key, so the version
+          # commit can be pushed.
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - if: inputs.resume == ''
         uses: actions/setup-node@v7
@@ -81,36 +95,55 @@ jobs:
       - id: version
         if: inputs.resume == ''
         working-directory: video-editor
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          PROMOTE: ${{ inputs.promote }}
+          HOTFIX: ${{ inputs.hotfix }}
+          ASKED: ${{ inputs.version }}
         run: |
-          version=$(node scripts/set-version.mjs "${{ inputs.version }}")
+          scripts="$GITHUB_WORKSPACE/tooling/scripts"
+          plan=$(node "$scripts/release-plan.mjs" --channel "$CHANNEL" --promote "$PROMOTE" --hotfix "$HOTFIX" --version "$ASKED")
+          echo "$plan"
+          version=$(jq -r .version <<< "$plan"); kind=$(jq -r .kind <<< "$plan")
+          branch=$(jq -r .branch <<< "$plan"); since=$(jq -r '.since // empty' <<< "$plan")
+          # A promoted stable is the beta's code plus the version commit, on a new release branch.
+          if [ "$(jq -r .createBranch <<< "$plan")" = true ]; then
+            git switch --create "$branch" "$(jq -r .ref <<< "$plan")"
+          else
+            git switch "$branch"
+          fi
+          case "$kind" in
+            beta) node "$scripts/set-version.mjs" "$version" --development; notes=(--preview) ;;
+            promote) node "$scripts/set-version.mjs" "$version"; notes=(--promote) ;;
+            hotfix) node "$scripts/set-version.mjs" "$version"; notes=() ;;
+          esac
+          [ -n "$since" ] && notes+=(--since "$since")
           cargo update --workspace
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # The changelog goes into CHANGELOG.md, the release and the update dialog.
           delimiter="EOF_$(openssl rand -hex 8)"
-          kind=""; [ "${{ inputs.preview }}" = true ] && kind="--preview"
-          { echo "notes<<$delimiter"; node scripts/release-notes.mjs "$version" --changelog $kind; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          { echo "notes<<$delimiter"; node "$scripts/release-notes.mjs" "$version" --changelog "${notes[@]}"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
           # The notes in release-notes/next/ are now in the changelog, so the commit removes them.
           git add CHANGELOG.md release-notes
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-          # The first release can keep the version already in the files. The release build verifies
-          # this commit, so CI skips it.
-          git diff --quiet HEAD || git commit -am "chore(release): v$version [skip ci]"
+          # The release build verifies this commit, so CI skips it.
+          git commit -am "chore(release): v$version [skip ci]"
           git tag "v$version"
-          git push origin HEAD "v$version"
+          git push origin "HEAD:refs/heads/$branch" "v$version"
       - name: Draft the release
         if: inputs.resume == ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
           NOTES: ${{ steps.version.outputs.notes }}
-          PREVIEW: ${{ inputs.preview }}
+          CHANNEL: ${{ inputs.channel }}
           WINDOWS_SIGNED: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT != '' && vars.AZURE_ARTIFACT_SIGNING_PROFILE != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' }}
           MACOS_SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
         run: |
           title="Arrumo $VERSION"; flags=""
-          if [ "$PREVIEW" = true ]; then title="$title (preview)"; flags="--prerelease"; fi
-          node video-editor/scripts/unsigned-notes.mjs "$WINDOWS_SIGNED" "$MACOS_SIGNED" > notes.md
+          if [ "$CHANNEL" = beta ]; then title="$title (preview)"; flags="--prerelease"; fi
+          node tooling/scripts/unsigned-notes.mjs "$WINDOWS_SIGNED" "$MACOS_SIGNED" > notes.md
           printf '%s\n' "$NOTES" >> notes.md
           gh release create "v$VERSION" --repo "${{ github.repository }}" --draft $flags \
             --notes-file notes.md --title "$title"
@@ -131,29 +164,32 @@ jobs:
         with:
           path: video-editor
           ref: v${{ needs.prepare.outputs.version }}
-      # The default plugins are bundled from their published, digest-checked registry releases.
+      - uses: actions/checkout@v7
+        with:
+          path: tooling
+      # The default plugins are bundled from their published, digest-checked registry releases, at
+      # the versions this tag's plugins.lock.json names.
       # Public repositories need no token; ARRUMO_REPOS_TOKEN is only for private ones.
       - uses: actions/checkout@v7
         with:
           repository: aidevs-pt/arrumo-plugin-registry
           path: plugin-registry
           token: ${{ secrets.ARRUMO_REPOS_TOKEN || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Fetch the default plugins
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.ARRUMO_REPOS_TOKEN || github.token }}
         run: |
-          # jq on Windows ends lines with CR, which would end up in repository names.
-          jq() { command jq "$@" | tr -d '\r'; }
           mkdir -p plugin-releases plugins
-          for id in $(jq -r '.plugins[] | select(.default) | .id' plugin-registry/catalog.json); do
-            repository=$(jq -r --arg id "$id" '.plugins[] | select(.id == $id) | .repository' plugin-registry/catalog.json)
-            url=$(jq -r --arg id "$id" '.plugins[] | select(.id == $id) | (.releases // []) | last | .packageUrl // empty' plugin-registry/catalog.json)
-            if [ -z "$url" ]; then echo "::error::$id has no registry release; publish it first"; exit 1; fi
-            tag=$(jq -r --arg id "$id" '.plugins[] | select(.id == $id) | .releases | last | .version' plugin-registry/catalog.json)
+          (cd video-editor && node ../tooling/scripts/plugins-lock.mjs list ../plugin-registry/catalog.json) | tr -d '\r' > locked-plugins.tsv
+          [ -s locked-plugins.tsv ] || { echo "::error::plugins.lock.json names no plugin the registry carries"; exit 1; }
+          while IFS=$'\t' read -r id tag repository url; do
             gh repo clone "${repository#https://github.com/}" "plugins/$id" -- --depth 1 --branch "v$tag"
-            gh release download "v$tag" --repo "${repository#https://github.com/}" --pattern "*.zip" --output "plugin-releases/$id.zip"
-          done
+            gh release download "v$tag" --repo "${repository#https://github.com/}" --pattern "${url##*/}" --output "plugin-releases/$id.zip"
+          done < locked-plugins.tsv
       # FFmpeg and ffprobe ship inside the app as arrumo-ffmpeg and arrumo-ffprobe, from the
       # release and checksums pinned in src-tauri/media-tools.txt.
       - name: Fetch the media tools
@@ -320,7 +356,8 @@ jobs:
           tiffutil -cathidpicheck src-tauri/dmg/background.png src-tauri/dmg/background@2x.png -out src-tauri/dmg/background.tiff
           echo '{"bundle": {"macOS": {"dmg": {"background": "dmg/background.tiff"}}}}' > macos-dmg.json
       # Signing the update checks the signature against the app's public key, so the config
-      # needs the same key the app is built with.
+      # needs the same key the app is built with. Updates are read from the repository that
+      # builds the release, which for Arrumo's own is the address already in tauri.conf.json.
       - name: Set the updater key
         shell: bash
         working-directory: video-editor
@@ -328,7 +365,9 @@ jobs:
           ARRUMO_UPDATER_PUBKEY: ${{ vars.ARRUMO_UPDATER_PUBKEY }}
         run: |
           if [ -z "$ARRUMO_UPDATER_PUBKEY" ]; then echo "::error::ARRUMO_UPDATER_PUBKEY is not set"; exit 1; fi
-          jq -n --arg key "$ARRUMO_UPDATER_PUBKEY" '{plugins: {updater: {pubkey: $key}}}' > updater-key.json
+          jq -n --arg key "$ARRUMO_UPDATER_PUBKEY" \
+            --arg endpoint "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" \
+            '{plugins: {updater: {pubkey: $key, endpoints: [$endpoint]}}}' > updater-key.json
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -336,6 +375,10 @@ jobs:
           # Releases must carry the third-party license notices shown in Settings › About.
           ARRUMO_REQUIRE_LICENSES: "1"
           ARRUMO_UPDATER_PUBKEY: ${{ vars.ARRUMO_UPDATER_PUBKEY }}
+          # A beta build follows the beta channel's update manifest instead of the latest release.
+          # Empty for stable, which leaves the app exactly as it was before channels.
+          ARRUMO_CHANNEL: ${{ needs.prepare.outputs.channel == 'beta' && 'beta' || '' }}
+          ARRUMO_UPDATE_REPOSITORY: ${{ github.repository }}
           ARRUMO_CRASH_DSN: ${{ secrets.ARRUMO_CRASH_DSN }}
           ARRUMO_USAGE_KEY: ${{ secrets.ARRUMO_USAGE_KEY }}
           # The frontend build uploads its source maps with these (scripts/sentry-source-maps.mjs).
@@ -415,13 +458,16 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     environment: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      CHANNEL: ${{ needs.prepare.outputs.channel }}
     steps:
       # Every way Arrumo can be installed must find its update, or those copies stop updating.
       - name: Check the update manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "v${{ needs.prepare.outputs.version }}" --repo "${{ github.repository }}" --pattern latest.json
+          gh release download "v$VERSION" --repo "$REPO" --pattern latest.json
           for target in linux-x86_64 linux-x86_64-appimage linux-x86_64-deb linux-x86_64-rpm windows-x86_64 \
             windows-x86_64-nsis windows-x86_64-msi darwin-aarch64 darwin-x86_64; do
             jq -e --arg t "$target" '.platforms[$t].url and .platforms[$t].signature' latest.json >/dev/null \
@@ -429,8 +475,10 @@ jobs:
           done
       - uses: actions/checkout@v7
         with:
+          path: tooling
+      - uses: actions/checkout@v7
+        with:
           ref: v${{ needs.prepare.outputs.version }}
-          fetch-depth: 0
           path: video-editor
       - uses: actions/setup-node@v7
         with:
@@ -439,46 +487,111 @@ jobs:
       # changelog at this release's tag. `notes` stays as it was for copies that only read it. A
       # published release can't change, so this happens while it's still a draft.
       - name: Add the update history to the manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p history
-          node video-editor/scripts/update-history.mjs video-editor/CHANGELOG.md latest.json > history/latest.json
+          node tooling/scripts/update-history.mjs video-editor/CHANGELOG.md latest.json > history/latest.json
           jq -e --slurpfile old latest.json '.notes == $old[0].notes and .platforms == $old[0].platforms
             and .version == $old[0].version and (.history | length > 0)
             and .history[0].version == $old[0].version' history/latest.json >/dev/null \
             || { echo "::error::The manifest with history doesn't match the one the build wrote"; exit 1; }
-          gh release upload "v${{ needs.prepare.outputs.version }}" history/latest.json --clobber --repo "${{ github.repository }}"
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          PREVIEW: ${{ needs.prepare.outputs.preview }}
-        # A preview stays a pre-release, so releases/latest and the updater keep pointing at the
-        # last full release.
+          gh release upload "v$VERSION" history/latest.json --clobber --repo "$REPO"
+      # releases/latest is what every copy on the stable channel and the download page read. A beta
+      # must never become it, and a stable release only when no newer stable exists.
+      - name: Publish
         run: |
-          if [ "$PREVIEW" = true ]; then
-            gh release edit "v${{ needs.prepare.outputs.version }}" --repo "${{ github.repository }}" --draft=false --prerelease
+          # Before the first full release there is no latest one, and the answer is an error.
+          latest_tag() { gh api "repos/$REPO/releases/latest" --jq 'select(.prerelease | not) | .tag_name' 2>/dev/null | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; }
+          latest_before=$(latest_tag)
+          newest=$(printf '%s\n' "${latest_before#v}" "$VERSION" | sort -V | tail -n 1)
+          if [ "$CHANNEL" = beta ]; then
+            gh release edit "v$VERSION" --repo "$REPO" --draft=false --prerelease --latest=false
+            expected=$latest_before
+          elif [ "$newest" = "$VERSION" ]; then
+            gh release edit "v$VERSION" --repo "$REPO" --draft=false --prerelease=false --latest
+            expected="v$VERSION"
           else
-            gh release edit "v${{ needs.prepare.outputs.version }}" --repo "${{ github.repository }}" --draft=false --latest
+            gh release edit "v$VERSION" --repo "$REPO" --draft=false --prerelease=false --latest=false
+            expected=$latest_before
           fi
+          for attempt in 1 2 3 4 5 6; do
+            latest=$(latest_tag)
+            [ "$latest" = "$expected" ] && exit 0
+            sleep 10
+          done
+          echo "::error::releases/latest is \"$latest\" but should be \"$expected\". Fix it by hand now: stable copies update from it."
+          exit 1
+      # Copies on the beta channel read the manifest from the channel-beta branch, which holds
+      # nothing else. Published releases can't change, so a fixed release couldn't carry it.
+      - name: Point the beta channel at this release
+        if: needs.prepare.outputs.channel == 'beta'
+        run: |
+          git clone --quiet --depth 1 --branch channel-beta "https://x-access-token:$GH_TOKEN@github.com/$REPO" channel \
+            || { echo "::error::The channel-beta branch is missing; see docs/releasing.md"; exit 1; }
+          current=$(jq -r '.version // "0.0.0"' channel/latest.json 2>/dev/null || echo 0.0.0)
+          if [ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+            echo "::notice::The beta channel already offers $current; left as it is."
+            exit 0
+          fi
+          cp history/latest.json channel/latest.json
+          cd channel
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest.json
+          git diff --cached --quiet || git commit --quiet -m "chore(beta): offer v$VERSION"
+          git push --quiet origin channel-beta
+      # main's changelog lists every release. A stable release wrote its section on its release
+      # branch, so it is copied to main, where the next release reads which versions were betas.
+      # The stable branch follows the newest stable release: coding agents install Arrumo's agent
+      # plugin from it, so they get the skill of the stable app, not of main.
+      - uses: actions/checkout@v7
+        if: needs.prepare.outputs.channel == 'stable'
+        with:
+          ref: main
+          path: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - name: Record the stable release on main
+        if: needs.prepare.outputs.channel == 'stable'
+        working-directory: main
+        run: |
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          if [ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = "v$VERSION" ]; then
+            git push --force origin "v$VERSION^{commit}:refs/heads/stable"
+          fi
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main && git reset --quiet --hard origin/main
+            node ../tooling/scripts/changelog.mjs forward ../video-editor/CHANGELOG.md "$VERSION"
+            git diff --quiet && exit 0
+            git commit --quiet -am "docs(changelog): record v$VERSION [skip ci]"
+            git push --quiet origin HEAD:main && exit 0
+          done
+          echo "::error::v$VERSION is published, but its changelog section could not be copied to main. Copy it by hand before the next release."
+          exit 1
       # Tells the crash reporter the release is out: it then marks issues as new or regressed in
       # this version and links the commits that went into it. Events from the app already carry
       # the same name (sentry::release_name!), so this only adds the release's dates and commits.
       - name: Finalize the release in the crash reporter
+        if: always() && needs.build.result == 'success'
         working-directory: video-editor
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
-          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
             echo "Crash reporter upload is not configured; skipping."
             exit 0
           fi
+          [ "$(gh release view "v$VERSION" --repo "$REPO" --json isDraft --jq .isDraft)" = false ] || exit 0
           release="arrumo-desktop@$VERSION"
+          # The same names the app reports under.
+          environment=release; [ "$CHANNEL" = beta ] && environment=beta
           sentry() { npx --yes @sentry/cli@2.39.1 "$@"; }
           # The release is already public, so a crash reporter problem only warns.
           sentry releases new "$release" || echo "::warning::Could not create $release in the crash reporter"
           sentry releases set-commits "$release" --auto --ignore-missing \
             || echo "::warning::Could not link commits to $release (is the GitHub integration set up in Sentry?)"
           sentry releases finalize "$release" || echo "::warning::Could not finalize $release in the crash reporter"
+          sentry releases deploys "$release" new -e "$environment" \
+            || echo "::warning::Could not record the $environment deploy of $release in the crash reporter"

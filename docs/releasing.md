@@ -1,13 +1,64 @@
 # Releasing Arrumo
 
-Releases are built by the **Release** workflow (`.github/workflows/release.yml`). Run it by hand from the repository's Actions tab. It:
+Arrumo has two channels. **Stable** is what the download page offers and what installed copies update to. **Beta** is for people who chose to test early: a beta build only ever updates to newer betas.
 
-1. sets the new version with `scripts/set-version.mjs` (`patch`, `minor`, `major`, or an exact version), commits `chore(release): vX.Y.Z` as the person who ran it, tags `vX.Y.Z` and drafts a GitHub release;
-2. builds Linux (`.deb`, `.rpm`, AppImage), Windows (NSIS and MSI) and macOS (universal `.dmg`) on GitHub's runners, signing Windows and macOS when their credentials are set (see [Previews and unsigned builds](#previews-and-unsigned-builds)). The macOS job gives the disk image a Retina background drawn from sources in `src-tauri/dmg`;
-3. bundles the default plugins from their published registry releases, after checking each ZIP's digest against `plugin-registry/catalog.json`;
+- `main` is the beta line. Every pull request targets `main`.
+- A **beta** is cut from `main` and published as a GitHub pre-release.
+- A **stable** release is a beta that proved itself: the same code plus a version number, on a `release/X.Y` branch created at that beta's tag.
+- A **hot-fix** is a stable release from the current `release/X.Y` branch, for a fix that can't wait for the next cycle.
+
+## Version numbers
+
+Versions are always plain `x.y.z`, and the minor number is the cycle:
+
+| Release | Example | Rule |
+| --- | --- | --- |
+| Betas of a cycle | `0.2.0`, `0.2.1`, `0.2.2` | The next patch, from `main` |
+| The stable made from them | `0.2.3` | The next free patch of the cycle, on `release/0.2` |
+| Hot-fixes of that stable | `0.2.4` | The next patch on `release/0.2` |
+| The next cycle's betas | `0.3.0`, … | The next minor, once the cycle has a stable release |
+
+The workflow works the version out (`scripts/release-plan.mjs`) and refuses one that isn't higher than every release of its line. A cycle can have one beta or forty, and a release candidate is just a late beta. Only the newest release branch gets hot-fixes.
+
+## The Release workflow
+
+Releases are built by the **Release** workflow (`.github/workflows/release.yml`). Run it by hand from the repository's Actions tab, always from `main`: the `release` environment only deploys from `main`, so its secrets never reach another branch. The scripts it runs also come from `main`, even when the code being released is a release branch. It:
+
+1. works out the version, sets it with `scripts/set-version.mjs`, writes the changelog, commits `chore(release): vX.Y.Z` to `main` (beta) or `release/X.Y` (stable) as the person who ran it, tags `vX.Y.Z` and drafts a GitHub release;
+2. builds Linux (`.deb`, `.rpm`, AppImage), Windows (NSIS and MSI) and macOS (universal `.dmg`) on GitHub's runners, signing Windows and macOS when their credentials are set (see [Unsigned builds](#unsigned-builds)). The macOS job gives the disk image a Retina background drawn from sources in `src-tauri/dmg`;
+3. bundles the default plugins at the versions `plugins.lock.json` names, from their published registry releases, after checking each ZIP's digest against `plugin-registry/catalog.json`;
 4. uploads the installers, the signed updater packages and `latest.json`, then publishes the release.
 
-Installed copies of Arrumo read `latest.json` from the latest release, check its signature against the public key built into the app, and offer the update.
+### Release a beta
+
+Run the workflow with **channel** `beta` and nothing else. It publishes a pre-release named "Arrumo X.Y.Z (preview)" that is never marked as the latest release, then copies its `latest.json` to the `channel-beta` branch, which is where beta copies look for updates.
+
+Afterwards, check that the [latest release](https://github.com/aidevs-pt/arrumo-video-editor/releases/latest) and the download page on aidevs.pt still show the previous stable version. The workflow fails if the latest release moved.
+
+### Promote a beta to stable
+
+Run the workflow with **channel** `stable` and **promote** set to the beta's version, such as `0.2.2`. It creates `release/0.2` at that tag, commits only the version and the changelog there, and publishes a full release marked as latest. Its notes are those of every beta of the cycle it contains, joined; its changelog section is one line saying so, and the update dialog lists the previews under it.
+
+Normally the newest beta is promoted. When the newest is bad, promote an earlier one: the stable still takes the next free number, and the next cycle's first beta lists everything since the promoted beta.
+
+Once it's out, the workflow copies the release's changelog section to `main` and moves the `stable` branch to the release. Before a stable release, run a real video through it with each agent; the automated checks don't replace that.
+
+**Start the next cycle with a beta soon after**, so beta copies keep receiving updates.
+
+### Release a hot-fix
+
+1. Merge the fix to `main` first, with its note in `release-notes/next/` if it needs one.
+2. Cherry-pick the squashed commit onto a branch from `release/X.Y` and open a pull request against `release/X.Y`. CI runs there as on `main`.
+3. Run the workflow with **channel** `stable` and **hotfix** set to `release/X.Y`.
+4. Release a beta from `main`, so beta copies get the fix too. A hot-fix isn't offered to them.
+
+A hot-fix can't add a database migration or a plugin manifest schema: `release/X.Y` must keep exactly the first migrations of `main` (CI checks it), since a number that means two different things would corrupt data on the next upgrade. A fix that needs one waits for the next stable.
+
+## How installed copies update
+
+A stable copy reads `latest.json` from the latest release, checks its signature against the public key built into the app, and offers the update. A beta copy is the same app built with `ARRUMO_CHANNEL=beta`: it reads `latest.json` from the `channel-beta` branch instead, and reports crashes under the `beta` environment. Both use the same updater key, app identifier and data folder.
+
+Someone who installs a stable build over a newer beta keeps their data untouched: Arrumo says the data was last used by a newer version and offers to update, instead of opening it.
 
 ## One-time setup
 
@@ -38,7 +89,7 @@ Installed copies of Arrumo read `latest.json` from the latest release, check its
    | `RELEASE_DEPLOY_KEY` | The private half of a deploy key with write access (see below). Needed once the repository is public |
    | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | The Azure app registration allowed to sign (Windows); it needs no client secret |
 
-   Once the repository is public, the "Protect main" ruleset only lets you and one deploy key push to `main`, and the release workflow pushes its version commit with that key. Create it on your computer with `ssh-keygen -t ed25519 -N "" -C "release" -f release-deploy-key`. Add `release-deploy-key.pub` under Settings › Deploy keys with **Allow write access**, save `release-deploy-key` as the `RELEASE_DEPLOY_KEY` secret of the `release` environment (Settings › Environments › release), not as a repository secret, then delete both files. The environment only deploys from `main`, so a workflow run from any other branch can't read the key and push past the ruleset. `arrumo-plugin-registry` needs its own key the same way, in its own `release` environment, for **Add plugin release**.
+   Once the repository is public, the "Protect main" and "Protect release branches" rulesets only let you and one deploy key push to `main`, `release/*` and `stable`, and the release workflow pushes its version commits with that key. Create it on your computer with `ssh-keygen -t ed25519 -N "" -C "release" -f release-deploy-key`. Add `release-deploy-key.pub` under Settings › Deploy keys with **Allow write access**, save `release-deploy-key` as the `RELEASE_DEPLOY_KEY` secret of the `release` environment (Settings › Environments › release), not as a repository secret, then delete both files. The environment only deploys from `main`, so a workflow run from any other branch can't read the key and push past the ruleset. `arrumo-plugin-registry` needs its own key the same way, in its own `release` environment, for **Add plugin release**.
 
 6. **Set up Windows signing** with [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/), which is open to organisations in the EU. Without it the Windows build is unsigned, and SmartScreen warns on first install.
    1. In the Azure portal, create an **Artifact Signing account**. Note its region's endpoint: `https://neu.codesigning.azure.net` for North Europe, which DEVS AI uses (West Europe wasn't accepting new customers in November 2026). The endpoint must match the account's region, or signing fails with 403.
@@ -50,24 +101,32 @@ Installed copies of Arrumo read `latest.json` from the latest release, check its
 
    The release build downloads Microsoft's Artifact Signing client for `signtool` (checked against its SHA-256) and signs with `scripts/windows-sign.ps1`, which asks GitHub for a fresh token for each file. Tauri runs it on the app executable and both installers, before it signs the update files, so updates install the signed build.
 
+7. **Create the beta channel's branch** once: an empty branch named `channel-beta` holding a short `README.md` that says it carries the beta update manifest. The workflow adds and replaces `latest.json` there. Protect it from deletion. Protect `release/*` like `main`, with the deploy key exempt, and let only the deploy key and maintainers move `stable`.
+
 ## Before each release
 
 - Publish a release of every default plugin that changed, in two clicks:
   1. In the plugin's repository, run **Actions › Release** with the new version. It packages the plugin with the Plugin SDK and publishes `<plugin>-<version>.zip` as a GitHub release.
   2. In `arrumo-plugin-registry`, run **Actions › Add plugin release** with the plugin and version. It downloads that exact ZIP, records its version, schema and SHA-256 in `catalog.json`, verifies it and commits.
 
-  The editor build bundles the latest catalog release of each default plugin. It stops if a plugin has no release, or if a ZIP differs from its catalog digest or from the plugin's manifest at that tag.
+  3. In this repository, run `node scripts/plugins-lock.mjs update <path to the registry's catalog.json>` and open a pull request with the changed `plugins.lock.json`.
+
+  The editor build bundles the release of each default plugin that `plugins.lock.json` names. It stops if the registry doesn't carry that release, or if a ZIP differs from its locked digest or from the plugin's manifest at that tag. A release branch keeps the lock it was tested with, so a hot-fix bundles the same plugins as the release it fixes.
+
+  Plugins have no beta channel: a release added to the registry is offered at once to every compatible copy through in-app plugin updates, stable ones included. Test a plugin release against the current stable app before adding it. Never add fields to `catalog.json`: installed copies refuse a catalog with fields they don't know.
 - Run the local checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `pnpm build`.
 
 ## Changelog
 
-Each release writes its notes from the [Conventional Commits](https://www.conventionalcommits.org/) since the previous release tag (`scripts/release-notes.mjs`): `feat` commits under **New**, `fix` and `perf` under **Fixes**, in the words of the commit subject. Other types, such as `docs`, `ci` and `test`, are left out. The notes go at the top of `CHANGELOG.md` in the release commit, into the GitHub release, and into `latest.json`, so the update dialog shows them with a link to the release page. Write commit subjects for the people who use Arrumo.
+Each release writes its notes from the [Conventional Commits](https://www.conventionalcommits.org/) since the newest release it contains (`scripts/release-notes.mjs`): `feat` commits under **New**, `fix` and `perf` under **Fixes**, in the words of the commit subject. Other types, such as `docs`, `ci` and `test`, are left out. The notes go at the top of `CHANGELOG.md` in the release commit, into the GitHub release, and into `latest.json`, so the update dialog shows them with a link to the release page. Write commit subjects for the people who use Arrumo.
 
 A squash merge keeps only the pull request's title, so a pull request that bundles several changes lists them in its own file, `release-notes/next/<short-name>.md`, one Conventional Commit subject per line, such as `feat: Portrait cuts can join any number of parts of the source (#187)`. They're read the same way as commit subjects, and a line that repeats a commit subject is listed once. Nobody needs to know the next version to write one, and two pull requests never edit the same file.
 
-Each version's heading in `CHANGELOG.md` is `## 0.1.24 (2026-12-08)`, or `## 0.1.7 (2026-11-25, preview)` for a pre-release. Keep that form: before publishing, the workflow reads every section back (`scripts/update-history.mjs`) and adds them to `latest.json` as `history`, newest first (at most 60 versions or 64 KB). The update dialog then lists every version between the installed one and the new one, each with its own notes, and marks previews. `notes` stays the new version's notes alone, which is all that copies from before the history read. A heading in another form stops the release.
+Each version's heading in `CHANGELOG.md` is `## 0.1.24 (2026-12-08)`, or `## 0.2.1 (2026-12-20, preview)` for a beta. That mark is also how the workflow knows which versions were betas. Keep that form: before publishing, the workflow reads every section back (`scripts/update-history.mjs`) and adds them to `latest.json` as `history`, newest first (at most 60 versions or 64 KB). The update dialog then lists every version between the installed one and the new one, each with its own notes, and marks previews. `notes` stays the new version's notes alone, which is all that copies from before the history read. A heading in another form stops the release.
 
-The release commit reads every file in `release-notes/next/`, writes them into the version's section of `CHANGELOG.md` and deletes them, so `CHANGELOG.md` stays the record of what each release contained.
+The release commit reads every file in `release-notes/next/`, writes them into the version's section of `CHANGELOG.md` and deletes them, so `CHANGELOG.md` stays the record of what each release contained. A hot-fix's note travels with its cherry-pick: the hot-fix consumes the copy on the release branch and the next beta consumes the one on `main`, so each audience sees the fix in the release that brings it.
+
+`main`'s changelog holds every release in version order, betas and stable releases alike; a release branch holds the releases its code contains.
 
 ## Messages to everyone using Arrumo
 
@@ -75,9 +134,7 @@ To tell everyone something at their next launch, such as asking people on a brok
 
 The workflow edits `announcements/announcements.json`, raises its serial and signs the whole file with the updater key. Only the accounts in `RELEASE_ACTORS` can run it. At launch, Arrumo downloads the list and its signature, verifies the exact bytes against the public key built into the app, refuses any list with a lower serial than one it has already seen, and shows at most one message per launch: the first that applies to its version and wasn't closed before. Closed messages stay closed on that computer. Builds without the updater key never show messages. Debug builds can read a local list from `ARRUMO_ANNOUNCEMENTS_URL` to try a message before publishing it.
 
-## Previews and unsigned builds
-
-Tick **Preview** when you run the workflow to publish a pre-release. It's on the Releases page for testers, but `releases/latest` and the updater keep pointing at the last full release, so the public download and installed copies don't move to it. Testers on a preview update to the next full release with a higher version.
+## Unsigned builds
 
 Missing signing credentials don't stop a release:
 
@@ -88,15 +145,17 @@ When either platform is unsigned, the release notes start with these steps (`scr
 
 ## When a platform fails to build
 
-The other platforms still upload to the draft, and nothing is published. Fix the cause on `main`, then run **Actions › Release** again with **Resume** set to the draft's version, such as `0.1.0`, and **Platforms** set to the one that failed. It rebuilds only that platform from the existing tag, keeps the draft's notes and preview setting, adds its files to the update manifest and publishes once every platform is in it. The workflow comes from `main`, so a fix to the workflow applies; a fix to the app's code needs a new version instead.
+The other platforms still upload to the draft, and nothing is published. Fix the cause on `main`, then run **Actions › Release** again with **Resume** set to the draft's version, such as `0.1.0`, and **Platforms** set to the one that failed. It rebuilds only that platform from the existing tag, keeps the draft's notes and channel, adds its files to the update manifest and publishes once every platform is in it. The workflow comes from `main`, so a fix to the workflow applies; a fix to the app's code needs a new version instead.
 
 ## CI
 
-Rust and Desktop run on pull requests and on `main`, not on pull request branches or tags. Each starts with a gate that skips the build when only documentation changed, or when a pull request already verified the exact code `main` now has (a squash merge of an up-to-date pull request). The checks still report, so required checks pass. A newer commit on the same pull request or on `main` cancels the run still in progress, so merging several pull requests at once builds only the last. Run either workflow by hand to force a full build.
+Rust and Desktop run on pull requests and on `main` and `release/*`, not on pull request branches or tags. Each starts with a gate that skips the build when only documentation changed, or when a pull request already verified the exact code `main` now has (a squash merge of an up-to-date pull request). The checks still report, so required checks pass. A newer commit on the same pull request or on `main` cancels the run still in progress, so merging several pull requests at once builds only the last. Run either workflow by hand to force a full build.
 
 ## When a release breaks
 
-Publish a fixed release as usual. Arrumo marks each launch before anything else runs, and removes the mark once the interface has stayed up for 30 seconds, or on a normal quit after the interface appeared. If a launch fails before then, the next one checks for an update before opening any data, and installs it without asking (waiting up to 90 seconds), so a release that crashes on start can still be replaced.
+Publish a fixed release as usual: a hot-fix for stable, a new beta for beta. Arrumo marks each launch before anything else runs, and removes the mark once the interface has stayed up for 30 seconds, or on a normal quit after the interface appeared. If a launch fails before then, the next one checks its own channel for an update before opening any data, and installs it without asking (waiting up to 90 seconds), so a release that crashes on start can still be replaced.
+
+To stop the beta channel altogether, stop releasing betas: stable copies never read it. To move beta testers back, release a beta whose notes ask them to install the stable build, or send an announcement limited to the beta's versions.
 
 Crash reports follow the creator's saved choice from the first moment, even when the data can't be opened. They never include native crash dumps or breadcrumbs.
 

@@ -40,6 +40,11 @@ fn main() {
         if let Some(root) = &release_root {
             println!("cargo:rerun-if-changed={}", root.display());
         }
+        // A build from registry releases bundles the plugins the lock names, at exactly its
+        // versions. Local builds use the sibling checkouts as they are.
+        let lock = release_root
+            .is_some()
+            .then(|| read_json(&crate_dir.join("../../plugins.lock.json")));
         let catalog = read_json(&registry);
         assert_eq!(
             catalog["schemaVersion"], 1,
@@ -51,6 +56,10 @@ fn main() {
                 continue;
             }
             let id = plugin["id"].as_str().expect("registry default plugin ID");
+            let locked = lock.as_ref().map(|lock| &lock["plugins"][id]);
+            if locked.is_some_and(Value::is_null) {
+                continue;
+            }
             assert!(
                 id.starts_with(|c: char| c.is_ascii_lowercase())
                     && id.split('-').all(|part| !part.is_empty()
@@ -81,6 +90,7 @@ fn main() {
                 id,
                 plugin,
                 &checkout,
+                locked,
             );
             let mut verified_zip = verified_zip.map(|snapshot| {
                 let archive =
@@ -200,6 +210,7 @@ fn default_package(
     id: &str,
     plugin: &Value,
     checkout: &Value,
+    locked: Option<&Value>,
 ) -> (String, String, Option<PathBuf>) {
     let release_path = release_root.map(|root| root.join(format!("{id}.zip")));
     let local_path = checkout_directory.join("plugin.zip");
@@ -210,6 +221,14 @@ fn default_package(
         let mut digest = String::with_capacity(64);
         for byte in Sha256::digest(&bytes) {
             write!(&mut digest, "{byte:02x}").expect("write ZIP digest");
+        }
+        if let Some(locked) = locked {
+            assert!(
+                locked["sha256"]
+                    .as_str()
+                    .is_some_and(|sha| digest.eq_ignore_ascii_case(sha)),
+                "{id} ZIP is not the release plugins.lock.json names"
+            );
         }
         let mut releases = plugin["releases"]
             .as_array()
@@ -227,6 +246,12 @@ fn default_package(
             releases.next().is_none(),
             "Multiple registry releases match {id} ZIP digest"
         );
+        if let Some(locked) = locked {
+            assert_eq!(
+                release["version"], locked["version"],
+                "{id} registry release differs from plugins.lock.json"
+            );
+        }
         assert_eq!(
             release["manifestSchemaVersion"], checkout["schemaVersion"],
             "registry release schema differs from the default plugin manifest"
