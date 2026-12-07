@@ -10,13 +10,17 @@
 //   node scripts/release-notes.mjs <version>             prints the notes
 //   node scripts/release-notes.mjs <version> --changelog  also adds them to CHANGELOG.md and
 //                                                        removes the files in release-notes/next/
+//   add --preview to mark the version's changelog heading as a preview (a pre-release)
+//
+// Changelog headings are read back by update-history.mjs, so keep their form:
+// `## 0.1.24 (2026-12-08)` or `## 0.2.1 (2026-12-20, preview)`.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const NEXT = "release-notes/next";
 
-const [version, flag] = process.argv.slice(2);
+const [version, ...flags] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) {
   console.error("Give the version, such as 0.2.0.");
   process.exit(1);
@@ -53,8 +57,8 @@ if (!previous) {
   notes = parts.length ? parts.join("\n\n") : "Maintenance and small improvements.";
 }
 
-if (flag === "--changelog") {
-  const date = new Date().toISOString().slice(0, 10);
+if (flags.includes("--changelog")) {
+  const date = `${new Date().toISOString().slice(0, 10)}${flags.includes("--preview") ? ", preview" : ""}`;
   const heading = "# Changelog\n\nWhat changed in each release of Arrumo AI Video Editor.\n";
   const existing = existsSync("CHANGELOG.md") ? readFileSync("CHANGELOG.md", "utf8").replace(heading, "").trimStart() : "";
   writeFileSync("CHANGELOG.md", `${heading}\n## ${version} (${date})\n\n${notes}\n${existing ? `\n${existing}` : ""}`);

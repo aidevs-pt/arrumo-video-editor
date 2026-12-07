@@ -214,7 +214,7 @@ What changed in each release of Arrumo AI Video Editor.
 - Give macOS the same themed scrollbars as Windows (#72)
 - Apply the setting and scrubbing to unparsed interface reports (#68)
 
-## 0.1.7 (2026-11-25)
+## 0.1.7 (2026-11-25, preview)
 
 ### New
 
@@ -226,14 +226,14 @@ What changed in each release of Arrumo AI Video Editor.
 - Stop step restarts, keep one agent session per round (#50)
 - Let bundled provider adapters grow to 256 KiB (#49)
 
-## 0.1.6 (2026-11-25)
+## 0.1.6 (2026-11-25, preview)
 
 ### New
 
 - Portrait voice-over, new animations in cuts, review aids, platform notes (#47)
 - Let creators set how much media the agent may order (#46)
 
-## 0.1.5 (2026-11-25)
+## 0.1.5 (2026-11-25, preview)
 
 ### New
 
@@ -244,7 +244,7 @@ What changed in each release of Arrumo AI Video Editor.
 
 - Use the current model, effort and web access in every agent step (#43)
 
-## 0.1.4 (2026-11-24)
+## 0.1.4 (2026-11-24, preview)
 
 ### New
 
@@ -257,7 +257,7 @@ What changed in each release of Arrumo AI Video Editor.
 - Send the agent's model and effort, finish publishing text, detailed failure reports (#39)
 - Count an install only when its database is created (#38)
 
-## 0.1.3 (2026-11-24)
+## 0.1.3 (2026-11-24, preview)
 
 ### New
 
@@ -272,14 +272,14 @@ What changed in each release of Arrumo AI Video Editor.
 - Clearer inherited outputs on profiles; header stays above focused content (#30)
 - Keep focus rings whole inside accordions (#29)
 
-## 0.1.2 (2026-11-24)
+## 0.1.2 (2026-11-24, preview)
 
 ### Fixes
 
 - Stop a lingering shell helper from blocking the app's launch (#28)
 - Installer title, no console windows for FFmpeg, capped text areas in dialogs (#27)
 
-## 0.1.1 (2026-11-24)
+## 0.1.1 (2026-11-24, preview)
 
 ### Fixes
 
@@ -288,6 +288,6 @@ What changed in each release of Arrumo AI Video Editor.
 - Keep dialog and menu actions within their space in every language (#22)
 - Render animations on Windows and macOS (#21)
 
-## 0.1.0 (2026-11-24)
+## 0.1.0 (2026-11-24, preview)
 
 The first release of Arrumo AI Video Editor.

@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -42,6 +42,21 @@ pub struct AvailableUpdate {
     version: String,
     current_version: String,
     notes: Option<String>,
+    /// Every version after the installed one up to this one, newest first, when the manifest
+    /// lists them; `notes` is the fallback.
+    history: Option<Vec<VersionNotes>>,
+}
+
+/// One entry of the manifest's `history`, which the release workflow writes from the changelog.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionNotes {
+    version: String,
+    #[serde(default)]
+    date: Option<String>,
+    #[serde(default)]
+    preview: bool,
+    notes: String,
 }
 
 #[derive(Serialize)]
@@ -210,7 +225,31 @@ fn describe(update: &Update) -> AvailableUpdate {
             .body
             .as_deref()
             .map(|notes| notes.chars().take(4000).collect()),
+        history: versions_between(&update.raw_json, &update.current_version, &update.version),
     }
+}
+
+/// The manifest's history entries newer than `current` and up to `target`, newest first. `None`
+/// when the manifest has no usable history or none of it falls in between, so the dialog shows
+/// `notes` instead. Previews appear here only under a later full release, since the updater
+/// never offers a preview itself.
+fn versions_between(
+    manifest: &serde_json::Value,
+    current: &str,
+    target: &str,
+) -> Option<Vec<VersionNotes>> {
+    let current = semver::Version::parse(current).ok()?;
+    let target = semver::Version::parse(target).ok()?;
+    let entries = manifest.get("history")?.as_array()?;
+    let mut between: Vec<(semver::Version, VersionNotes)> = entries
+        .iter()
+        .filter_map(|entry| serde_json::from_value::<VersionNotes>(entry.clone()).ok())
+        .filter_map(|entry| Some((semver::Version::parse(&entry.version).ok()?, entry)))
+        .filter(|(version, _)| *version > current && *version <= target)
+        .collect();
+    between.sort_by(|left, right| right.0.cmp(&left.0));
+    between.dedup_by(|left, right| left.0 == right.0);
+    (!between.is_empty()).then(|| between.into_iter().map(|(_, entry)| entry).collect())
 }
 
 #[tauri::command]
@@ -265,6 +304,94 @@ pub async fn install_update(now: bool, app: AppHandle) -> Result<(), &'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    fn manifest() -> serde_json::Value {
+        json!({
+            "version": "0.2.3",
+            "notes": "The 0.2 previews, now stable.",
+            "pub_date": "2026-12-22T10:00:00Z",
+            "platforms": {
+                "linux-x86_64": {"url": "https://example.com/arrumo.AppImage", "signature": "c2lnbmF0dXJl"}
+            },
+            "history": [
+                {"version": "0.2.3", "date": "2026-12-22", "preview": false, "notes": "The 0.2 previews, now stable."},
+                {"version": "0.2.1", "date": "2026-12-20", "preview": true, "notes": "### New\n\n- B"},
+                {"version": "0.2.0", "date": "2026-12-18", "preview": true, "notes": "### New\n\n- A"},
+                {"version": "0.1.24", "date": "2026-12-08", "preview": false, "notes": "### Fixes\n\n- C"},
+                {"version": "0.1.23", "date": "2026-12-04", "preview": false, "notes": "### Fixes\n\n- D"}
+            ]
+        })
+    }
+
+    fn versions(history: Option<Vec<VersionNotes>>) -> Vec<String> {
+        history
+            .unwrap_or_default()
+            .into_iter()
+            .map(|entry| entry.version)
+            .collect()
+    }
+
+    /// Copies installed today parse the manifest with the updater plugin this build locks. The
+    /// extra `history` field must not stop them from finding the update.
+    #[test]
+    fn the_updater_reads_a_manifest_with_history() {
+        let release: tauri_plugin_updater::RemoteRelease =
+            serde_json::from_value(manifest()).unwrap();
+        assert_eq!(release.version.to_string(), "0.2.3");
+        assert_eq!(
+            release.notes.as_deref(),
+            Some("The 0.2 previews, now stable.")
+        );
+        assert!(release.download_url("linux-x86_64").is_ok());
+    }
+
+    #[test]
+    fn the_dialog_lists_every_version_after_the_installed_one() {
+        assert_eq!(
+            versions(versions_between(&manifest(), "0.1.23", "0.2.3")),
+            ["0.2.3", "0.2.1", "0.2.0", "0.1.24"]
+        );
+    }
+
+    #[test]
+    fn previews_appear_under_the_full_release_that_follows_them() {
+        let history = versions_between(&manifest(), "0.1.24", "0.2.3").unwrap();
+        assert_eq!(history.len(), 3);
+        assert!(!history[0].preview);
+        assert!(history[1].preview && history[2].preview);
+    }
+
+    #[test]
+    fn a_version_missing_from_the_history_is_skipped() {
+        let mut manifest = manifest();
+        manifest["history"].as_array_mut().unwrap().remove(1);
+        assert_eq!(
+            versions(versions_between(&manifest, "0.1.24", "0.2.3")),
+            ["0.2.3", "0.2.0"]
+        );
+    }
+
+    #[test]
+    fn without_a_usable_history_the_dialog_shows_the_notes() {
+        assert_eq!(versions_between(&manifest(), "0.2.3", "0.2.3"), None);
+        assert_eq!(
+            versions_between(&json!({"version": "0.2.3"}), "0.1.23", "0.2.3"),
+            None
+        );
+        assert_eq!(
+            versions_between(&json!({"history": "none"}), "0.1.23", "0.2.3"),
+            None
+        );
+        assert_eq!(
+            versions_between(
+                &json!({"history": [{"version": "soon", "notes": ""}]}),
+                "0.1.23",
+                "0.2.3"
+            ),
+            None
+        );
+    }
 
     #[test]
     fn moved_helpers_are_deleted_and_nothing_else() {

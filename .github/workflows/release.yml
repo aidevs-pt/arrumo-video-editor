@@ -87,7 +87,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # The changelog goes into CHANGELOG.md, the release and the update dialog.
           delimiter="EOF_$(openssl rand -hex 8)"
-          { echo "notes<<$delimiter"; node scripts/release-notes.mjs "$version" --changelog; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          kind=""; [ "${{ inputs.preview }}" = true ] && kind="--preview"
+          { echo "notes<<$delimiter"; node scripts/release-notes.mjs "$version" --changelog $kind; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
           # The notes in release-notes/next/ are now in the changelog, so the commit removes them.
           git add CHANGELOG.md release-notes
           git config user.name "${{ github.actor }}"
@@ -426,6 +427,28 @@ jobs:
             jq -e --arg t "$target" '.platforms[$t].url and .platforms[$t].signature' latest.json >/dev/null \
               || { echo "::error::latest.json has no update for $target"; exit 1; }
           done
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+          fetch-depth: 0
+          path: video-editor
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # The update dialog lists every version between the installed one and this one, from the
+      # changelog at this release's tag. `notes` stays as it was for copies that only read it. A
+      # published release can't change, so this happens while it's still a draft.
+      - name: Add the update history to the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p history
+          node video-editor/scripts/update-history.mjs video-editor/CHANGELOG.md latest.json > history/latest.json
+          jq -e --slurpfile old latest.json '.notes == $old[0].notes and .platforms == $old[0].platforms
+            and .version == $old[0].version and (.history | length > 0)
+            and .history[0].version == $old[0].version' history/latest.json >/dev/null \
+            || { echo "::error::The manifest with history doesn't match the one the build wrote"; exit 1; }
+          gh release upload "v${{ needs.prepare.outputs.version }}" history/latest.json --clobber --repo "${{ github.repository }}"
       - env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW: ${{ needs.prepare.outputs.preview }}
@@ -440,11 +463,6 @@ jobs:
       # Tells the crash reporter the release is out: it then marks issues as new or regressed in
       # this version and links the commits that went into it. Events from the app already carry
       # the same name (sentry::release_name!), so this only adds the release's dates and commits.
-      - uses: actions/checkout@v7
-        with:
-          ref: v${{ needs.prepare.outputs.version }}
-          fetch-depth: 0
-          path: video-editor
       - name: Finalize the release in the crash reporter
         working-directory: video-editor
         env:
