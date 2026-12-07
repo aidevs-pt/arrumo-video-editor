@@ -2,6 +2,26 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.1.24 (2026-12-07)
+
+### New
+
+- Ask before ordering more media than the usual amount (#287)
+- Show the notes of every version since the installed one (#266)
+- Keep the computer awake while a video is generating (#273)
+- Read the agent's own failure message (manifest schema 19) (#281)
+
+### Fixes
+
+- Keep every source frame in order where a transition joins two cuts (#283)
+- Let the media limits go past 50 (#285)
+- Name the broken rule and give the agent one more turn (#279)
+- Keep cuts inside each clip's picture (#277)
+- Don't read or report usage while the computer is asleep (#275)
+- Carry on when a run's lease lapsed but nobody took it (#271)
+- Refuse empty files on import with a clear message (#268)
+- Open data from a newer version without crashing (#265)
+
 ## 0.1.23 (2026-12-04)
 
 ### Fixes
