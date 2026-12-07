@@ -142,6 +142,9 @@ impl<T, E: Into<Box<dyn Error>>> OrReport<T> for Result<T, E> {
             if crate::telemetry::is_disk_full(&*error) {
                 return DISK_FULL;
             }
+            if crate::quiet_process::error_sources(&*error).any(|error| error.is::<EmptyFile>()) {
+                return EMPTY_FILE;
+            }
             report_code(code, &*error, at);
             code
         })
@@ -150,6 +153,21 @@ impl<T, E: Into<Box<dyn Error>>> OrReport<T> for Result<T, E> {
 
 /// What a command answers, in place of its own code, when the disk it writes to is full.
 pub const DISK_FULL: &str = "The disk is full. Free up some space, then try again.";
+
+/// What a command answers, in place of its own code, when a file it was given is empty.
+pub const EMPTY_FILE: &str = "This file is empty. Choose a file with something in it.";
+
+/// A file brought into Arrumo has no content, so there is nothing to keep.
+#[derive(Debug)]
+pub struct EmptyFile;
+
+impl std::fmt::Display for EmptyFile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("This file is empty")
+    }
+}
+
+impl Error for EmptyFile {}
 
 /// The code a command that runs the workspace's agent answers with: the agent's own problem, a
 /// full disk, or `code`. Only failures nobody should hit are reported.

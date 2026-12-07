@@ -690,6 +690,7 @@
     "retry": "Retry",
     "loadError": "Assets couldn’t be loaded.",
     "importError": "Some files couldn’t be imported.",
+    "importEmpty": "Some files are empty, so they weren’t imported.",
     "edit": "Edit notes",
     "notes": "Usage notes",
     "save": "Save notes",
@@ -897,6 +898,7 @@
     "loadError": "Drafts couldn’t be loaded.",
     "saveError": "The draft couldn’t be saved.",
     "importError": "Some clips couldn’t be imported.",
+    "importEmpty": "Some clips are empty files, so they weren’t imported.",
     "intentHint": "Add a clip or describe the video you want to make."
   },
   "outputs": {

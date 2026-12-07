@@ -23,6 +23,7 @@ import { AssetDetailsPanel } from "./asset-details-panel";
 import { type DescribedAssets, type DescriptionPlan, type DescriptionState, DescriptionNotice } from "./asset-description-notice";
 import { type AssetRemoval, describeUses } from "./asset-removal";
 import { AssetThumbnail, libraryFit } from "./asset-thumbnail";
+import { EMPTY_FILE } from "@/lib/command-answers";
 
 const kinds = ["image", "audio", "video"] as const;
 /** The most assets one description request takes, as the backend allows. */
@@ -51,7 +52,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   const [dragging, setDragging] = useState(false);
   const [recent, setRecent] = useState<number[]>([]);
   const [progress, setProgress] = useState<{ completed: number; total: number }>();
-  const [importError, setImportError] = useState(false);
+  const [importError, setImportError] = useState<"importError" | "importEmpty" | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [description, setDescription] = useState<DescriptionState>();
   /** Bumped when the agent rewrites what the open panel shows, so it reloads. */
@@ -126,7 +127,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
   async function importFiles(paths?: string[]) {
     if (!assets || importing.current) return;
     importing.current = true;
-    setImportError(false);
+    setImportError(null);
     try {
       const files = paths ?? await open({ multiple: true, title: messages.assets.pickTitle });
       if (!files?.length) return;
@@ -138,8 +139,8 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
           setAssets((rows) => [...(rows ?? []), asset]);
           imported.push(asset.id);
           setRecent((current) => [...current, asset.id]);
-        } catch {
-          setImportError(true);
+        } catch (error) {
+          setImportError((current) => current ?? (error === EMPTY_FILE ? "importEmpty" : "importError"));
         } finally {
           setProgress({ completed: index + 1, total: files.length });
         }
@@ -151,7 +152,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
         setSearch("");
       }
     } catch {
-      setImportError(true);
+      setImportError("importError");
     } finally {
       setProgress(undefined);
       importing.current = false;
@@ -314,7 +315,7 @@ export function WorkspaceAssets({ workspace }: { workspace: { id: number; name: 
               {copy.uploading.replace("{done}", String(progress.completed)).replace("{total}", String(progress.total))}
               <Progress aria-hidden="true" value={progress.completed / progress.total * 100} />
             </div>}
-            {importError && <Alert variant="destructive"><AlertDescription>{messages.assets.importError}</AlertDescription></Alert>}
+            {importError && <Alert variant="destructive"><AlertDescription>{messages.assets[importError]}</AlertDescription></Alert>}
             {all.length === 0 ? (
               <Empty className="min-h-64">
                 <EmptyHeader>

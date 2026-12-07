@@ -690,6 +690,7 @@
     "retry": "Tentar novamente",
     "loadError": "Não foi possível carregar os recursos.",
     "importError": "Não foi possível importar alguns ficheiros.",
+    "importEmpty": "Alguns ficheiros estão vazios, por isso não foram importados.",
     "edit": "Editar notas",
     "notes": "Notas de utilização",
     "save": "Guardar notas",
@@ -897,6 +898,7 @@
     "loadError": "Não foi possível carregar os rascunhos.",
     "saveError": "Não foi possível guardar o rascunho.",
     "importError": "Não foi possível importar alguns clipes.",
+    "importEmpty": "Alguns clipes são ficheiros vazios, por isso não foram importados.",
     "intentHint": "Adiciona um clipe ou descreve o vídeo que pretendes criar."
   },
   "outputs": {
