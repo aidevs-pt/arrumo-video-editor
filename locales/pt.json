@@ -2168,6 +2168,7 @@
   "updates": {
     "heading": "Atualizações",
     "version": "Arrumo {version}",
+    "preview": "Versão de pré-lançamento",
     "automatic": "O Arrumo procura versões novas ao abrir e pergunta-te antes de instalar uma.",
     "current": "Tens a versão mais recente.",
     "checkFailed": "O Arrumo não conseguiu contactar o servidor de atualizações. Verifica a ligação e tenta novamente.",

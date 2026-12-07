@@ -52,3 +52,10 @@ test("a release without notes or listed commits says so", () => {
   commit("ci: Only tooling");
   assert.equal(notes(folder, "0.1.1"), "Maintenance and small improvements.\n");
 });
+
+test("a preview's changelog heading says so", () => {
+  const { folder, commit } = repository();
+  commit("feat: Early (#1)");
+  notes(folder, "0.1.1", "--changelog", "--preview");
+  assert.match(readFileSync(join(folder, "CHANGELOG.md"), "utf8"), /\n## 0\.1\.1 \(\d{4}-\d{2}-\d{2}, preview\)\n/);
+});

@@ -65,6 +65,8 @@ Each release writes its notes from the [Conventional Commits](https://www.conven
 
 A squash merge keeps only the pull request's title, so a pull request that bundles several changes lists them in its own file, `release-notes/next/<short-name>.md`, one Conventional Commit subject per line, such as `feat: Portrait cuts can join any number of parts of the source (#187)`. They're read the same way as commit subjects, and a line that repeats a commit subject is listed once. Nobody needs to know the next version to write one, and two pull requests never edit the same file.
 
+Each version's heading in `CHANGELOG.md` is `## 0.1.24 (2026-12-08)`, or `## 0.1.7 (2026-11-25, preview)` for a pre-release. Keep that form: before publishing, the workflow reads every section back (`scripts/update-history.mjs`) and adds them to `latest.json` as `history`, newest first (at most 60 versions or 64 KB). The update dialog then lists every version between the installed one and the new one, each with its own notes, and marks previews. `notes` stays the new version's notes alone, which is all that copies from before the history read. A heading in another form stops the release.
+
 The release commit reads every file in `release-notes/next/`, writes them into the version's section of `CHANGELOG.md` and deletes them, so `CHANGELOG.md` stays the record of what each release contained.
 
 ## Messages to everyone using Arrumo

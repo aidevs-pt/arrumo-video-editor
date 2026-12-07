@@ -2168,6 +2168,7 @@
   "updates": {
     "heading": "Updates",
     "version": "Arrumo {version}",
+    "preview": "Preview",
     "automatic": "Arrumo checks for new versions when it starts and asks before installing one.",
     "current": "You have the latest version.",
     "checkFailed": "Arrumo couldn't reach the update server. Check your connection and try again.",
