@@ -25,6 +25,7 @@ mod guided_preview;
 mod media_tools;
 mod media_worker;
 mod motion_library;
+mod newer_data;
 mod plugin_settings;
 mod profiles;
 #[cfg(unix)]
@@ -2013,7 +2014,16 @@ fn main() {
             if let Some(error) = &restore {
                 eprintln!("Arrumo could not restore the staged backup: {error}");
             }
-            let store = WorkspaceStore::open(&database)?;
+            let store = match WorkspaceStore::open(&database) {
+                Ok(store) => store,
+                Err(error) => {
+                    if let Some(newer) = arrumo_workspaces::newer_database(&error) {
+                        newer_data::ask(app.handle(), newer);
+                        return Ok(());
+                    }
+                    return Err(error.into());
+                }
+            };
             // Loads the crash report choice the crash reporter checks before sending.
             if let Ok(privacy) = store.privacy_settings() {
                 crash_reports::remember_choice(&data_dir, privacy.crash_reports);

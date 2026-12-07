@@ -106,10 +106,7 @@ pub fn serve_a2a(
                                 Ok(mut store) => {
                                     (200, dispatch(&mut store, &path, version.as_deref(), &body))
                                 }
-                                Err(error) => {
-                                    crate::report_error("a2a", &error, &[]);
-                                    (503, json!({"error": "Workspace store unavailable"}))
-                                }
+                                Err(error) => store_unavailable(&error),
                             };
                             respond(request, status, response);
                         }));
@@ -152,10 +149,7 @@ pub fn serve_a2a(
                             Ok(mut store) => {
                                 (200, dispatch(&mut store, &path, version.as_deref(), &body))
                             }
-                            Err(error) => {
-                                crate::report_error("a2a", &error, &[]);
-                                (503, json!({"error": "Workspace store unavailable"}))
-                            }
+                            Err(error) => store_unavailable(&error),
                         };
                         respond(request, status, response);
                     }));
@@ -408,6 +402,16 @@ fn task_reply(id: Value, task: tasks::TaskResult, wrap: bool) -> Value {
     }
 }
 
+/// The answer when a request's own connection to the store fails.
+fn store_unavailable(error: &rusqlite::Error) -> (u16, Value) {
+    crate::report_error("a2a", error, &[]);
+    let message = crate::newer_database(error).map_or_else(
+        || "Workspace store unavailable".to_owned(),
+        ToString::to_string,
+    );
+    (503, json!({ "error": message }))
+}
+
 fn rpc_error(id: Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
@@ -415,6 +419,29 @@ fn rpc_error(id: Value, code: i64, message: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_on_data_from_a_newer_version_says_so() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        drop(WorkspaceStore::open(&database).unwrap());
+        let connection = rusqlite::Connection::open(&database).unwrap();
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        connection
+            .pragma_update(None, "user_version", version + 1)
+            .unwrap();
+        let error = WorkspaceStore::open(&database).err().unwrap();
+        let (status, body) = store_unavailable(&error);
+        assert_eq!(status, 503);
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("newer version of Arrumo")
+        );
+    }
 
     #[test]
     fn wraps_shared_operation_results_as_a2a_messages() {

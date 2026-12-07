@@ -59,6 +59,7 @@ mod context_import;
 mod context_research;
 mod custom_filter;
 mod database_snapshot;
+mod database_version;
 mod delivery_captions;
 mod delivery_cleanup;
 mod delivery_export;
@@ -188,6 +189,7 @@ pub use context_research::{
     ContextDraft, ContextSource, SuggestedImage, SuggestedProfile, UnreadSource,
 };
 pub use database_snapshot::DatabaseSnapshot;
+pub use database_version::{NewerDatabase, newer_database, upgrade_copies};
 pub use delivery_cleanup::DeliveryCleanupReport;
 pub use delivery_verification::{VerifiedDelivery, VerifiedOutput, delivery_directory};
 pub use dubbing::DubbingProvider;
@@ -323,14 +325,12 @@ pub struct BrandColor {
 pub struct WorkspaceStore(Connection);
 
 impl WorkspaceStore {
+    /// Opens the database, migrating it to this build's schema. Data a newer build migrated is
+    /// refused with [`NewerDatabase`] and left untouched.
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
+        let path = path.as_ref();
         let mut connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(5))?;
-        // The app, its background workers, the CLI and MCP share this file. With write-ahead
-        // logging they keep reading while one of them writes, instead of waiting for the lock.
-        // Switching needs a moment alone with the file; another connection switches it later.
-        let _ = connection.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()));
-        connection.pragma_update(None, "foreign_keys", true)?;
         let migrations = [
             include_str!("../migrations/001-create-workspaces.sql"),
             include_str!("../migrations/002-create-profiles.sql"),
@@ -414,15 +414,27 @@ impl WorkspaceStore {
         // Every worker opens its own connection, so an up-to-date database is opened without
         // waiting for the write lock; the version is read again under the lock before migrating.
         let current: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if usize::try_from(current).ok() != Some(migrations.len()) {
+        // Checked before anything else touches the file, since switching its journal writes to it.
+        let current = database_version::check(current, migrations.len())?;
+        // The app, its background workers, the CLI and MCP share this file. With write-ahead
+        // logging they keep reading while one of them writes, instead of waiting for the lock.
+        // Switching needs a moment alone with the file; another connection switches it later.
+        let _ = connection.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()));
+        connection.pragma_update(None, "foreign_keys", true)?;
+        if current != migrations.len() {
             let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let version: i64 =
-                migration.pragma_query_value(None, "user_version", |row| row.get(0))?;
-            let pending = usize::try_from(version)
-                .ok()
-                .and_then(|version| migrations.get(version..))
-                .ok_or(rusqlite::Error::InvalidQuery)?;
-            for migration_sql in pending {
+            let version = database_version::check(
+                migration.pragma_query_value(None, "user_version", |row| row.get(0))?,
+                migrations.len(),
+            )?;
+            if version > 0
+                && version < migrations.len()
+                && let Err(error) = database_version::copy_before_upgrade(path, version)
+            {
+                // Losing the copy is no reason to keep someone out of their data.
+                report_error("database", &*error, &[("step", "copy before upgrade")]);
+            }
+            for migration_sql in &migrations[version..] {
                 migration.execute_batch(migration_sql)?;
             }
             if version == 0 {
@@ -749,6 +761,93 @@ mod tests {
         let store = WorkspaceStore::open(":memory:").unwrap();
         assert!(store.create(" \t ").is_err());
         assert!(store.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_database_from_a_newer_version_is_refused_and_left_as_it_was() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("workspaces.sqlite");
+        let supported = {
+            let store = WorkspaceStore::open(&path).unwrap();
+            store.create("Studio").unwrap();
+            let version: i64 = store
+                .0
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap();
+            store
+                .0
+                .pragma_update(None, "user_version", version + 1)
+                .unwrap();
+            version
+        };
+        // A database in rollback-journal mode, as before Arrumo switched it, would be rewritten by
+        // the switch to write-ahead logging.
+        Connection::open(&path)
+            .unwrap()
+            .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let error = WorkspaceStore::open(&path).err().unwrap();
+        let newer = newer_database(&error).copied().unwrap();
+        assert_eq!(newer.found, supported + 1);
+        assert_eq!(newer.supported as i64, supported);
+        assert!(error.to_string().contains("newer version of Arrumo"));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(!upgrade_copies(&path).exists());
+    }
+
+    #[test]
+    fn an_upgrade_keeps_a_copy_of_the_data_from_before_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("workspaces.sqlite");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(include_str!("../migrations/001-create-workspaces.sql"))
+            .unwrap();
+        old.execute("INSERT INTO workspaces (name) VALUES ('Before')", [])
+            .unwrap();
+        drop(old);
+        let copies = upgrade_copies(&path);
+        std::fs::create_dir_all(&copies).unwrap();
+        for stale in [
+            "00000000001-v1.sqlite",
+            "00000000002-v1.sqlite",
+            "00000000003-v1.sqlite",
+        ] {
+            std::fs::write(copies.join(stale), b"").unwrap();
+        }
+
+        let store = WorkspaceStore::open(&path).unwrap();
+        store.create("After").unwrap();
+
+        let mut kept: Vec<_> = std::fs::read_dir(&copies)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        kept.sort();
+        assert_eq!(kept.len(), 3);
+        assert_eq!(
+            kept[..2],
+            ["00000000002-v1.sqlite", "00000000003-v1.sqlite"]
+        );
+        assert!(kept[2].ends_with("-v1.sqlite"));
+        let copy = Connection::open(copies.join(&kept[2])).unwrap();
+        let names: Vec<String> = copy
+            .prepare("SELECT name FROM workspaces ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(names, ["Before"]);
+        let version: i64 = copy
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 1);
+
+        drop(store);
+        WorkspaceStore::open(&path).unwrap();
+        assert_eq!(std::fs::read_dir(&copies).unwrap().count(), 3);
     }
 
     #[test]

@@ -225,7 +225,11 @@ pub fn report_error(
     error: &(dyn std::error::Error + 'static),
     details: &[(&str, &str)],
 ) {
-    if already_handled(error) || is_disk_full(error) {
+    // Data from a newer version is the creator's to resolve by updating, not a failure.
+    if already_handled(error)
+        || is_disk_full(error)
+        || crate::database_version::newer_database(error).is_some()
+    {
         return;
     }
     let cause = error_chain(error);

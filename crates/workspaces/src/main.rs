@@ -282,6 +282,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let result = run();
     // A failure reported on the way out still needs to leave before the process ends.
     arrumo_workspaces::flush_reports(std::time::Duration::from_secs(3));
+    if let Err(error) = &result
+        && let Some(newer) = arrumo_workspaces::newer_database(&**error)
+    {
+        eprintln!("Error: {newer}");
+        std::process::exit(1);
+    }
     result
 }
 
