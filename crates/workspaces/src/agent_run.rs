@@ -35,6 +35,8 @@ pub enum AgentRunError {
     /// The provider's CLI is not installed or not on the PATH.
     Unavailable,
     TimedOut,
+    /// The run was stopped while the agent worked, so nothing is tried in its place.
+    Stopped,
     /// The agent exited with an error, reported failure, or returned something unreadable.
     Failed(&'static str),
     /// Arrumo could not prepare the run or read its answer, for the reason the cause gives.
@@ -71,6 +73,7 @@ impl fmt::Display for AgentRunError {
             Self::Unsupported => "The selected agent cannot run production stages",
             Self::Unavailable => "The selected agent's command line tool was not found",
             Self::TimedOut => "The agent did not answer in time",
+            Self::Stopped => "The run was stopped while the agent worked",
             Self::Failed(reason) | Self::Broke(reason, _) => reason,
             Self::Exited(_) => EXITED,
             Self::NeedsCreator(CreatorReason::SignedOut) => {
@@ -392,7 +395,7 @@ pub(crate) fn run_agent_process(
                         if tick().is_err() {
                             let _ = process.kill();
                             let _ = process.wait();
-                            break Err(failed("The run was stopped while the agent worked"));
+                            break Err(AgentRunError::Stopped);
                         }
                     }
                     thread::sleep(Duration::from_millis(100));
