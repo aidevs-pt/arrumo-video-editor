@@ -63,6 +63,10 @@ file, `release-notes/next/<short-name>.md`: one Conventional Commit subject per 
 `feat: Portrait cuts can join any number of parts of the source (#187)`. The next release adds them
 to the notes and removes the file.
 
+`main` is where every change lands, and it is released first as a beta. A stable release is a beta
+that proved itself, kept on a `release/X.Y` branch. Pull requests target `main`; only a maintainer's
+cherry-pick of an urgent fix targets a release branch. [Releasing](docs/releasing.md) has the details.
+
 ## Labels
 
 Maintainers label issues and pull requests so you can find work and see where things stand:

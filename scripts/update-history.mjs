@@ -21,7 +21,7 @@ const HEADING = /^## (\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})(, preview)?\)$/;
 export function parseChangelog(text) {
   const entries = [];
   let current = null;
-  for (const line of text.split("\n")) {
+  for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
     if (line.startsWith("## ")) {
       const match = HEADING.exec(line.trimEnd());
       if (!match) throw new Error(`Changelog heading not in the form "## 0.1.24 (2026-12-08)" or "## 0.2.1 (2026-12-20, preview)": ${line}`);
