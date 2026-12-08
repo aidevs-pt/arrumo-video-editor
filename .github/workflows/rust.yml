@@ -2,12 +2,12 @@ name: Rust
 on:
   push:
     # Pull request branches are verified by their pull request, and tags by the release build.
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
   workflow_dispatch:
 concurrency:
   # A newer commit on the same pull request or branch makes an unfinished run pointless: each
-  # commit on main contains the ones before it, as when several pull requests merge at once.
+  # commit on a branch contains the ones before it, as when several pull requests merge at once.
   # Runs started by hand are never cancelled.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.ref }}
   cancel-in-progress: true
