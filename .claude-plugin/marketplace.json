@@ -8,7 +8,12 @@
   "plugins": [
     {
       "name": "arrumo",
-      "source": "./agent-plugin",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/aidevs-pt/arrumo-video-editor.git",
+        "path": "agent-plugin",
+        "ref": "stable"
+      },
       "description": "Make and edit videos with Arrumo AI Video Editor: brief, queue, review each stage and export."
     }
   ]
