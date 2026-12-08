@@ -56,4 +56,6 @@ A question the scenario has no answer for makes the mock agent exit with an erro
 | `{"exit": 1, "lines": ["error: ..."]}` | Prints the lines as errors and ends with that code |
 | `{"raw": ...}` | Writes that value as its answer without completing it, to break the answer's rules |
 
+`delays` gives, by the same keys, the seconds the mock agent waits before answering, so a test can catch a worker mid-step: kill it, then move its lease into the past to stand for the minute a real one takes to lapse.
+
 A test lays its own changes over a scenario file with `Studio::changed`, and reads the questions the mock agent was asked, in order, with `Studio::asked`.

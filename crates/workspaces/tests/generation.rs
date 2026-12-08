@@ -209,6 +209,32 @@ impl Studio {
         self.approve(run, 1);
     }
 
+    /// A worker on the script step in its own process, returned once its agent has been asked.
+    fn script_worker(&self, run: i64) -> Child {
+        let agent = Path::new(env!("CARGO_BIN_EXE_arrumo-mock-agent"));
+        let mut path = vec![agent.parent().unwrap().to_path_buf()];
+        path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+        let worker = Command::new(env!("CARGO_BIN_EXE_arrumo-workspaces"))
+            .arg(self.database())
+            .args(["process-script-stage", "1", &run.to_string()])
+            .env("PATH", env::join_paths(path).unwrap())
+            .env("ARRUMO_MOCK_SCENARIO", &self.scenario)
+            .env("ARRUMO_MOCK_LOG", self.folder.path().join("asked.log"))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let started = std::time::Instant::now();
+        while self.asked().is_empty() {
+            assert!(
+                started.elapsed().as_secs() < 60,
+                "The agent was never asked"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        worker
+    }
+
     /// The questions the stand-in agent was asked, in order.
     fn asked(&self) -> Vec<String> {
         std::fs::read_to_string(self.folder.path().join("asked.log"))
@@ -736,4 +762,98 @@ fn the_same_video_ends_the_same_through_every_transport() {
         over_mcp
     );
     assert_eq!(delivered(|_| Transport::CommandLine), over_mcp);
+}
+
+#[test]
+fn a_step_whose_worker_died_is_picked_up_again_once_its_lease_lapses() {
+    let studio = Studio::changed("short.json", &json!({"delays": {"sections": 20}}));
+    let run = studio.queued();
+    // The worker dies while its agent is writing the script.
+    let mut worker = studio.script_worker(run);
+    worker.kill().unwrap();
+    worker.wait().unwrap();
+    assert_eq!(studio.state(run), "running");
+
+    // While the dead worker's lease lasts, nobody else takes its step.
+    let whole = std::fs::read(fixtures().join("scenarios/short.json")).unwrap();
+    std::fs::write(&studio.scenario, whole).unwrap();
+    let arguments = json!({"workspaceId": WORKSPACE, "runId": run});
+    let early = studio.call("process_script_stage", arguments.clone());
+    assert_eq!(early["resultId"], Value::Null);
+    assert_eq!(studio.state(run), "running");
+
+    // A minute later the lease has lapsed. The test moves the clock by rewriting the lease.
+    let database = rusqlite::Connection::open(studio.database()).unwrap();
+    let lapsed = database
+        .execute(
+            "UPDATE generation_runs SET lease_until = unixepoch() - 1 WHERE id = ?1",
+            [run],
+        )
+        .unwrap();
+    assert_eq!(lapsed, 1);
+    drop(database);
+    let late = studio.call("process_script_stage", arguments);
+    assert!(late["resultId"].is_i64(), "{late}");
+    studio.approve(run, 0);
+}
+
+impl Studio {
+    /// One of the run controls. Returns the state it left the run in, or why it was refused.
+    fn control(&self, run: i64, action: &str) -> Result<String, String> {
+        self.try_call(
+            "control_generation",
+            json!({"workspaceId": WORKSPACE, "runId": run, "action": action}),
+        )
+        .map(|answer| {
+            answer["run"]["state"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+    }
+}
+
+#[test]
+fn stopping_reopens_the_step_before_for_review_and_the_later_one_is_made_again() {
+    let studio = Studio::new("short.json");
+    let run = studio.queued();
+    studio.run("process_script_stage", run);
+    studio.approve(run, 0);
+    studio.run("process_asset_plan", run);
+
+    // The asset plan waits for review; stopping goes back to the script instead.
+    assert_eq!(studio.control(run, "stop").as_deref(), Ok("paused"));
+    studio.approve(run, 0);
+    studio.run("process_asset_plan", run);
+    studio.approve(run, 1);
+    assert_eq!(studio.asked(), ["sections", "placements", "placements"]);
+}
+
+#[test]
+fn a_paused_run_waits_and_a_cancelled_one_is_over() {
+    let studio = Studio::new("short.json");
+    let run = studio.queued();
+    assert_eq!(studio.control(run, "pause").as_deref(), Ok("paused"));
+    assert_eq!(
+        studio.run("process_script_stage", run)["resultId"],
+        Value::Null
+    );
+    assert!(studio.asked().is_empty(), "A paused run asked its agent");
+
+    assert_eq!(studio.control(run, "resume").as_deref(), Ok("queued"));
+    studio.run("process_script_stage", run);
+    assert_eq!(studio.asked(), ["sections"]);
+
+    // A step waiting for review goes on through the review, not through resume or retry.
+    let refused = "Could not change this run in its current state or workspace";
+    assert_eq!(studio.control(run, "resume").unwrap_err(), refused);
+    assert_eq!(studio.control(run, "retry").unwrap_err(), refused);
+
+    assert_eq!(studio.control(run, "cancel").as_deref(), Ok("cancelled"));
+    assert_eq!(studio.control(run, "retry").unwrap_err(), refused);
+    assert_eq!(
+        studio.run("process_script_stage", run)["resultId"],
+        Value::Null
+    );
+    assert_eq!(studio.state(run), "cancelled");
 }
