@@ -36,12 +36,32 @@ struct Studio {
     scenario: PathBuf,
 }
 
+/// Lays `change` over `whole`: objects merge, anything else replaces.
+fn overlay(whole: &mut Value, change: &Value) {
+    match (whole, change) {
+        (Value::Object(whole), Value::Object(change)) => {
+            for (key, value) in change {
+                overlay(whole.entry(key.clone()).or_insert(Value::Null), value);
+            }
+        }
+        (whole, change) => *whole = change.clone(),
+    }
+}
+
 impl Studio {
     fn new(scenario: &str) -> Self {
-        let studio = Self {
-            folder: tempfile::tempdir().unwrap(),
-            scenario: fixtures().join("scenarios").join(scenario),
-        };
+        Self::changed(scenario, &json!({}))
+    }
+
+    /// A studio whose scenario is the named one with `change` laid over it.
+    fn changed(scenario: &str, change: &Value) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let source = std::fs::read(fixtures().join("scenarios").join(scenario)).unwrap();
+        let mut whole: Value = serde_json::from_slice(&source).unwrap();
+        overlay(&mut whole, change);
+        let scenario = folder.path().join("scenario.json");
+        std::fs::write(&scenario, whole.to_string()).unwrap();
+        let studio = Self { folder, scenario };
         let created = studio.program(&["create", "Studio"], None);
         assert!(created.status.success(), "{}", text(&created.stderr));
         let agents = studio.call("list_agent_plugins", json!({}));
@@ -75,6 +95,7 @@ impl Studio {
             .args(args)
             .env("PATH", env::join_paths(path).unwrap())
             .env("ARRUMO_MOCK_SCENARIO", &self.scenario)
+            .env("ARRUMO_MOCK_LOG", self.folder.path().join("asked.log"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -159,6 +180,55 @@ impl Studio {
             .unwrap()
     }
 
+    /// A queued video made from a few seconds of generated footage.
+    fn queued(&self) -> i64 {
+        let clip = self.footage(8);
+        let draft = self.call(
+            "create_video_draft",
+            json!({"workspaceId": WORKSPACE, "settings": {
+                "title": "Short", "intent": "A short clip about a test pattern.",
+                "source_ids": [clip]}}),
+        )["draft"]["id"]
+            .as_i64()
+            .unwrap();
+        self.call(
+            "enqueue_video_draft",
+            json!({"workspaceId": WORKSPACE, "draftId": draft, "requestKey": "short",
+                "options": {}}),
+        )["run"]["id"]
+            .as_i64()
+            .unwrap()
+    }
+
+    /// Takes a queued video to its first cut, approving the script and the asset plan.
+    fn to_first_cut(&self, run: i64) {
+        self.run("process_script_stage", run);
+        self.approve(run, 0);
+        self.run("process_asset_plan", run);
+        self.approve(run, 1);
+    }
+
+    /// The questions the stand-in agent was asked, in order.
+    fn asked(&self) -> Vec<String> {
+        std::fs::read_to_string(self.folder.path().join("asked.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Why the run failed, as the creator reads it in the run's activity.
+    fn failure(&self, run: i64) -> String {
+        assert_eq!(self.state(run), "failed");
+        let activity = self.run("get_generation_activity", run);
+        activity["events"]
+            .as_array()
+            .and_then(|events| events.last())
+            .and_then(|event| event["detail"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
     fn run(&self, tool: &str, run: i64) -> Value {
         self.call(tool, json!({"workspaceId": WORKSPACE, "runId": run}))
     }
@@ -227,27 +297,10 @@ fn find(folder: &Path, name: &str) -> Vec<PathBuf> {
 #[test]
 fn a_short_video_goes_from_brief_to_verified_delivery() {
     let studio = Studio::new("short.json");
-    let clip = studio.footage(8);
-    let draft = studio.call(
-        "create_video_draft",
-        json!({"workspaceId": WORKSPACE, "settings": {
-            "title": "Short", "intent": "A short clip about a test pattern.",
-            "source_ids": [clip]}}),
-    )["draft"]["id"]
-        .as_i64()
-        .unwrap();
-    let run = studio.call(
-        "enqueue_video_draft",
-        json!({"workspaceId": WORKSPACE, "draftId": draft, "requestKey": "short", "options": {}}),
-    )["run"]["id"]
-        .as_i64()
-        .unwrap();
+    let run = studio.queued();
 
     // Each agent stage stops for review before the next one starts.
-    studio.run("process_script_stage", run);
-    studio.approve(run, 0);
-    studio.run("process_asset_plan", run);
-    studio.approve(run, 1);
+    studio.to_first_cut(run);
     studio.run("process_preview_edit", run);
     studio.approve(run, 2);
 
@@ -323,4 +376,114 @@ fn a_short_video_goes_from_brief_to_verified_delivery() {
             "The cut is 6 s, the file {seconds} s"
         );
     }
+}
+
+#[test]
+fn an_answer_that_breaks_its_rules_is_asked_for_once_more_then_fails_the_step() {
+    // A script with no sections passes the schema's shape here and breaks the script's rules.
+    let broken = json!({"needs": [], "frames": [], "questions": [], "answer": {"summary": "x"}});
+    let studio = Studio::changed(
+        "short.json",
+        &json!({"failures": {"sections": {"raw": broken}}}),
+    );
+    let run = studio.queued();
+    let error = studio
+        .try_call(
+            "process_script_stage",
+            json!({"workspaceId": WORKSPACE, "runId": run}),
+        )
+        .unwrap_err();
+    assert_eq!(
+        error,
+        "The script could not be written. Check the run activity for the reason"
+    );
+    assert_eq!(studio.failure(run), "The script could not be written.");
+    assert_eq!(studio.asked(), ["sections", "sections"]);
+}
+
+#[test]
+fn an_agent_that_exits_with_an_error_fails_the_step_and_keeps_what_it_printed() {
+    for lines in [
+        json!(["error: the model is overloaded", "try again later"]),
+        json!([]),
+    ] {
+        let failure = json!({"failures": {"cuts": {"exit": 1, "lines": lines}}});
+        let studio = Studio::changed("short.json", &failure);
+        let run = studio.queued();
+        studio.to_first_cut(run);
+        let error = studio
+            .try_call(
+                "process_preview_edit",
+                json!({"workspaceId": WORKSPACE, "runId": run}),
+            )
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "The first cut could not be made. Check the run activity for the reason"
+        );
+        assert_eq!(studio.failure(run), "The agent exited with an error");
+        assert_eq!(studio.asked(), ["sections", "placements", "cuts", "cuts"]);
+
+        // The agent's own words stay in its log, for the creator to read and to report.
+        let logs = studio.run("list_agent_logs", run);
+        let newest = &logs["logs"][0];
+        assert_eq!(
+            (&newest["stage"], &newest["status"]),
+            (&json!("preview"), &json!("failed"))
+        );
+        let log = studio.call(
+            "get_agent_log",
+            json!({"workspaceId": WORKSPACE, "logId": newest["id"]}),
+        );
+        assert_eq!(log["log"]["exitCode"], 1);
+        let printed: String = lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| format!("{}\n", line.as_str().unwrap()))
+            .collect();
+        assert_eq!(log["log"]["errors"].as_str().unwrap_or_default(), printed);
+    }
+}
+
+#[test]
+fn a_failed_step_runs_again_on_retry() {
+    let failure = json!({"failures": {"cuts": {"exit": 1}}});
+    let studio = Studio::changed("short.json", &failure);
+    let run = studio.queued();
+    studio.to_first_cut(run);
+    let arguments = json!({"workspaceId": WORKSPACE, "runId": run});
+    studio
+        .try_call("process_preview_edit", arguments.clone())
+        .unwrap_err();
+    assert_eq!(studio.state(run), "failed");
+
+    // The agent works again: the same run goes on from the step that failed.
+    let whole = std::fs::read(fixtures().join("scenarios/short.json")).unwrap();
+    std::fs::write(&studio.scenario, whole).unwrap();
+    studio.call(
+        "control_generation",
+        json!({"workspaceId": WORKSPACE, "runId": run, "action": "retry"}),
+    );
+    studio.call("process_preview_edit", arguments);
+    studio.approve(run, 2);
+}
+
+#[test]
+fn a_cut_past_the_end_of_its_source_stops_where_the_source_ends() {
+    let long = json!({"answers": {"cuts": {"cuts": [{
+        "startSeconds": 0, "endSeconds": 60, "purpose": "Runs past the 8 s clip.",
+        "grade": {"brightness": 0, "contrast": 100, "saturation": 100, "warmth": 0},
+        "framing": {"focusX": 0.5, "focusY": 0.5}}]}}});
+    let studio = Studio::changed("short.json", &long);
+    let run = studio.queued();
+    studio.to_first_cut(run);
+    studio.run("process_preview_edit", run);
+    let progress = studio.run("get_production_progress", run);
+    let cut = &progress["progress"]["results"]
+        .as_array()
+        .and_then(|results| results.last())
+        .unwrap()["result"];
+    assert_eq!(cut["cuts"][0]["end_ms"], 8000, "{cut}");
+    studio.approve(run, 2);
 }
