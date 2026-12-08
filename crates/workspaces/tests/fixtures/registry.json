@@ -6,6 +6,12 @@
       "repository": "https://github.com/aidevs-pt/arrumo-video-editor",
       "default": true,
       "releases": []
+    },
+    {
+      "id": "mock-media",
+      "repository": "https://github.com/aidevs-pt/arrumo-video-editor",
+      "default": true,
+      "releases": []
     }
   ]
 }

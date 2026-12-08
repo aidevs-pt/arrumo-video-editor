@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "mock-media",
+  "endpoint": "https://localhost:47613/v1/transcriptions",
+  "credentialSetting": "api-key",
+  "credentialHeader": "authorization",
+  "credentialPrefix": "Bearer ",
+  "maxAudioBytes": 25000000,
+  "fileField": "file",
+  "form": { "model": "stand-in" },
+  "response": { "text": "/text", "language": "/languages", "languageItem": "/code" }
+}
