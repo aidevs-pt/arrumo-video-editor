@@ -13,9 +13,10 @@
 use std::{
     env,
     ffi::OsString,
-    io::Write,
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpStream,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 use serde_json::{Value, json};
@@ -486,4 +487,253 @@ fn a_cut_past_the_end_of_its_source_stops_where_the_source_ends() {
         .unwrap()["result"];
     assert_eq!(cut["cuts"][0]["end_ms"], 8000, "{cut}");
     studio.approve(run, 2);
+}
+
+const SUBTITLES: &str = "1\n00:00:00,000 --> 00:00:03,000\nA test pattern.\n\n\
+     2\n00:00:03,000 --> 00:00:05,500\nWith a steady tone.\n";
+
+/// A running `arrumo-workspaces a2a` server for one studio.
+struct A2aServer {
+    process: Child,
+    host: String,
+    token: String,
+}
+
+impl A2aServer {
+    fn start(studio: &Studio) -> Self {
+        let token = "t".repeat(40);
+        let agent = Path::new(env!("CARGO_BIN_EXE_arrumo-mock-agent"));
+        let mut path = vec![agent.parent().unwrap().to_path_buf()];
+        path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+        let mut process = Command::new(env!("CARGO_BIN_EXE_arrumo-workspaces"))
+            .arg(studio.database())
+            .args(["a2a", "0"])
+            .env("PATH", env::join_paths(path).unwrap())
+            .env("ARRUMO_MOCK_SCENARIO", &studio.scenario)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(process.stdin.take().unwrap(), "{token}").unwrap();
+        let mut endpoint = String::new();
+        BufReader::new(process.stdout.take().unwrap())
+            .read_line(&mut endpoint)
+            .unwrap();
+        let host = endpoint
+            .trim()
+            .strip_prefix("http://")
+            .and_then(|rest| rest.strip_suffix("/a2a"))
+            .unwrap_or_else(|| panic!("Unexpected A2A endpoint {endpoint:?}"))
+            .to_owned();
+        Self {
+            process,
+            host,
+            token,
+        }
+    }
+
+    /// One operation sent as an A2A message. Returns the whole reply's result.
+    fn send(&self, operation: &str, arguments: Value) -> Value {
+        let body = json!({"jsonrpc": "2.0", "id": "1", "method": "SendMessage", "params": {
+            "message": {"messageId": "generation-tests", "role": "ROLE_USER",
+                "parts": [{"data": {"operation": operation, "arguments": arguments}}]}}})
+        .to_string();
+        let mut stream = TcpStream::connect(&self.host).unwrap();
+        write!(
+            stream,
+            "POST /a2a HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n\
+             Content-Type: application/json\r\nA2A-Version: 1.0\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
+            self.host,
+            self.token,
+            body.len()
+        )
+        .unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).unwrap();
+        let (_, json) = reply
+            .split_once("\r\n\r\n")
+            .unwrap_or_else(|| panic!("{operation}: {reply}"));
+        let reply: Value = serde_json::from_str(json).unwrap();
+        assert!(reply.get("error").is_none(), "{operation}: {reply}");
+        reply["result"].clone()
+    }
+
+    /// An operation's own result, for those that answer with a message.
+    fn call(&self, operation: &str, arguments: Value) -> Value {
+        self.send(operation, arguments)["message"]["parts"][0]["data"]["result"].clone()
+    }
+}
+
+impl Drop for A2aServer {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+/// The three ways an agent or a script drives Arrumo from outside the app.
+enum Transport {
+    Mcp,
+    A2a(A2aServer),
+    CommandLine,
+}
+
+impl Studio {
+    /// One command of the `arrumo-workspaces` command line, with its JSON answer.
+    fn command(&self, args: &[&str]) -> Value {
+        let output = self.program(args, None);
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            text(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|_| panic!("{args:?} printed {}", text(&output.stdout)))
+    }
+
+    /// The short video from draft to verified delivery through one transport. Returns what the
+    /// finished video holds: its state, the results of each stage and the verified outputs.
+    fn deliver_through(&self, transport: &Transport) -> Value {
+        let clip = self.footage(8);
+        let subtitles = self.folder.path().join("subtitles.srt");
+        std::fs::write(&subtitles, SUBTITLES).unwrap();
+        let subtitles = subtitles.to_str().unwrap();
+        let settings = json!({"title": "Short", "intent": "A short clip about a test pattern.",
+            "source_ids": [clip]});
+        // The shared operations take the same input over MCP and A2A.
+        let operation = |name: &str, arguments: Value| match transport {
+            Transport::Mcp => self.call(name, arguments),
+            Transport::A2a(server) => server.call(name, arguments),
+            Transport::CommandLine => unreachable!("The command line has its own commands"),
+        };
+        let run = match transport {
+            Transport::CommandLine => {
+                let draft = self.command(&["create-draft", "1", &settings.to_string()])["id"]
+                    .as_i64()
+                    .unwrap();
+                self.command(&["enqueue-draft", "1", &draft.to_string(), "short", "{}"])["id"]
+                    .as_i64()
+                    .unwrap()
+            }
+            _ => {
+                let draft = operation(
+                    "create_video_draft",
+                    json!({"workspaceId": WORKSPACE, "settings": settings}),
+                )["draft"]["id"]
+                    .as_i64()
+                    .unwrap();
+                let queue = json!({"workspaceId": WORKSPACE, "draftId": draft,
+                    "requestKey": "short", "options": {}});
+                match transport {
+                    // Over A2A a queued video is a task; its run is the workspace's newest.
+                    Transport::A2a(server) => {
+                        server.send("enqueue_video_draft", queue);
+                        operation("list_generation_runs", json!({"workspaceId": WORKSPACE}))["runs"]
+                            [0]["id"]
+                            .as_i64()
+                            .unwrap()
+                    }
+                    _ => operation("enqueue_video_draft", queue)["run"]["id"]
+                        .as_i64()
+                        .unwrap(),
+                }
+            }
+        };
+        let id = run.to_string();
+        let on_run = json!({"workspaceId": WORKSPACE, "runId": run});
+        let step = |tool: &str, command: &str| match transport {
+            Transport::CommandLine => self.command(&[command, "1", &id]),
+            _ => operation(tool, on_run.clone()),
+        };
+        let approve = || {
+            let waiting = match transport {
+                Transport::CommandLine => self.command(&["production-progress", "1", &id]),
+                _ => operation("get_production_progress", on_run.clone())["progress"].clone(),
+            };
+            let result = waiting["pending_review_id"].as_i64().unwrap();
+            match transport {
+                Transport::CommandLine => {
+                    self.command(&[
+                        "review-stage",
+                        "1",
+                        &id,
+                        &result.to_string(),
+                        "approved",
+                        "",
+                    ]);
+                }
+                _ => {
+                    operation(
+                        "review_production_result",
+                        json!({"workspaceId": WORKSPACE, "runId": run, "resultId": result,
+                            "decision": "approved", "notes": ""}),
+                    );
+                }
+            }
+        };
+        step("process_script_stage", "process-script-stage");
+        approve();
+        step("process_asset_plan", "process-asset-plan");
+        approve();
+        step("process_preview_edit", "process-preview-edit");
+        approve();
+        step("process_media_stage", "process-media-stage");
+        // Every transport reads the same run, so the formats come from one place.
+        let captured = self.run("get_generation_run", run);
+        for entry in captured["run"]["snapshot"]["formats"].as_array().unwrap() {
+            let format = entry["format"]["id"].as_i64().unwrap();
+            match transport {
+                Transport::CommandLine => {
+                    self.command(&[
+                        "import-delivery-subtitles",
+                        "1",
+                        &id,
+                        &format.to_string(),
+                        subtitles,
+                    ]);
+                }
+                _ => {
+                    operation(
+                        "import_delivery_subtitles",
+                        json!({"workspaceId": WORKSPACE, "runId": run, "formatId": format,
+                            "source": subtitles}),
+                    );
+                }
+            }
+        }
+        step("process_media_stage", "process-media-stage");
+        let video = match transport {
+            Transport::CommandLine => self.command(&["completed-video", "1", &id]),
+            _ => operation("get_completed_video", on_run.clone())["video"].clone(),
+        };
+        json!({
+            "state": video["run"]["state"],
+            "results": video["production"]["results"],
+            "delivery": video["delivery"],
+        })
+    }
+}
+
+#[test]
+fn the_same_video_ends_the_same_through_every_transport() {
+    let delivered = |transport: fn(&Studio) -> Transport| {
+        let studio = Studio::new("short.json");
+        let transport = transport(&studio);
+        studio.deliver_through(&transport)
+    };
+    let over_mcp = delivered(|_| Transport::Mcp);
+    assert_eq!(over_mcp["state"], "completed");
+    assert_eq!(over_mcp["results"].as_array().map(Vec::len), Some(5));
+    assert!(
+        !over_mcp["delivery"]["verified_outputs"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        delivered(|studio| Transport::A2a(A2aServer::start(studio))),
+        over_mcp
+    );
+    assert_eq!(delivered(|_| Transport::CommandLine), over_mcp);
 }

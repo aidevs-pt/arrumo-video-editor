@@ -22,6 +22,8 @@ cargo test -p arrumo-workspaces --features generation-tests --test generation
 
 They need their own build: with the fixtures as the plugin source, the tests of the official plugins have nothing to test. CI runs them as the last step of the Rust workflow on Linux, macOS and Windows. A test stops with a message if the build doesn't carry the mock agent, so it can't pass by doing nothing.
 
+One test runs the same video through each way of driving Arrumo from outside the app (MCP, A2A and the plain commands of the command line) and requires the finished video to be identical: its state, each stage's result and the verified outputs.
+
 ### Scenarios
 
 A scenario is a JSON file in `tests/fixtures/scenarios`, passed to the mock agent in `ARRUMO_MOCK_SCENARIO`. For each question, the mock agent writes the smallest answer the question's JSON Schema allows (null where allowed, no optional list items, the first of a fixed set, the lowest number), then lays the scenario's answer over it. So a scenario names only what it changes, and keeps working when a schema gains a field.
