@@ -447,6 +447,23 @@ mod tests {
         assert!(!beta.contains("Arrumo AI Video Editor.app"));
     }
 
+    /// The Claude Code plugin for the beta carries the skill the beta app installs. Run with
+    /// `ARRUMO_WRITE_BETA_SKILL=1` to write it again after changing `skills/arrumo/SKILL.md`.
+    #[test]
+    fn the_beta_plugin_carries_the_beta_skill() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../agent-plugin-beta/skills/arrumo-beta/SKILL.md");
+        let beta = skill_for(&crate::identity::BETA);
+        if std::env::var_os("ARRUMO_WRITE_BETA_SKILL").is_some() {
+            fs::write(&path, &beta).unwrap();
+        }
+        assert_eq!(
+            fs::read_to_string(&path).unwrap().replace("\r\n", "\n"),
+            beta,
+            "Run this test with ARRUMO_WRITE_BETA_SKILL=1 to update agent-plugin-beta"
+        );
+    }
+
     #[test]
     fn the_bundled_skill_is_the_repository_skill() {
         assert!(ARRUMO_SKILL.starts_with("---\n"));

@@ -15,6 +15,16 @@
         "ref": "stable"
       },
       "description": "Make and edit videos with Arrumo AI Video Editor: brief, queue, review each stage and export."
+    },
+    {
+      "name": "arrumo-beta",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/aidevs-pt/arrumo-video-editor.git",
+        "path": "agent-plugin-beta",
+        "ref": "main"
+      },
+      "description": "The same for Arrumo AI Video Editor Beta, the separate beta app: its own skill and MCP server name, so an agent can tell the two apart."
     }
   ]
 }
