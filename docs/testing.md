@@ -35,7 +35,7 @@ The fixtures also hold a provider plugin, `mock-media`, whose adapters name an a
 - the test starts an HTTPS server with a certificate made on the spot, and gives the programs it runs `SSL_CERT_FILE`, which the app's HTTPS client honours on Linux;
 - the provider's key is saved the way a creator's is, into a keyring the test starts for itself (`dbus-daemon` and `gnome-keyring-daemon` must be installed), so the machine's own keyring is never touched.
 
-The first such test checks that footage is sent to the provider with the key, and that what the provider heard is in the prompt the script is written from. macOS and Windows have no per-process way to trust a certificate, so these tests run on Linux only.
+The first such test checks that footage is sent to the provider with the key, and that what the provider heard is in the prompt the script is written from. Another has a plan order three stills where one is usual: nothing is ordered until the creator answers, and then one or all three are made. The tests share one stand-in, since the adapters name one port, and tell their requests apart by their own key. macOS and Windows have no per-process way to trust a certificate, so these tests run on Linux only.
 
 ### Scenarios
 

@@ -1183,16 +1183,18 @@ mod providers {
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
+        path::PathBuf,
         process::{Child, Command, Stdio},
-        sync::{Arc, Mutex},
+        sync::{Arc, Mutex, OnceLock},
         thread,
         time::{Duration, Instant},
     };
 
+    use base64::Engine;
     use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::PrivatePkcs8KeyDer};
-    use serde_json::json;
+    use serde_json::{Value, json};
 
-    use super::{Studio, text};
+    use super::{Studio, WORKSPACE, media_tool, text};
 
     /// The port the fixture provider's adapters name (`fixtures/plugins/mock-media`).
     const PORT: u16 = 47613;
@@ -1204,10 +1206,17 @@ mod providers {
         bytes: usize,
     }
 
-    /// An HTTPS server on this machine that answers as the fixture provider.
+    /// An HTTPS server on this machine that answers as the fixture provider. Its adapters name
+    /// one port, so every test shares one server and tells its own requests by its key.
     struct StandIn {
-        folder: tempfile::TempDir,
+        certificate: PathBuf,
         seen: Arc<Mutex<Vec<Request>>>,
+        _folder: tempfile::TempDir,
+    }
+
+    fn stand_in() -> &'static StandIn {
+        static SHARED: OnceLock<StandIn> = OnceLock::new();
+        SHARED.get_or_init(StandIn::start)
     }
 
     impl StandIn {
@@ -1227,7 +1236,19 @@ mod providers {
                 .unwrap(),
             );
             let folder = tempfile::tempdir().unwrap();
-            std::fs::write(folder.path().join("stand-in.pem"), certificate.cert.pem()).unwrap();
+            let pem = folder.path().join("stand-in.pem");
+            std::fs::write(&pem, certificate.cert.pem()).unwrap();
+            // A small still, as an image provider returns one.
+            let still = folder.path().join("still.png");
+            let drawn = Command::new(media_tool("ARRUMO_FFMPEG", "ffmpeg"))
+                .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+                .args(["color=c=teal:size=1536x1024", "-frames:v", "1"])
+                .arg(&still)
+                .output()
+                .unwrap();
+            assert!(drawn.status.success(), "{}", text(&drawn.stderr));
+            let still =
+                base64::engine::general_purpose::STANDARD.encode(std::fs::read(still).unwrap());
             let listener = TcpListener::bind(("127.0.0.1", PORT))
                 .unwrap_or_else(|error| panic!("The stand-in needs port {PORT}: {error}"));
             let seen = Arc::new(Mutex::new(Vec::new()));
@@ -1244,6 +1265,7 @@ mod providers {
                             "/v1/transcriptions" => {
                                 json!({"text": HEARD, "languages": [{"code": "en"}]})
                             }
+                            "/v1/images" => json!({"data": [{"b64_json": still}]}),
                             _ => json!({"error": "The stand-in has no such address"}),
                         }
                         .to_string();
@@ -1258,7 +1280,11 @@ mod providers {
                     }
                 }
             });
-            Self { folder, seen }
+            Self {
+                certificate: pem,
+                seen,
+                _folder: folder,
+            }
         }
     }
 
@@ -1339,47 +1365,72 @@ mod providers {
         }
     }
 
-    #[test]
-    fn footage_is_transcribed_by_the_provider_before_the_script_is_written() {
-        let stand_in = StandIn::start();
-        let keyring = Keyring::start();
-        let mut studio = Studio::new("short.json");
-        studio.environment = vec![
-            (
-                "SSL_CERT_FILE",
-                stand_in.folder.path().join("stand-in.pem").into(),
-            ),
-            ("DBUS_SESSION_BUS_ADDRESS", keyring.address.clone().into()),
-        ];
-        // The key goes into the keyring as a creator's does. The keyring takes a moment to start.
-        let started = Instant::now();
-        loop {
-            let saved = studio.program(
-                &["set-plugin-credential", "mock-media", "1", "api-key"],
-                Some("stand-in-key"),
-            );
-            if saved.status.success() {
-                break;
+    /// A studio whose fixture provider has a key, as a creator would have saved it.
+    struct Provided {
+        studio: Studio,
+        key: String,
+        _keyring: Keyring,
+    }
+
+    impl Provided {
+        fn new(scenario: &str, change: &Value, key: &str) -> Self {
+            let keyring = Keyring::start();
+            let mut studio = Studio::changed(scenario, change);
+            studio.environment = vec![
+                ("SSL_CERT_FILE", stand_in().certificate.clone().into()),
+                ("DBUS_SESSION_BUS_ADDRESS", keyring.address.clone().into()),
+            ];
+            // The keyring takes a moment to start.
+            let started = Instant::now();
+            loop {
+                let saved = studio.program(
+                    &["set-plugin-credential", "mock-media", "1", "api-key"],
+                    Some(key),
+                );
+                if saved.status.success() {
+                    break;
+                }
+                assert!(
+                    started.elapsed() < Duration::from_secs(20),
+                    "The key was never saved: {}",
+                    text(&saved.stderr)
+                );
+                thread::sleep(Duration::from_millis(250));
             }
-            assert!(
-                started.elapsed() < Duration::from_secs(20),
-                "The key was never saved: {}",
-                text(&saved.stderr)
-            );
-            thread::sleep(Duration::from_millis(250));
+            Self {
+                studio,
+                key: key.to_owned(),
+                _keyring: keyring,
+            }
         }
 
+        /// The sizes of the requests this studio's key made to one of the provider's addresses.
+        fn requests(&self, path: &str) -> Vec<usize> {
+            let bearer = format!("Bearer {}", self.key);
+            stand_in()
+                .seen
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|request| request.path == path && request.authorization == bearer)
+                .map(|request| request.bytes)
+                .collect()
+        }
+    }
+
+    #[test]
+    fn footage_is_transcribed_by_the_provider_before_the_script_is_written() {
+        let provided = Provided::new("short.json", &json!({}), "transcription-key");
+        let studio = &provided.studio;
         let run = studio.queued();
         studio.run("process_script_stage", run);
 
-        let seen = stand_in.seen.lock().unwrap();
-        assert_eq!(seen.len(), 1, "One clip, one transcription");
-        assert_eq!(seen[0].path, "/v1/transcriptions");
-        assert_eq!(seen[0].authorization, "Bearer stand-in-key");
+        let requests = provided.requests("/v1/transcriptions");
+        assert_eq!(requests.len(), 1, "One clip, one transcription");
         assert!(
-            seen[0].bytes > 10_000,
+            requests[0] > 10_000,
             "Only {} bytes of audio arrived",
-            seen[0].bytes
+            requests[0]
         );
         // The agent wrote the script with what the provider heard.
         let prompts = studio.prompts("sections");
@@ -1391,5 +1442,67 @@ mod providers {
         let progress = studio.run("get_production_progress", run);
         let script = &progress["progress"]["results"][0]["result"];
         assert!(script["footage_without_transcript"].is_null(), "{script}");
+    }
+
+    #[test]
+    fn a_plan_above_the_usual_media_amount_orders_nothing_until_the_creator_answers() {
+        let still = |number: u32| {
+            json!({"kind": "image", "section": "Opening", "name": format!("Still {number}"),
+                "prompt": "A teal card.", "seconds": 0, "use": "Behind the title."})
+        };
+        let plan = json!({"answers": {"placements": {
+            "newMedia": [still(1), still(2), still(3)]}}});
+        for (answer, made) in [("usual", 1), ("all", 3)] {
+            let provided = Provided::new("short.json", &plan, &format!("orders-{answer}-key"));
+            let studio = &provided.studio;
+            let limited = studio.program(&["set-media-order-limits", "1", "1"], None);
+            assert!(limited.status.success(), "{}", text(&limited.stderr));
+            let run = studio.queued();
+            studio.run("process_script_stage", run);
+            studio.approve(run, 0);
+
+            // Three stills where one is usual: the run stops to ask, with nothing ordered.
+            assert_eq!(
+                studio.run("process_asset_plan", run)["resultId"],
+                Value::Null
+            );
+            assert_eq!(studio.state(run), "paused");
+            assert!(
+                provided.requests("/v1/images").is_empty(),
+                "{answer}: ordered unasked"
+            );
+            let request = studio.run("get_media_request", run)["request"].clone();
+            assert_eq!(request["stage"], "assets");
+            assert_eq!(request["kinds"], json!({"image": 3}));
+            assert_eq!(
+                (&request["pieces"], &request["usual_pieces"]),
+                (&json!(3), &json!(1))
+            );
+
+            let answered = studio.call(
+                "answer_media_request",
+                json!({"workspaceId": WORKSPACE, "runId": run, "requestId": request["id"],
+                    "answer": answer}),
+            );
+            assert_eq!(answered["submitted"], true);
+            assert_eq!(studio.state(run), "queued");
+
+            // The plan the agent already made is kept: it isn't asked again, only the stills are made.
+            assert!(studio.run("process_asset_plan", run)["resultId"].is_i64());
+            assert_eq!(provided.requests("/v1/images").len(), made, "{answer}");
+            assert_eq!(studio.asked(), ["sections", "placements"], "{answer}");
+            let progress = studio.run("get_production_progress", run);
+            let result = &progress["progress"]["results"][1]["result"];
+            assert_eq!(
+                result["asset_plan"].as_array().map(Vec::len),
+                Some(made),
+                "{result}"
+            );
+            let trimmed = result["summary"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("I kept to the usual amount of new media: 1 of the 3 pieces I wanted.");
+            assert_eq!(trimmed, answer == "usual", "{result}");
+        }
     }
 }
