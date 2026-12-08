@@ -73,7 +73,7 @@ A beta installs beside the stable app, so both can be used on one computer and n
 
 New code asks `identity()` for any of these names. A test fails when the identifier is written anywhere else.
 
-Beta 0.2.0 was released before this and shares the stable app's identity. It reads `latest.json` at the top of the `channel-beta` branch, which stays at 0.2.0: that copy cannot turn itself into the separate app, so it is replaced by installing a newer beta or a stable release by hand.
+Beta 0.2.0 was released before this and shares the stable app's identity. It reads `latest.json` at the top of the `channel-beta` branch. That copy cannot turn itself into the separate app, so the workflow writes each stable release's manifest there: a 0.2.0 beta copy updates to the next stable version, which is the same app, and follows stable from then on. Someone who wants to stay on betas installs the separate beta app.
 
 ## One-time setup
 

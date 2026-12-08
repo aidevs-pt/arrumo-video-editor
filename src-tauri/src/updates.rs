@@ -219,8 +219,8 @@ pub fn on_exit(app: &AppHandle) {
 
 /// Where the beta channel's update manifest is published: a branch that holds only manifests,
 /// replaced on each beta release. `latest.json` at the branch's top is what beta 0.2.0 read,
-/// before the beta became a separate app; it stays as it was, because that copy cannot turn
-/// itself into the separate app.
+/// before the beta became a separate app; that copy cannot turn itself into the separate app, so
+/// stable releases are offered to it there instead.
 fn beta_manifest(repository: Option<&str>) -> String {
     let repository = repository
         .map(str::trim)

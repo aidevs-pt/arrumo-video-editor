@@ -536,30 +536,32 @@ jobs:
           echo "::error::releases/latest is \"$latest\" but should be \"$expected\". Fix it by hand now: stable copies update from it."
           exit 1
       # Copies on the beta channel read app/latest.json from the channel-beta branch, which holds
-      # nothing but manifests. The latest.json at its top is the one beta 0.2.0 read, before the
-      # beta became a separate app, and is left alone. Published releases can't change, so a fixed release couldn't carry it. Only
-      # the release deploy key and maintainers can push there.
+      # nothing but manifests. Published releases can't change, so a fixed release couldn't carry
+      # it. Only the release deploy key and maintainers can push there.
+      #
+      # The latest.json at the branch's top is the one beta 0.2.0 reads. That beta shares the
+      # stable app's identity and can't turn itself into the separate beta app, so its copies are
+      # offered each stable release instead, which is the same app and moves them onto stable.
       - uses: actions/checkout@v7
-        if: needs.prepare.outputs.channel == 'beta'
         with:
           ref: channel-beta
           path: channel
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - name: Point the beta channel at this release
-        if: needs.prepare.outputs.channel == 'beta'
         working-directory: channel
         run: |
-          mkdir -p app
-          current=$(jq -r '.version // "0.0.0"' app/latest.json 2>/dev/null || echo 0.0.0)
+          if [ "$CHANNEL" = beta ]; then manifest=app/latest.json; else manifest=latest.json; fi
+          mkdir -p "$(dirname "$manifest")"
+          current=$(jq -r '.version // "0.0.0"' "$manifest" 2>/dev/null || echo 0.0.0)
           if [ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
-            echo "::notice::The beta channel already offers $current; left as it is."
+            echo "::notice::$manifest already offers $current; left as it is."
             exit 0
           fi
-          cp ../history/latest.json app/latest.json
+          cp ../history/latest.json "$manifest"
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-          git add app/latest.json
-          git diff --cached --quiet || git commit --quiet -m "chore(beta): offer v$VERSION"
+          git add "$manifest"
+          git diff --cached --quiet || git commit --quiet -m "chore(beta): offer v$VERSION${{ needs.prepare.outputs.channel != 'beta' && ' to copies of beta 0.2.0' || '' }}"
           git push --quiet origin HEAD:channel-beta
       # main's changelog lists every release. A stable release wrote its section on its release
       # branch, so it is copied to main, where the next release reads which versions were betas.
