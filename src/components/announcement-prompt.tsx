@@ -38,7 +38,7 @@ export function AnnouncementPrompt() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           {announcement?.link && <Button variant="outline" asChild><a href={announcement.link} target="_blank" rel="noreferrer">{copy.more}</a></Button>}
-          <AlertDialogAction onClick={close}>{copy.close}</AlertDialogAction>
+          <AlertDialogAction>{copy.close}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
