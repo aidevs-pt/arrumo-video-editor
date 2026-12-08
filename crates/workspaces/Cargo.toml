@@ -4,6 +4,24 @@ version = "0.2.1"
 edition = "2024"
 license = "AGPL-3.0-only"
 
+[features]
+# Builds the stand-in agent and the tests that run whole generations with it. They need a build
+# whose plugins come from tests/fixtures: see docs/testing.md.
+generation-tests = []
+
+[[bin]]
+name = "arrumo-workspaces"
+path = "src/main.rs"
+
+[[bin]]
+name = "arrumo-mock-agent"
+path = "src/bin/mock_agent.rs"
+required-features = ["generation-tests"]
+
+[[test]]
+name = "generation"
+required-features = ["generation-tests"]
+
 [dependencies]
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

@@ -1,0 +1,31 @@
+{
+  "answers": {
+    "sections": {
+      "summary": "A short test clip.",
+      "kinds": ["general"],
+      "sections": [
+        {
+          "heading": "Opening",
+          "timing": "0:00-0:06",
+          "narration": "A test pattern with a steady tone.",
+          "idea": "Show the test pattern."
+        }
+      ]
+    },
+    "placements": {
+      "summary": "The footage carries the video; nothing else is needed."
+    },
+    "cuts": {
+      "summary": "One cut of the test clip.",
+      "cuts": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 6,
+          "purpose": "The whole pattern.",
+          "grade": { "brightness": 0, "contrast": 100, "saturation": 100, "warmth": 0 },
+          "framing": { "focusX": 0.5, "focusY": 0.5 }
+        }
+      ]
+    }
+  }
+}
