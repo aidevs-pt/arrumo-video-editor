@@ -1,62 +1,68 @@
 {
-  "version": "0.2.1",
-  "notes": "### New\n\n- Offer the beta's skill in the Claude Code marketplace (#301)\n- Offer to copy the stable app's work on the beta's first launch (#300)\n- Make the beta a separate app with its own name, folders and agent names (#297)",
-  "pub_date": "2026-12-08T13:09:52.555Z",
+  "version": "0.2.2",
+  "notes": "### New\n\n- Set up and update the agents' skill and MCP server at launch (#304)",
+  "pub_date": "2026-12-08T16:16:26.367Z",
   "platforms": {
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lJazdaOXNvdStvRmkrUWRuV0luRTdHbjF1dFFTWkFKUDNmd2Y4U1pVZkV2K2RWNFZHNFdveGZvZ0tLUDNTNm56OERHNVpqWlViY2o1UTFJelcxNEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yLjEKSUF4N2lhM3JmUThjeHRHdTFFS0N4RlZSYW13Z0czRU1rYnU3MlkwdzVsaUhsMkp0ZW1wY0FkMTUwL2hrd1VPNDFaRlJXTGM2QWE5UGRCelpINUJpQ1E9PQo=",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850422128"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3dhQlhtNWN1cDhtbk5rYlpoc1VuUWhFZW5ISHVrN0V1Ni9yaXpUNEhXeXlma0xiaEYzZWsvVisycEEvTVcwNDQzOE1aWHcyUWNlYjBEUVF2UlJ5SGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzMTE0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4yX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yLjIKMkJHc2h3WnNtYzcxWlpOQkNBanNNejdSdXY4SWo1ZkpEaUxuVDg0Mk9PVmlseVhhR0I4VDdlWnY1elA3YXM4MUp6bGF5RVkwcWZKcVBlTzNTNlRwQlE9PQo=",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851010147"
     },
     "linux-x86_64-appimage": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lJazdaOXNvdStvRmkrUWRuV0luRTdHbjF1dFFTWkFKUDNmd2Y4U1pVZkV2K2RWNFZHNFdveGZvZ0tLUDNTNm56OERHNVpqWlViY2o1UTFJelcxNEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yLjEKSUF4N2lhM3JmUThjeHRHdTFFS0N4RlZSYW13Z0czRU1rYnU3MlkwdzVsaUhsMkp0ZW1wY0FkMTUwL2hrd1VPNDFaRlJXTGM2QWE5UGRCelpINUJpQ1E9PQo=",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850422128"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3dhQlhtNWN1cDhtbk5rYlpoc1VuUWhFZW5ISHVrN0V1Ni9yaXpUNEhXeXlma0xiaEYzZWsvVisycEEvTVcwNDQzOE1aWHcyUWNlYjBEUVF2UlJ5SGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzMTE0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4yX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yLjIKMkJHc2h3WnNtYzcxWlpOQkNBanNNejdSdXY4SWo1ZkpEaUxuVDg0Mk9PVmlseVhhR0I4VDdlWnY1elA3YXM4MUp6bGF5RVkwcWZKcVBlTzNTNlRwQlE9PQo=",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851010147"
     },
     "linux-x86_64-deb": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzRHbE9JOXZSclZGRUszMjBHbmhST1duQmFabXVFcVlKdUpXMHBmeUpLV2J3SFdlUHdhY1ZRMGVPeENmbGNmS2VZLzliZ2d4U3B2UHpXUHVsM1l2c1FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX2FtZDY0LmRlYgl2ZXJzaW9uOjAuMi4xCnhtcitIcVhaT3MxMXU3Ykpmb3dRUDBXV3F5WXFYYXlHbDBUWjgzOEU1aUgrQnJ0RmRNNk51ODFoTDNsZEtCUnE2ejFERzI5T3ZhMkZBaSszWlR0ekR3PT0K",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850421474"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzVkTWZwZ3doZXBhaVFLY0MvZjh0cUlEcWU4ZUF5bmRtVzlIQXRNc2I1OTNYZWNOaU9VclBDbHZoWmE1eE5YUldpSW9qeENQa3dXOHBBQnMxN2xXRVFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzMTE0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4yX2FtZDY0LmRlYgl2ZXJzaW9uOjAuMi4yCjBkWXFwcTFJMnR2L0pPKzJQb0NHekNuazJTbm9xQy91M0M4aEl3a2tFK2xYUE1JcUtKcjdQMzIxWmZiQ2w0QWNYdmQzZ0hXS1ZCL0UwWGR3ZDVzNUR3PT0K",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851009592"
     },
     "linux-x86_64-rpm": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzBqWEtrcEpFME1Yb1hwMGxpK1hqRUlNVHlJSFRTZ1FIalNLc1ZjcDA3NE1DWDJOYnFZS2JxS2NIVVp2TENONzI5VHNnYmx4c3JoMjZDcGtYT09lamdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLTAuMi4xLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjAuMi4xCnFlMDRJNjRHZ3dYcUpVZUhLY0hhOHBndlNKdDEzb2NnckVETFA3T25TbTFDV3AzSlFndndlWlNva2ROcGxFdUl0U25OR1Q1YTMzVnlEempnbHpXeERRPT0K",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850421757"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3g4QkNSaU9WbmhvM0JFNTNWUWN3UG52M1J1Ui9wbjNUWWxmSytFNE5LNTBQTERFUkJiQlkvbTNsekhVT3BtZnU3RUZxRzJ1VkI1MEo3NGtSOEJkcmdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzMTE0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLTAuMi4yLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjAuMi4yCmlocnZzWGtJY3dDTWRucDg5QmlVbTgyUUJPUlMvbnA4cXZWRUxQdEdIZmVxaVJhKzIyOXpudHNhakx6enJMN3RYbVNDVkZESWI4Y09PYlNVVmNSSUNRPT0K",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851009873"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzhTNjh1cm1LYjNiWEx4ZFhaeTRvcmRKSzIxNmJ4TGJ4OHcwSGJ5NWdUdmU1Y3VYeWhkbTB4V21RNXpGOWE5ZE15Ti90Y21IR3hFdVd1WGFWVEdOK2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM0NjMwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMQpUdzJSdFVqVDJIRkt0WXYzZTFRRXh4bDNBS0wwdTl4VEpYVFFpSS9kV21wcEFuR0xYblNsb2dORHh5cFlUMTR0NEN4NHhXbmRhYlkzNjYyNXB3MUtDdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850469178"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3hWL2lCSWdINVphSVJCajlKMXJFOE04c2k5VElPdEV2cEllYjJOZ1YvU2lEV05GZzRJOVNqSHhjRmtQNDdFMjlWNENNSTVJT21SNmJmMW9WalJpelFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzNTcwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMgpNeWt4VUxOTUF4YWdvZ3lNR1ljWG1QZ2hzbFBmNStZdDV0RExua3FPMEY2MmU1NGhWOWVrejBFbmF3c1RBKzZwTzQ3VmRXdWQza29pVXZPWXI1a1lCZz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851039662"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzhTNjh1cm1LYjNiWEx4ZFhaeTRvcmRKSzIxNmJ4TGJ4OHcwSGJ5NWdUdmU1Y3VYeWhkbTB4V21RNXpGOWE5ZE15Ti90Y21IR3hFdVd1WGFWVEdOK2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM0NjMwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMQpUdzJSdFVqVDJIRkt0WXYzZTFRRXh4bDNBS0wwdTl4VEpYVFFpSS9kV21wcEFuR0xYblNsb2dORHh5cFlUMTR0NEN4NHhXbmRhYlkzNjYyNXB3MUtDdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850469178"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3hWL2lCSWdINVphSVJCajlKMXJFOE04c2k5VElPdEV2cEllYjJOZ1YvU2lEV05GZzRJOVNqSHhjRmtQNDdFMjlWNENNSTVJT21SNmJmMW9WalJpelFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzNTcwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMgpNeWt4VUxOTUF4YWdvZ3lNR1ljWG1QZ2hzbFBmNStZdDV0RExua3FPMEY2MmU1NGhWOWVrejBFbmF3c1RBKzZwTzQ3VmRXdWQza29pVXZPWXI1a1lCZz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851039662"
     },
     "windows-x86_64-msi": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzRpM3dtQTBZeUV2VTZpeVdsSWNFdUZUdVNraFN2d0J6RTBuWXJxN3lpZ293a3B1L0NCd3hmRVk5UUFtU255VXcrMWlPTFN0dUNKbVVITjRVTmF1T1FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM0NjMwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjIuMQo4NmZHOXE3QW9Ocm1JTlIwYmtoRzlIWDNMK0lNYVg1UHdqN1FiSFpiZk9iUUs2c3llUG1COEJ3SDdjOXlJQ0I2ZGttR1h6SkFLNUhqazd0SFhRL0NCQT09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850468994"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNiby8xemdGZjhqcXJFZEV2S0htby85MEowUFJMZ0p0Q3JwaDcvZHJpbTBnc1BkN2EzZi9hU2JNMHpueTgydjRFclVIQU5lZ0VyT0RnR1Z4N3hPV0s5VmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzNTcwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4yX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjIuMgo0Qm0xbyt2SDhSb2FGZUdhVGdoU0pra2MraklWMExEOTVuRkFCSzltTCt1aHVhdW9VKzJiZU9TeVo1VG5Ec1ZFRzNRQVdWZlg4Y1VWSGZKN2lKRkpBUT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851039189"
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lvK09QcTd4d3lrbmRCeHhObS9PWXVveDhhTmFvNGhZeDU0UjJkZHRzM1BNa0ZJYjJpa1ljSjRjL1BjSXlUQTJRVnBHRWQ3Sklna0RCb3ErMmJ5NlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTY0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgowNUNtUFZ3NHdqNVplVlZuMm41ZkNwZ2JmNGR6YlZPRTA0YXVXT1czczY4dngvc0QxbEZsRjlCR3dVUVREaVpTRHhLYUtSTndDdWJsdkJINzl4TkhBQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851232672"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lvK09QcTd4d3lrbmRCeHhObS9PWXVveDhhTmFvNGhZeDU0UjJkZHRzM1BNa0ZJYjJpa1ljSjRjL1BjSXlUQTJRVnBHRWQ3Sklna0RCb3ErMmJ5NlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTY0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgowNUNtUFZ3NHdqNVplVlZuMm41ZkNwZ2JmNGR6YlZPRTA0YXVXT1czczY4dngvc0QxbEZsRjlCR3dVUVREaVpTRHhLYUtSTndDdWJsdkJINzl4TkhBQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851232672"
     },
     "darwin-universal": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lvK09QcTd4d3lrbmRCeHhObS9PWXVveDhhTmFvNGhZeDU0UjJkZHRzM1BNa0ZJYjJpa1ljSjRjL1BjSXlUQTJRVnBHRWQ3Sklna0RCb3ErMmJ5NlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTY0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgowNUNtUFZ3NHdqNVplVlZuMm41ZkNwZ2JmNGR6YlZPRTA0YXVXT1czczY4dngvc0QxbEZsRjlCR3dVUVREaVpTRHhLYUtSTndDdWJsdkJINzl4TkhBQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851232672"
     },
     "darwin-aarch64-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lvK09QcTd4d3lrbmRCeHhObS9PWXVveDhhTmFvNGhZeDU0UjJkZHRzM1BNa0ZJYjJpa1ljSjRjL1BjSXlUQTJRVnBHRWQ3Sklna0RCb3ErMmJ5NlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTY0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgowNUNtUFZ3NHdqNVplVlZuMm41ZkNwZ2JmNGR6YlZPRTA0YXVXT1czczY4dngvc0QxbEZsRjlCR3dVUVREaVpTRHhLYUtSTndDdWJsdkJINzl4TkhBQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851232672"
     },
     "darwin-x86_64-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lvK09QcTd4d3lrbmRCeHhObS9PWXVveDhhTmFvNGhZeDU0UjJkZHRzM1BNa0ZJYjJpa1ljSjRjL1BjSXlUQTJRVnBHRWQ3Sklna0RCb3ErMmJ5NlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTY0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgowNUNtUFZ3NHdqNVplVlZuMm41ZkNwZ2JmNGR6YlZPRTA0YXVXT1czczY4dngvc0QxbEZsRjlCR3dVUVREaVpTRHhLYUtSTndDdWJsdkJINzl4TkhBQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851232672"
     },
     "darwin-universal-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
-      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lvK09QcTd4d3lrbmRCeHhObS9PWXVveDhhTmFvNGhZeDU0UjJkZHRzM1BNa0ZJYjJpa1ljSjRjL1BjSXlUQTJRVnBHRWQ3Sklna0RCb3ErMmJ5NlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTY0CWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgowNUNtUFZ3NHdqNVplVlZuMm41ZkNwZ2JmNGR6YlZPRTA0YXVXT1czczY4dngvc0QxbEZsRjlCR3dVUVREaVpTRHhLYUtSTndDdWJsdkJINzl4TkhBQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/851232672"
     }
   },
   "history": [
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "preview": true,
+      "notes": "### New\n\n- Set up and update the agents' skill and MCP server at launch (#304)"
+    },
     {
       "version": "0.2.1",
       "date": "2026-12-08",
