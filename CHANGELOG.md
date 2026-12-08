@@ -2,6 +2,12 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.2.2 (2026-12-08, preview)
+
+### New
+
+- Set up and update the agents' skill and MCP server at launch (#304)
+
 ## 0.2.1 (2026-12-08, preview)
 
 ### New

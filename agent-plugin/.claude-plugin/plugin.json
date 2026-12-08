@@ -1,6 +1,6 @@
 {
   "name": "arrumo",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Make and edit videos with Arrumo AI Video Editor through its local MCP server. Connect the server from Arrumo's Settings › Agent.",
   "author": {
     "name": "DEVS.AI UNIPESSOAL LDA",
