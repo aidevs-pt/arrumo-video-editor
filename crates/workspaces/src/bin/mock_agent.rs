@@ -7,8 +7,9 @@
 //! Under `failures`, the same keys make it fail the way agents do: `{"exit": 1, "lines": [..]}`
 //! ends with that code after printing the lines as errors, and `{"raw": ..}` writes that value
 //! as the answer without completing it, to break the schema. Each question asked is added to
-//! the file named in `ARRUMO_MOCK_LOG`, when set. Under `delays`, the same keys give the
-//! seconds it waits before answering, to be caught mid-work.
+//! the file named in `ARRUMO_MOCK_LOG`, when set, and the prompt it came with is kept in the
+//! folder named in `ARRUMO_MOCK_PROMPTS`, numbered in order. Under `delays`, the same keys give
+//! the seconds it waits before answering, to be caught mid-work.
 
 use std::{env, error::Error, fs, process::ExitCode};
 
@@ -192,11 +193,18 @@ fn run() -> Result<(), Box<dyn Error>> {
             let scenario = env::var_os("ARRUMO_MOCK_SCENARIO").ok_or("Set ARRUMO_MOCK_SCENARIO")?;
             let scenario: Value = serde_json::from_slice(&fs::read(scenario)?)?;
             let failure = entry(&scenario, "failures", &schema);
+            let asked = failure
+                .or_else(|| entry(&scenario, "answers", &schema))
+                .map_or("unknown", |(key, _)| key.as_str());
+            if let Some(folder) = env::var_os("ARRUMO_MOCK_PROMPTS") {
+                let folder = std::path::PathBuf::from(folder);
+                fs::create_dir_all(&folder)?;
+                let number = fs::read_dir(&folder)?.count() + 1;
+                let prompt = std::io::read_to_string(std::io::stdin())?;
+                fs::write(folder.join(format!("{number:03}-{asked}.txt")), prompt)?;
+            }
             if let Some(log) = env::var_os("ARRUMO_MOCK_LOG") {
                 use std::io::Write;
-                let asked = failure
-                    .or_else(|| entry(&scenario, "answers", &schema))
-                    .map_or("unknown", |(key, _)| key.as_str());
                 let mut log = fs::OpenOptions::new().create(true).append(true).open(log)?;
                 writeln!(log, "{asked}")?;
             }

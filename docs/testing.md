@@ -26,6 +26,8 @@ One test runs the same video through each way of driving Arrumo from outside the
 
 Scenarios that check the picture use clips of flat colours, so a test can read the colour of the delivered video at a moment: which clip a cut came from, in which order, and which side of a wide clip a portrait crop kept.
 
+The mock agent keeps each prompt it receives (`ARRUMO_MOCK_PROMPTS`), so a test can check what a step was told: for every kind of video, that the kind the script names brings its own guide, and no other kind's, to the plan and the cut.
+
 ### Scenarios
 
 A scenario is a JSON file in `tests/fixtures/scenarios`, passed to the mock agent in `ARRUMO_MOCK_SCENARIO`. For each question, the mock agent writes the smallest answer the question's JSON Schema allows (null where allowed, no optional list items, the first of a fixed set, the lowest number), then lays the scenario's answer over it. So a scenario names only what it changes, and keeps working when a schema gains a field.
