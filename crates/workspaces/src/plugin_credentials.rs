@@ -106,6 +106,49 @@ impl WorkspaceStore {
         keyed && installed
     }
 
+    /// Copies the plugin credentials another copy of Arrumo saved into this copy's entry in the
+    /// system credential store, for a database copied from it: the keys are the same there.
+    /// Returns how many were copied. One that can't be read or written is skipped: it can be
+    /// typed again in Settings.
+    pub fn copy_plugin_credentials_from(&self, other: &crate::Identity) -> io::Result<usize> {
+        if other == crate::identity() {
+            return Ok(0);
+        }
+        let workspaces: Vec<i64> = self
+            .0
+            .prepare("SELECT id FROM workspaces ORDER BY id")
+            .and_then(|mut rows| rows.query_map([], |row| row.get(0))?.collect())
+            .map_err(because("Workspaces unavailable"))?;
+        let from = other.credential_service();
+        let mut copied = 0;
+        for plugin in bundled_manifests() {
+            let secrets = plugin
+                .settings
+                .iter()
+                .flatten()
+                .filter(|setting| setting.kind == PluginSettingKind::Secret);
+            for setting in secrets {
+                let scopes = std::iter::once(None).chain(workspaces.iter().copied().map(Some));
+                let mut keys = Vec::new();
+                for workspace in scopes {
+                    let found = self.plugin_credential_keys(&plugin.id, &setting.id, workspace)?;
+                    keys.extend(match workspace {
+                        None => Some(found.app),
+                        Some(_) => found.workspace,
+                    });
+                }
+                for key in keys {
+                    if let Ok(Some(secret)) = read_credential_in(&from, &key)
+                        && save_credential(&key, Some(&secret)).is_ok()
+                    {
+                        copied += 1;
+                    }
+                }
+            }
+        }
+        Ok(copied)
+    }
+
     fn plugin_credential_keys(
         &self,
         plugin_id: &str,
@@ -152,8 +195,12 @@ fn invalid_credential(message: &str) -> io::Error {
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn credential_entry(key: &str) -> io::Result<keyring::Entry> {
-    keyring::Entry::new(&crate::identity().credential_service(), key)
-        .map_err(because("System credential store unavailable"))
+    credential_entry_in(&crate::identity().credential_service(), key)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn credential_entry_in(service: &str, key: &str) -> io::Result<keyring::Entry> {
+    keyring::Entry::new(service, key).map_err(because("System credential store unavailable"))
 }
 
 fn credential_exists(key: &str) -> io::Result<bool> {
@@ -194,7 +241,12 @@ fn unavailable_for_now(error: &keyring::Error) -> bool {
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn read_credential(key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
-    match credential_entry(key)?.get_secret() {
+    read_credential_in(&crate::identity().credential_service(), key)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn read_credential_in(service: &str, key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+    match credential_entry_in(service, key)?.get_secret() {
         Ok(secret) => Ok(Some(Zeroizing::new(secret)).filter(|value| !value.is_empty())),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) if unavailable_for_now(&error) => Err(io::Error::other(
@@ -223,6 +275,11 @@ fn save_credential(key: &str, secret: Option<&[u8]>) -> io::Result<()> {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn read_credential(_: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+    Err(io::Error::other("System credential store unavailable"))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn read_credential_in(_: &str, _: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
     Err(io::Error::other("System credential store unavailable"))
 }
 

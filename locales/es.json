@@ -2210,6 +2210,16 @@
     "more": "Más información",
     "close": "Cerrar"
   },
+  "stableCopy": {
+    "title": "¿Traer tu trabajo desde Arrumo?",
+    "body": "Esta beta es una aplicación aparte y empieza vacía. Puede copiar tus espacios de trabajo, archivos, ajustes y claves guardadas desde Arrumo AI Video Editor. En esa aplicación no cambia nada, y nunca se copia nada de vuelta.",
+    "workspaces": "Espacios de trabajo que se copian",
+    "later": "Si empiezas en vacío, puedes traer tu trabajo más tarde: exporta una copia de seguridad en Arrumo y restáurala aquí en Ajustes.",
+    "copy": "Copiar y reiniciar",
+    "copying": "Copiando…",
+    "skip": "Empezar en vacío",
+    "failed": "No se pudo hacer la copia. Tu trabajo en Arrumo AI Video Editor sigue intacto. Comprueba que hay espacio libre en el disco y vuelve a intentarlo."
+  },
   "about": {
     "copyright": "© 2026 DEVS.AI UNIPESSOAL LDA.",
     "beta": "Beta",
