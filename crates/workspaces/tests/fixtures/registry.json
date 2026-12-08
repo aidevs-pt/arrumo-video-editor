@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    {
+      "id": "mock-agent",
+      "repository": "https://github.com/aidevs-pt/arrumo-video-editor",
+      "default": true,
+      "releases": []
+    }
+  ]
+}

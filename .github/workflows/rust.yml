@@ -118,6 +118,18 @@ jobs:
         run: cargo test --locked -p arrumo-workspaces --lib -- identity agent_connect media_tools
       - if: needs.gate.outputs.run == 'true'
         run: cargo build --locked -p arrumo-workspaces && scripts/check-agent-cli.sh target/debug/arrumo-workspaces
+      # Whole generations with a stand-in agent, in a build whose only plugin is the one in the
+      # test fixtures, so it needs no plugin repository (docs/testing.md). Last, because it
+      # rebuilds the crate with other plugins.
+      - name: Run whole generations with the stand-in agent
+        if: needs.gate.outputs.run == 'true'
+        run: |
+          # On Windows the build needs a Windows path, which `pwd -W` gives.
+          fixtures="$(pwd -W 2>/dev/null || pwd)/crates/workspaces/tests/fixtures"
+          export ARRUMO_PLUGIN_REGISTRY="$fixtures/registry.json" ARRUMO_PLUGIN_SOURCE_ROOT="$fixtures/plugins"
+          unset ARRUMO_CORE_ONLY
+          cargo clippy --locked -p arrumo-workspaces --features generation-tests --all-targets -- -D warnings
+          cargo test --locked -p arrumo-workspaces --features generation-tests --test generation --bin arrumo-mock-agent
 
   # Lets the push to main skip this exact tree once its pull request verified it.
   record:

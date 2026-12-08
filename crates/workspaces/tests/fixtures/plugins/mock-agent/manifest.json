@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 18,
+  "id": "mock-agent",
+  "name": "Mock agent",
+  "description": "Answers from a scenario file, for the generation tests. Never part of a release.",
+  "capabilities": {
+    "agents": {
+      "name": "Agent adapter",
+      "description": "Plan and execute editing jobs and report progress."
+    }
+  },
+  "agentProvider": {
+    "label": "Mock agent",
+    "setupUrl": "https://github.com/aidevs-pt/arrumo-video-editor",
+    "cli": {
+      "executable": "arrumo-mock-agent",
+      "authStatusArgs": ["status"],
+      "structuredRun": {
+        "args": ["answer", "--schema", "{schemaPath}", "--output", "{outputPath}"],
+        "result": { "source": "outputFile" }
+      }
+    }
+  }
+}
