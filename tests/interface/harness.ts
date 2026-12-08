@@ -38,13 +38,16 @@ export class Desktop {
     }, [event, payload] as const);
   }
 
-  /** Opens a screen in a language, with the saved theme left to the system's. */
+  /** Opens a screen in a language and waits for the launch face to leave. The theme is the
+   * system's, which a test sets with `colorScheme`. */
   async open(path: string, language: Language = "en") {
     await this.page.addInitScript((language) => {
       try { localStorage.setItem("arrumo-locale", language); } catch {}
     }, language);
     await this.page.goto(path);
     await this.page.evaluate(() => document.fonts.ready);
+    // The launch face covers the app for about a second and a half after it opens.
+    await expect(this.page.locator("#arrumo-launch")).toBeHidden();
   }
 
   /** @internal */
