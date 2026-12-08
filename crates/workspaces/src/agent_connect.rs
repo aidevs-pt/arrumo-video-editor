@@ -286,6 +286,25 @@ pub fn connect_agent(
         )
     })?;
     let before = status(plugin, connect, program);
+    connect_from(
+        plugin,
+        connect,
+        &executable,
+        &before,
+        program,
+        replace_other,
+    )
+}
+
+/// Brings an agent from the state it was seen in to this build's skill and MCP server.
+fn connect_from(
+    plugin: &AgentPlugin,
+    connect: &AgentConnect,
+    executable: &Path,
+    before: &AgentConnection,
+    program: &Path,
+    replace_other: bool,
+) -> io::Result<AgentConnection> {
     let blocked = |what: &str| {
         io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -315,9 +334,9 @@ pub fn connect_agent(
     if before.server != ServerState::Current {
         // Some agents refuse to add a name that exists, so an old entry goes first.
         if before.server != ServerState::Missing {
-            let _ = run(&executable, arguments(&connect.mcp.remove, program));
+            let _ = run(executable, arguments(&connect.mcp.remove, program));
         }
-        let (added, _) = run(&executable, arguments(&connect.mcp.add, program))?;
+        let (added, _) = run(executable, arguments(&connect.mcp.add, program))?;
         if !added {
             return Err(io::Error::other(format!(
                 "{} didn't add the MCP server",
@@ -326,6 +345,45 @@ pub fn connect_agent(
         }
     }
     Ok(status(plugin, connect, program))
+}
+
+/// Whether Arrumo sets this agent up without asking: the agent is installed, something of
+/// Arrumo's is missing or from another version, and nothing there was added by someone else. An
+/// agent that didn't answer is left alone, since what it holds is unknown.
+fn sets_up_unasked(seen: &AgentConnection) -> bool {
+    let ready = seen.skill == SkillState::Current && seen.server == ServerState::Current;
+    seen.available
+        && !ready
+        && seen.skill != SkillState::Other
+        && matches!(seen.server, ServerState::Missing | ServerState::Current)
+}
+
+/// Installs or updates this build's skill and MCP server in every installed agent that needs it,
+/// except those in `left_alone`, without replacing anything Arrumo didn't add. Returns the
+/// plugins it changed.
+pub fn keep_agents_connected(program: &Path, left_alone: &[String]) -> Vec<String> {
+    if !program.is_absolute() || !program.is_file() {
+        return Vec::new();
+    }
+    let mut changed = Vec::new();
+    for plugin in agent_plugins() {
+        let Some(connect) = connect_of(plugin) else {
+            continue;
+        };
+        if left_alone.contains(&plugin.id) {
+            continue;
+        }
+        let Some(executable) = find_agent_cli(plugin) else {
+            continue;
+        };
+        let seen = status(plugin, connect, program);
+        if sets_up_unasked(&seen)
+            && connect_from(plugin, connect, &executable, &seen, program, false).is_ok()
+        {
+            changed.push(plugin.id.clone());
+        }
+    }
+    changed
 }
 
 /// Removes the skill and MCP server Arrumo added, and leaves anything else in place.
@@ -365,6 +423,38 @@ mod tests {
         fs::write(skill.join("SKILL.md"), skill_text().as_bytes()).unwrap();
         fs::write(skill.join(MARKER), digest(&skill_text())).unwrap();
         assert_eq!(skill_state(&skill), SkillState::Current);
+    }
+
+    #[test]
+    fn only_arrumos_own_missing_or_old_setup_is_changed_unasked() {
+        let seen = |available, skill, server| AgentConnection {
+            plugin_id: "agent".into(),
+            label: "Agent".into(),
+            available,
+            skill,
+            skill_path: None,
+            server,
+            server_details: None,
+        };
+        use ServerState as Server;
+        use SkillState as Skill;
+        for (skill, server) in [
+            (Skill::Missing, Server::Missing),
+            (Skill::Outdated, Server::Current),
+            (Skill::Current, Server::Missing),
+            (Skill::Missing, Server::Current),
+        ] {
+            assert!(sets_up_unasked(&seen(true, skill, server)));
+        }
+        for (available, skill, server) in [
+            (true, Skill::Current, Server::Current),
+            (true, Skill::Other, Server::Missing),
+            (true, Skill::Missing, Server::Other),
+            (true, Skill::Outdated, Server::Unknown),
+            (false, Skill::Missing, Server::Missing),
+        ] {
+            assert!(!sets_up_unasked(&seen(available, skill, server)));
+        }
     }
 
     #[test]

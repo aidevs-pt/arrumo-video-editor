@@ -9,7 +9,7 @@ Arrumo (Arrumo AI Video Editor) is a local, AI-driven video editor. A *run* take
 
 ## Connect
 
-Arrumo installs `arrumo-workspaces`, its CLI, MCP and A2A program, beside the app. Nothing needs compiling. Settings › Agent can install this skill and the MCP server in Claude Code or Codex for the user in one click. Add a stdio MCP server that runs it with `mcp`:
+Arrumo installs `arrumo-workspaces`, its CLI, MCP and A2A program, beside the app. Nothing needs compiling. Arrumo installs this skill and the MCP server in Claude Code and Codex by itself when it starts, and keeps them up to date; Settings › Agent shows their state. Add a stdio MCP server that runs it with `mcp`:
 
 ```json
 { "mcpServers": { "arrumo": { "command": "<program>", "args": ["mcp"] } } }

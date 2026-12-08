@@ -32,7 +32,7 @@ mod motion_versions;
 pub use agent_cli::AGENT_RUN_MARK;
 pub use agent_connect::{
     ARRUMO_SKILL, AgentConnection, ServerState, SkillState, agent_connections, connect_agent,
-    disconnect_agent,
+    disconnect_agent, keep_agents_connected,
 };
 pub use app_presence::{
     AppPresence, app_database, app_launch_path, ensure_app_running, hold_app_presence,
