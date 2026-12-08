@@ -2,6 +2,10 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.2.0 (2026-12-08, preview)
+
+Maintenance and small improvements.
+
 ## 0.1.25 (2026-12-08)
 
 Maintenance and small improvements.
