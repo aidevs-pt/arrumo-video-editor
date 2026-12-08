@@ -35,8 +35,81 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
   CARGO_INCREMENTAL: "0"
 jobs:
+  # A release doesn't start when a whole generation fails. These are the tests CI runs
+  # (docs/testing.md), on the code about to be released and before anything is tagged, so a
+  # failure leaves nothing behind. A resumed release was checked when it started.
+  generation:
+    if: inputs.resume == '' && contains(format(',{0},', vars.RELEASE_ACTORS), format(',{0},', github.actor))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.code.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: tooling
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: video-editor
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # The same plan the prepare job makes: a beta is main, a promoted stable is its beta's tag
+      # and a hot-fix is its release branch.
+      - id: code
+        working-directory: video-editor
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          PROMOTE: ${{ inputs.promote }}
+          HOTFIX: ${{ inputs.hotfix }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          plan=$(node "$GITHUB_WORKSPACE/tooling/scripts/release-plan.mjs" --channel "$CHANNEL" --promote "$PROMOTE" --hotfix "$HOTFIX" --version "$ASKED")
+          echo "$plan"
+          ref=$(jq -r .ref <<< "$plan")
+          git switch --detach "$ref" 2>/dev/null || git switch --detach "origin/$ref"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # A release branch from before these tests has nothing to run.
+          if [ -f crates/workspaces/tests/generation.rs ]; then echo "tests=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::$ref is older than the generation tests, so none ran."; fi
+      # The provider tests start a keyring of their own.
+      - if: steps.code.outputs.tests == 'true'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev bubblewrap dbus gnome-keyring
+      - name: Fetch the bundled FFmpeg
+        if: steps.code.outputs.tests == 'true'
+        working-directory: video-editor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(awk '$1 == "release" { print $2 }' src-tauri/media-tools.txt)
+          file=$(awk '$1 == "linux-x64" { print $2 }' src-tauri/media-tools.txt)
+          sha=$(awk '$1 == "linux-x64" { print $3 }' src-tauri/media-tools.txt)
+          gh release download "$release" --repo aidevs-pt/ffmpeg-builds --pattern "$file" --dir "$RUNNER_TEMP"
+          echo "$sha  $RUNNER_TEMP/$file" | sha256sum -c -
+          tools="$RUNNER_TEMP/media-tools"
+          unzip -q "$RUNNER_TEMP/$file" -d "$tools"
+          chmod +x "$tools/ffmpeg" "$tools/ffprobe"
+          echo "ARRUMO_FFMPEG=$tools/ffmpeg" >> "$GITHUB_ENV"
+          echo "ARRUMO_FFPROBE=$tools/ffprobe" >> "$GITHUB_ENV"
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: Run whole generations with the stand-in agent
+        if: steps.code.outputs.tests == 'true'
+        working-directory: video-editor
+        run: |
+          fixtures="$PWD/crates/workspaces/tests/fixtures"
+          export ARRUMO_PLUGIN_REGISTRY="$fixtures/registry.json" ARRUMO_PLUGIN_SOURCE_ROOT="$fixtures/plugins"
+          cargo test --locked -p arrumo-workspaces --features generation-tests --test generation --bin arrumo-mock-agent
+
   prepare:
-    if: contains(format(',{0},', vars.RELEASE_ACTORS), format(',{0},', github.actor))
+    needs: generation
+    # A resumed release skips the generation check; every later job states its condition
+    # outright, because a skipped job would otherwise skip the ones after it.
+    if: ${{ !cancelled() && (needs.generation.result == 'success' || needs.generation.result == 'skipped') && contains(format(',{0},', vars.RELEASE_ACTORS), format(',{0},', github.actor)) }}
     runs-on: ubuntu-latest
     environment: release
     outputs:
@@ -100,6 +173,7 @@ jobs:
           PROMOTE: ${{ inputs.promote }}
           HOTFIX: ${{ inputs.hotfix }}
           ASKED: ${{ inputs.version }}
+          CHECKED: ${{ needs.generation.outputs.commit }}
         run: |
           scripts="$GITHUB_WORKSPACE/tooling/scripts"
           plan=$(node "$scripts/release-plan.mjs" --channel "$CHANNEL" --promote "$PROMOTE" --hotfix "$HOTFIX" --version "$ASKED")
@@ -112,6 +186,9 @@ jobs:
           else
             git switch "$branch"
           fi
+          # The release is the code the generation check ran on.
+          [ "$(git rev-parse HEAD)" = "$CHECKED" ] \
+            || { echo "::error::$branch changed while the generation check ran. Run the release again."; exit 1; }
           case "$kind" in
             beta) node "$scripts/set-version.mjs" "$version" --development; notes=(--preview) ;;
             promote) node "$scripts/set-version.mjs" "$version"; notes=(--promote) ;;
@@ -150,6 +227,7 @@ jobs:
 
   build:
     needs: prepare
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     environment: release
     # id-token lets Windows signing sign in to Azure with a token GitHub issues for this run.
     permissions:
@@ -471,6 +549,7 @@ jobs:
 
   publish:
     needs: [prepare, build]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment: release
     env:
