@@ -29,11 +29,7 @@ fn options() -> sentry::ClientOptions {
     // Steps start rarely and only once claimed, so every one can be timed.
     let mut options = sentry::ClientOptions::new().traces_sample_rate(1.0);
     options.release = sentry::release_name!();
-    options.environment = Some(Cow::Borrowed(if cfg!(debug_assertions) {
-        "debug"
-    } else {
-        "release"
-    }));
+    options.environment = Some(Cow::Borrowed(arrumo_workspaces::report_environment()));
     options.send_default_pii = false;
     // A stack shows which code reported a failure; symbols come from the debug files uploaded
     // for each release.

@@ -2212,6 +2212,9 @@
   },
   "about": {
     "copyright": "© 2026 DEVS.AI UNIPESSOAL LDA.",
+    "beta": "Beta",
+    "betaChannel": "Esta copia recibe versiones beta: las novedades llegan aquí primero, antes de publicarse para todo el mundo.",
+    "stableDownload": "Descargar la versión estable",
     "license": "Arrumo es software libre: puedes redistribuirlo y modificarlo según los términos de la Licencia Pública General Affero de GNU, versión 3. Se ofrece sin ninguna garantía, en la medida en que lo permita la ley.",
     "source": "Código fuente",
     "licenseLink": "GNU AGPL v3",

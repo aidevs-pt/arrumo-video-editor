@@ -1,6 +1,10 @@
 //! App updates from the signed GitHub releases. Builds without `ARRUMO_UPDATER_PUBKEY` (contributor
 //! builds) or with `ARRUMO_STORE_BUILD` (stores update the app themselves) never check.
 //!
+//! A stable copy reads the update manifest of the latest release, as configured in
+//! `tauri.conf.json`. A copy built with `ARRUMO_CHANNEL=beta` reads the beta channel's manifest
+//! instead, which only ever lists beta versions, so it stays on betas.
+//!
 //! A launch marker guards against a release that breaks on start. It is written before anything
 //! else runs and removed once the interface has stayed up for a while. When a launch finds it
 //! left behind, Arrumo checks for a newer release before opening any data, and installs it
@@ -22,6 +26,9 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 const PUBKEY: Option<&str> = option_env!("ARRUMO_UPDATER_PUBKEY");
 const STORE_BUILD: Option<&str> = option_env!("ARRUMO_STORE_BUILD");
+/// The GitHub repository whose releases update this copy, as `owner/name`.
+const REPOSITORY: Option<&str> = option_env!("ARRUMO_UPDATE_REPOSITORY");
+const DEFAULT_REPOSITORY: &str = "aidevs-pt/arrumo-video-editor";
 /// How long a check and download may hold up a launch after a failed one.
 const RECOVERY_LIMIT: Duration = Duration::from_secs(90);
 /// The delay before the routine check, so it never slows the first screen.
@@ -66,6 +73,8 @@ pub struct UpdateStatus {
     enabled: bool,
     version: String,
     store: bool,
+    /// `beta` for a copy that receives beta versions, otherwise `stable`.
+    channel: &'static str,
 }
 
 /// The key that signs releases, and the Announcements list; `None` in contributor builds.
@@ -208,8 +217,27 @@ pub fn on_exit(app: &AppHandle) {
     }
 }
 
+/// Where the beta channel's update manifest is published: a branch that holds only that file,
+/// replaced on each beta release.
+fn beta_manifest(repository: Option<&str>) -> String {
+    let repository = repository
+        .map(str::trim)
+        .filter(|repository| !repository.is_empty())
+        .unwrap_or(DEFAULT_REPOSITORY);
+    format!("https://raw.githubusercontent.com/{repository}/channel-beta/latest.json")
+}
+
+/// Every check goes through here, so the routine check, the one asked for by hand and the
+/// recovery after a failed launch all follow the copy's channel.
 async fn check(app: &AppHandle) -> Result<Option<Update>, tauri_plugin_updater::Error> {
-    match app.updater()?.check().await {
+    let updater = if arrumo_workspaces::beta_channel() {
+        app.updater_builder()
+            .endpoints(vec![beta_manifest(REPOSITORY).parse()?])?
+            .build()?
+    } else {
+        app.updater()?
+    };
+    match updater.check().await {
         // The server answered without a release, as before the first full release (previews
         // don't count): there's nothing newer. Network failures are other errors.
         Err(tauri_plugin_updater::Error::ReleaseNotFound) => Ok(None),
@@ -258,6 +286,11 @@ pub fn update_status(app: AppHandle) -> UpdateStatus {
         enabled: enabled(),
         version: app.package_info().version.to_string(),
         store: STORE_BUILD.is_some(),
+        channel: if arrumo_workspaces::beta_channel() {
+            "beta"
+        } else {
+            "stable"
+        },
     }
 }
 
@@ -391,6 +424,21 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn the_beta_manifest_comes_from_the_repository_that_built_the_copy() {
+        assert_eq!(
+            beta_manifest(None),
+            "https://raw.githubusercontent.com/aidevs-pt/arrumo-video-editor/channel-beta/latest.json"
+        );
+        assert_eq!(beta_manifest(Some(" ")), beta_manifest(None));
+        let other = beta_manifest(Some("example/arrumo-copy"));
+        assert_eq!(
+            other,
+            "https://raw.githubusercontent.com/example/arrumo-copy/channel-beta/latest.json"
+        );
+        assert!(other.parse::<tauri::Url>().is_ok());
     }
 
     #[test]
