@@ -97,6 +97,7 @@ impl Studio {
             .env("PATH", env::join_paths(path).unwrap())
             .env("ARRUMO_MOCK_SCENARIO", &self.scenario)
             .env("ARRUMO_MOCK_LOG", self.folder.path().join("asked.log"))
+            .env("ARRUMO_MOCK_PROMPTS", self.folder.path().join("prompts"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -1090,4 +1091,78 @@ fn each_cut_keeps_its_own_focus_when_a_wide_clip_is_cropped_to_portrait() {
         right[2] > 150 && right[0] < 100,
         "The second cut shows {right:?}"
     );
+}
+
+impl Studio {
+    /// The prompts the stand-in agent received for one kind of question, in order.
+    fn prompts(&self, question: &str) -> Vec<String> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(self.folder.path().join("prompts"))
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default();
+        files.sort();
+        files
+            .iter()
+            .filter(|file| {
+                file.file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .is_some_and(|stem| stem.ends_with(&format!("-{question}")))
+            })
+            .map(|file| std::fs::read_to_string(file).unwrap())
+            .collect()
+    }
+}
+
+#[test]
+fn the_kind_the_script_names_brings_its_guide_to_the_plan_and_the_cut() {
+    let kinds = [
+        "explainer",
+        "data-story",
+        "promo",
+        "short-vertical",
+        "talking-head",
+        "titles",
+        "animated-short",
+    ];
+    // Each kind's guide opens with its own heading.
+    let heading = |kind: &str| {
+        let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("guides/{kind}.md"));
+        let text = std::fs::read_to_string(&guide).unwrap();
+        text.lines().next().unwrap().to_owned()
+    };
+    let check = |kind: &str| {
+        let studio = Studio::changed(
+            "short.json",
+            &json!({"answers": {"sections": {"kinds": [kind]}}}),
+        );
+        let run = studio.queued();
+        studio.to_first_cut(run);
+        studio.run("process_preview_edit", run);
+
+        // Writing the script, the agent chooses among every kind.
+        let script = &studio.prompts("sections")[0];
+        for offered in kinds {
+            assert!(
+                script.contains(&format!("- {offered}: ")),
+                "{offered} isn't offered"
+            );
+        }
+        // After that, only the chosen kind's guide goes along.
+        for question in ["placements", "cuts"] {
+            let prompts = studio.prompts(question);
+            assert_eq!(prompts.len(), 1, "{kind}: {question}");
+            for other in kinds {
+                let carried = prompts[0].lines().any(|line| line == heading(other));
+                assert_eq!(
+                    carried,
+                    other == kind,
+                    "{kind}: {question} and the {other} guide"
+                );
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for kind in kinds {
+            scope.spawn(move || check(kind));
+        }
+    });
 }
