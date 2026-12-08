@@ -1,0 +1,55 @@
+{
+  "productName": "Arrumo AI Video Editor Beta",
+  "mainBinaryName": "arrumo-desktop-beta",
+  "identifier": "pt.aidevs.arrumo.beta",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Arrumo AI Video Editor Beta",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 480,
+        "minHeight": 420,
+        "backgroundColor": "#2337b4"
+      }
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "arrumo-beta"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "icon": [
+      "icons-beta/32x32.png",
+      "icons-beta/128x128.png",
+      "icons-beta/256x256.png",
+      "icons-beta/512x512.png",
+      "icons-beta/icon.icns",
+      "icons-beta/icon.ico"
+    ],
+    "shortDescription": "Beta of the AI video editor where an agent edits and you approve every step.",
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/metainfo/pt.aidevs.arrumo.metainfo.xml": null
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/metainfo/pt.aidevs.arrumo.metainfo.xml": null
+        }
+      }
+    },
+    "windows": {
+      "wix": {
+        "upgradeCode": "7c1f6f0e-5f0b-4c53-9d0a-b6a4e3f1c2d8"
+      }
+    }
+  }
+}

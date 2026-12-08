@@ -1987,6 +1987,17 @@ fn main() {
         .manage(updates::Updates::default())
         .on_window_event(close_guard::on_window_event)
         .setup(|app| {
+            // The channel is compiled in and the identifier comes from the packaging file. A
+            // build where the two disagree would open the other copy's projects, so it stops
+            // before touching any folder.
+            let packaged = app.config().identifier.as_str();
+            let built = arrumo_workspaces::identity().identifier;
+            if packaged != built {
+                return Err(format!(
+                    "This build was made as {built} but packaged as {packaged}. Build the beta with ARRUMO_CHANNEL=beta and src-tauri/tauri.beta.conf.json, and the stable app with neither."
+                )
+                .into());
+            }
             if let Ok(data_dir) = app.path().app_local_data_dir() {
                 crash_reports::restore_choice(&data_dir);
             }

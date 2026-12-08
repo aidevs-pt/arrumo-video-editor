@@ -19,8 +19,8 @@ fn hold() -> keepawake::Result<keepawake::KeepAwake> {
     keepawake::Builder::default()
         .idle(true)
         .reason("Arrumo is generating videos")
-        .app_name("Arrumo")
-        .app_reverse_domain("pt.aidevs.arrumo")
+        .app_name(arrumo_workspaces::identity().short_name)
+        .app_reverse_domain(arrumo_workspaces::identity().identifier)
         .create()
 }
 

@@ -31,7 +31,7 @@ Releases are built by the **Release** workflow (`.github/workflows/release.yml`)
 
 ### Release a beta
 
-Run the workflow with **channel** `beta` and nothing else. It publishes a pre-release named "Arrumo X.Y.Z (preview)" that is never marked as the latest release, then copies its `latest.json` to the `channel-beta` branch, which is where beta copies look for updates.
+Run the workflow with **channel** `beta` and nothing else. It publishes a pre-release named "Arrumo X.Y.Z (preview)" that is never marked as the latest release, then copies its `latest.json` to `app/latest.json` on the `channel-beta` branch, which is where beta copies look for updates.
 
 Afterwards, check that the [latest release](https://github.com/aidevs-pt/arrumo-video-editor/releases/latest) and the download page on aidevs.pt still show the previous stable version. The workflow fails if the latest release moved.
 
@@ -56,9 +56,24 @@ A hot-fix can't add a database migration or a plugin manifest schema: `release/X
 
 ## How installed copies update
 
-A stable copy reads `latest.json` from the latest release, checks its signature against the public key built into the app, and offers the update. A beta copy is the same app built with `ARRUMO_CHANNEL=beta`: it reads `latest.json` from the `channel-beta` branch instead, and reports crashes under the `beta` environment. Both use the same updater key, app identifier and data folder.
+A stable copy reads `latest.json` from the latest release, checks its signature against the public key built into the app, and offers the update. A beta copy is the same code built with `ARRUMO_CHANNEL=beta` and packaged with `src-tauri/tauri.beta.conf.json`. It reads `app/latest.json` from the `channel-beta` branch instead, and reports crashes under the `beta` environment. Both use the same updater key.
 
-Someone who installs a stable build over a newer beta keeps their data untouched: Arrumo says the data was last used by a newer version and offers to update, instead of opening it.
+### The beta is a separate app
+
+A beta installs beside the stable app, so both can be used on one computer and neither opens the other's projects. What differs is listed in one place, `crates/workspaces/src/identity.rs`, and a test keeps the two packaging files in step with it:
+
+| | Stable | Beta |
+| --- | --- | --- |
+| Name | Arrumo AI Video Editor | Arrumo AI Video Editor Beta |
+| Identifier and data folders | `pt.aidevs.arrumo` | `pt.aidevs.arrumo.beta` |
+| Programs | `arrumo-desktop`, `arrumo-workspaces`, `arrumo-ffmpeg`, `arrumo-ffprobe` | the same names ending in `-beta` |
+| MCP server and installed skill | `arrumo` | `arrumo-beta` |
+| Link scheme | `arrumo://` | `arrumo-beta://` |
+| Icon | `src-tauri/icons` | `src-tauri/icons-beta` |
+
+New code asks `identity()` for any of these names. A test fails when the identifier is written anywhere else.
+
+Beta 0.2.0 was released before this and shares the stable app's identity. It reads `latest.json` at the top of the `channel-beta` branch, which stays at 0.2.0: that copy cannot turn itself into the separate app, so it is replaced by installing a newer beta or a stable release by hand.
 
 ## One-time setup
 
@@ -101,7 +116,7 @@ Someone who installs a stable build over a newer beta keeps their data untouched
 
    The release build downloads Microsoft's Artifact Signing client for `signtool` (checked against its SHA-256) and signs with `scripts/windows-sign.ps1`, which asks GitHub for a fresh token for each file. Tauri runs it on the app executable and both installers, before it signs the update files, so updates install the signed build.
 
-7. **Create the beta channel's branch** once: an empty branch named `channel-beta` holding a short `README.md` that says it carries the beta update manifest. The workflow adds and replaces `latest.json` there. Protect `release/*` like `main`, with the deploy key exempt, and let only the deploy key and maintainers create, move or delete `channel-beta` and `stable`.
+7. **Create the beta channel's branch** once: an empty branch named `channel-beta` holding a short `README.md` that says it carries the beta update manifest. The workflow adds and replaces `app/latest.json` there. Protect `release/*` like `main`, with the deploy key exempt, and let only the deploy key and maintainers create, move or delete `channel-beta` and `stable`.
 
 ## Before each release
 

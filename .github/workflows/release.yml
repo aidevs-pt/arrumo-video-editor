@@ -159,6 +159,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    env:
+      # Ends the name of each program a beta build installs (see crates/workspaces/src/identity.rs).
+      PROGRAM_SUFFIX: ${{ needs.prepare.outputs.channel == 'beta' && '-beta' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -221,7 +224,15 @@ jobs:
               done
             fi
           done
-          jq -n '{bundle: {externalBin: ["binaries/arrumo-ffmpeg", "binaries/arrumo-ffprobe", "binaries/arrumo-workspaces"],
+          # The beta's programs end in -beta, so its Linux packages can sit beside the stable ones.
+          if [ -n "$PROGRAM_SUFFIX" ]; then
+            for tool in ffmpeg ffprobe; do
+              for file in binaries/arrumo-$tool-*; do
+                mv "$file" "${file/arrumo-$tool-/arrumo-$tool$PROGRAM_SUFFIX-}"
+              done
+            done
+          fi
+          jq -n --arg suffix "$PROGRAM_SUFFIX" '{bundle: {externalBin: (["arrumo-ffmpeg", "arrumo-ffprobe", "arrumo-workspaces"] | map("binaries/" + . + $suffix)),
             resources: {"media-tools/": "media-tools/"}}}' > ../media-tools.json
       - uses: pnpm/action-setup@v6
         with:
@@ -259,22 +270,25 @@ jobs:
         working-directory: video-editor
         env:
           ARRUMO_PLUGIN_RELEASE_ROOT: ${{ github.workspace }}/plugin-releases
+          # The command line is the same copy as the app: it opens that copy's database and
+          # answers to that copy's names.
+          ARRUMO_CHANNEL: ${{ needs.prepare.outputs.channel == 'beta' && 'beta' || '' }}
         run: |
           build() { cargo build --release --locked -p arrumo-workspaces --target "$1"; }
+          out="src-tauri/binaries/arrumo-workspaces$PROGRAM_SUFFIX"
           case "$RUNNER_OS" in
             Linux) build x86_64-unknown-linux-gnu
-              cp target/x86_64-unknown-linux-gnu/release/arrumo-workspaces src-tauri/binaries/arrumo-workspaces-x86_64-unknown-linux-gnu ;;
+              cp target/x86_64-unknown-linux-gnu/release/arrumo-workspaces "$out-x86_64-unknown-linux-gnu" ;;
             Windows) build x86_64-pc-windows-msvc
-              cp target/x86_64-pc-windows-msvc/release/arrumo-workspaces.exe src-tauri/binaries/arrumo-workspaces-x86_64-pc-windows-msvc.exe ;;
+              cp target/x86_64-pc-windows-msvc/release/arrumo-workspaces.exe "$out-x86_64-pc-windows-msvc.exe" ;;
             macOS)
               for arch in aarch64 x86_64; do
                 build "$arch-apple-darwin"
-                cp "target/$arch-apple-darwin/release/arrumo-workspaces" "src-tauri/binaries/arrumo-workspaces-$arch-apple-darwin"
+                cp "target/$arch-apple-darwin/release/arrumo-workspaces" "$out-$arch-apple-darwin"
               done
-              lipo -create -output src-tauri/binaries/arrumo-workspaces-universal-apple-darwin \
-                src-tauri/binaries/arrumo-workspaces-aarch64-apple-darwin src-tauri/binaries/arrumo-workspaces-x86_64-apple-darwin ;;
+              lipo -create -output "$out-universal-apple-darwin" "$out-aarch64-apple-darwin" "$out-x86_64-apple-darwin" ;;
           esac
-          scripts/check-agent-cli.sh src-tauri/binaries/arrumo-workspaces-*$([ "$RUNNER_OS" = macOS ] && echo universal)*
+          scripts/check-agent-cli.sh "$out"-*$([ "$RUNNER_OS" = macOS ] && echo universal)*
       # Windows installers are signed with Azure Artifact Signing when its account is configured;
       # without it the build is unsigned and SmartScreen warns on first install.
       - name: Prepare Windows signing
@@ -399,25 +413,26 @@ jobs:
           releaseBody: ${{ needs.prepare.outputs.notes }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
-          args: ${{ matrix.args }} --config media-tools.json --config updater-key.json --config '{"bundle":{"active":true,"createUpdaterArtifacts":true}}'
+          args: ${{ matrix.args }} ${{ needs.prepare.outputs.channel == 'beta' && '--config src-tauri/tauri.beta.conf.json' || '' }} --config media-tools.json --config updater-key.json --config '{"bundle":{"active":true,"createUpdaterArtifacts":true}}'
       # The draft must not go out without the agent command line in every package.
       - name: Check the packages carry the agent command line
         shell: bash
         working-directory: video-editor/target
         run: |
+          cli="arrumo-workspaces$PROGRAM_SUFFIX"
           case "$RUNNER_OS" in
             Linux)
               deb=$(find . -path '*/bundle/deb/*.deb'); rpm=$(find . -path '*/bundle/rpm/*.rpm')
               # Listings name the file with or without "./". grep reads the whole listing, since
               # stopping early would fail the lister under pipefail.
-              dpkg-deb -c "$deb" | grep -E ' (\./)?usr/bin/arrumo-workspaces$' >/dev/null
-              rpm -qlp "$rpm" | grep -x /usr/bin/arrumo-workspaces >/dev/null
+              dpkg-deb -c "$deb" | grep -E " (\./)?usr/bin/$cli\$" >/dev/null
+              rpm -qlp "$rpm" | grep -x "/usr/bin/$cli" >/dev/null
               mkdir deb-check && dpkg-deb -x "$deb" deb-check
-              ../scripts/check-agent-cli.sh deb-check/usr/bin/arrumo-workspaces ;;
+              ../scripts/check-agent-cli.sh "deb-check/usr/bin/$cli" ;;
             macOS)
-              ../scripts/check-agent-cli.sh "$(find . -path '*/bundle/macos/*.app/Contents/MacOS/arrumo-workspaces' | head -n 1)" ;;
+              ../scripts/check-agent-cli.sh "$(find . -path "*/bundle/macos/*.app/Contents/MacOS/$cli" | head -n 1)" ;;
             Windows)
-              ../scripts/check-agent-cli.sh release/arrumo-workspaces.exe ;;
+              ../scripts/check-agent-cli.sh "release/$cli.exe" ;;
           esac
       # Without the app's debug files, crash reports show addresses instead of code locations.
       - name: Upload debug files to the crash reporter
@@ -433,7 +448,7 @@ jobs:
             exit 0
           fi
           find target -maxdepth 4 -path '*/release/*' -not -path '*/bundle/*' -not -path '*/deps/*' -not -path '*/build/*' \
-            \( -name 'arrumo-desktop' -o -name 'arrumo-desktop.exe' -o -name 'arrumo_desktop.pdb' -o -name 'arrumo-desktop.dSYM' \) \
+            \( -name "arrumo-desktop$PROGRAM_SUFFIX" -o -name "arrumo-desktop$PROGRAM_SUFFIX.exe" -o -name 'arrumo_desktop*.pdb' -o -name 'arrumo-desktop*.dSYM' \) \
             > debug-files.txt
           cat debug-files.txt
           # A crash reporter problem must not hold back a signed release.
@@ -520,8 +535,9 @@ jobs:
           done
           echo "::error::releases/latest is \"$latest\" but should be \"$expected\". Fix it by hand now: stable copies update from it."
           exit 1
-      # Copies on the beta channel read the manifest from the channel-beta branch, which holds
-      # nothing else. Published releases can't change, so a fixed release couldn't carry it. Only
+      # Copies on the beta channel read app/latest.json from the channel-beta branch, which holds
+      # nothing but manifests. The latest.json at its top is the one beta 0.2.0 read, before the
+      # beta became a separate app, and is left alone. Published releases can't change, so a fixed release couldn't carry it. Only
       # the release deploy key and maintainers can push there.
       - uses: actions/checkout@v7
         if: needs.prepare.outputs.channel == 'beta'
@@ -533,15 +549,16 @@ jobs:
         if: needs.prepare.outputs.channel == 'beta'
         working-directory: channel
         run: |
-          current=$(jq -r '.version // "0.0.0"' latest.json 2>/dev/null || echo 0.0.0)
+          mkdir -p app
+          current=$(jq -r '.version // "0.0.0"' app/latest.json 2>/dev/null || echo 0.0.0)
           if [ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
             echo "::notice::The beta channel already offers $current; left as it is."
             exit 0
           fi
-          cp ../history/latest.json latest.json
+          cp ../history/latest.json app/latest.json
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-          git add latest.json
+          git add app/latest.json
           git diff --cached --quiet || git commit --quiet -m "chore(beta): offer v$VERSION"
           git push --quiet origin HEAD:channel-beta
       # main's changelog lists every release. A stable release wrote its section on its release

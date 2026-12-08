@@ -2321,7 +2321,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let database = folder
             .path()
-            .join("pt.aidevs.arrumo")
+            .join(arrumo_workspaces::identity().identifier)
             .join("workspaces.sqlite");
         let error = with_database(arguments(&["list"]), Some(database.clone())).unwrap_err();
         assert!(error.contains("Open the Arrumo app once"));

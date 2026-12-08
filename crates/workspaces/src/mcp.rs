@@ -170,7 +170,7 @@ fn dispatch(session: &mut Session, message: Value) -> Reply {
             json!({
                 "protocolVersion": VERSION,
                 "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "arrumo", "version": env!("CARGO_PKG_VERSION")}
+                "serverInfo": {"name": crate::identity().agent_name, "version": env!("CARGO_PKG_VERSION")}
             })
         }
         "initialize" => {

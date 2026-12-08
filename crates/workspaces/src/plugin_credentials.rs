@@ -152,7 +152,7 @@ fn invalid_credential(message: &str) -> io::Error {
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn credential_entry(key: &str) -> io::Result<keyring::Entry> {
-    keyring::Entry::new("pt.aidevs.arrumo.plugin-credentials", key)
+    keyring::Entry::new(&crate::identity().credential_service(), key)
         .map_err(because("System credential store unavailable"))
 }
 

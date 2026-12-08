@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusNote } from "@/components/ui/status-note";
 import { useLocale } from "@/lib/locale-provider";
 
-type Connection = { program: string | null; appImage: boolean; version: string };
+type Connection = { program: string | null; server: string; appImage: boolean; version: string };
 type SkillState = "missing" | "current" | "outdated" | "other";
 type ServerState = "missing" | "current" | "other" | "unknown";
 type AgentSetup = {
@@ -42,7 +42,7 @@ export function ConnectAgent() {
   if (connection === undefined) return <Skeleton className="h-48" />;
   if (connection === null) return null;
   const program = connection.program;
-  const config = program && JSON.stringify({ mcpServers: { arrumo: { command: program, args: ["mcp"] } } }, null, 2);
+  const config = program && JSON.stringify({ mcpServers: { [connection.server]: { command: program, args: ["mcp"] } } }, null, 2);
 
   return (
     <section aria-labelledby="settings-connect-agent">

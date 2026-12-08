@@ -18,7 +18,7 @@ function numericId(query: URLSearchParams, name: string) {
 function internalRoute(value: string) {
   let url: URL;
   try { url = new URL(value); } catch { return; }
-  if (url.protocol !== "arrumo:" || url.host !== "open" || url.username || url.password || url.hash) return;
+  if ((url.protocol !== "arrumo:" && url.protocol !== "arrumo-beta:") || url.host !== "open" || url.username || url.password || url.hash) return;
   const query = url.searchParams;
   if (url.pathname === "/workspaces" && !url.search) return "/?manage=1";
   const workspace = numericId(query, "workspace");

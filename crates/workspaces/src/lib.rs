@@ -7,6 +7,7 @@ mod a2a;
 mod agent_cli;
 mod agent_connect;
 mod app_presence;
+pub mod identity;
 mod lease_keeper;
 mod parallel_render;
 mod quiet_process;
@@ -206,6 +207,7 @@ pub use generation_queue::{
     FormatOverride, GenerationRun, PendingReview, ReplayMode, RunOptions, RunProgress,
 };
 pub use generation_worker::{GenerationActivity, GenerationClaim, RunControl};
+pub use identity::{Identity, identity};
 pub use mcp::serve_mcp;
 pub use media_analysis::QUESTIONS as MEDIA_QUESTIONS;
 pub use media_worker::MediaWork;

@@ -19,9 +19,63 @@ use crate::{
     plugin_catalog::AgentConnect,
 };
 
-/// The skill agents follow to drive Arrumo, the copy that matches this build.
+/// The skill agents follow to drive Arrumo, as the repository carries it.
 pub const ARRUMO_SKILL: &str = include_str!("../../../skills/arrumo/SKILL.md");
-const SERVER: &str = "arrumo";
+
+/// The skill this copy installs. The beta's goes by the beta's names and says which app it
+/// drives, so an agent with both installed can tell them apart.
+fn skill() -> std::borrow::Cow<'static, str> {
+    let identity = crate::identity();
+    if identity == &crate::identity::STABLE {
+        ARRUMO_SKILL.into()
+    } else {
+        skill_for(identity).into()
+    }
+}
+
+fn skill_for(identity: &crate::Identity) -> String {
+    let stable = &crate::identity::STABLE;
+    let suffix = identity.program_suffix;
+    ARRUMO_SKILL
+        .replacen(
+            &format!("name: {}\n", stable.agent_name),
+            &format!("name: {}\n", identity.agent_name),
+            1,
+        )
+        .replacen(
+            "with the Arrumo desktop editor",
+            &format!(
+                "with {}, the beta of the Arrumo desktop editor and a separate app from it,",
+                identity.short_name
+            ),
+            1,
+        )
+        .replacen(
+            "\n# Arrumo\n",
+            &format!(
+                "\n# {short}\n\nThis skill drives **{name}**, a separate app from {stable_name} with its own projects and settings. Its MCP server is `{agent}`; tools from a server named `{stable_agent}` act on the other app.\n",
+                short = identity.short_name,
+                name = identity.name,
+                stable_name = stable.name,
+                agent = identity.agent_name,
+                stable_agent = stable.agent_name,
+            ),
+            1,
+        )
+        .replace(
+            &format!("\"{}\": {{", stable.agent_name),
+            &format!("\"{}\": {{", identity.agent_name),
+        )
+        .replace("arrumo-workspaces", &format!("arrumo-workspaces{suffix}"))
+        .replace(
+            &format!("{}.app", stable.name),
+            &format!("{}.app", identity.name),
+        )
+        .replace(
+            &format!("\\{}\\", stable.name),
+            &format!("\\{}\\", identity.name),
+        )
+}
 /// Written beside the skill so Arrumo can tell its own copy from one someone else put there.
 const MARKER: &str = ".installed-by-arrumo";
 const CLI_TIMEOUT: Duration = Duration::from_secs(30);
@@ -88,7 +142,10 @@ fn skill_folder(connect: &AgentConnect) -> Option<PathBuf> {
             .filter(|home| home.is_absolute())
             .map(|home| home.join(&connect.skills.home))
     })?;
-    Some(home.join(&connect.skills.directory).join("arrumo"))
+    Some(
+        home.join(&connect.skills.directory)
+            .join(crate::identity().agent_name),
+    )
 }
 
 fn digest(text: &str) -> String {
@@ -106,7 +163,7 @@ fn skill_state(folder: &Path) -> SkillState {
         return SkillState::Other;
     };
     let current = fs::read_to_string(folder.join("SKILL.md"))
-        .is_ok_and(|text| text == ARRUMO_SKILL && marker.trim() == digest(ARRUMO_SKILL));
+        .is_ok_and(|text| text == skill() && marker.trim() == digest(&skill()));
     if current {
         SkillState::Current
     } else {
@@ -118,7 +175,7 @@ fn arguments(template: &[String], program: &Path) -> Vec<std::ffi::OsString> {
     template
         .iter()
         .map(|arg| match arg.as_str() {
-            "{name}" => SERVER.into(),
+            "{name}" => crate::identity().agent_name.into(),
             "{program}" => program.as_os_str().to_owned(),
             other => other.into(),
         })
@@ -252,8 +309,8 @@ pub fn connect_agent(
             )
         })?;
         fs::create_dir_all(&folder)?;
-        fs::write(folder.join("SKILL.md"), ARRUMO_SKILL)?;
-        fs::write(folder.join(MARKER), digest(ARRUMO_SKILL))?;
+        fs::write(folder.join("SKILL.md"), skill().as_bytes())?;
+        fs::write(folder.join(MARKER), digest(&skill()))?;
     }
     if before.server != ServerState::Current {
         // Some agents refuse to add a name that exists, so an old entry goes first.
@@ -293,7 +350,7 @@ pub fn disconnect_agent(plugin_id: &str, program: &Path) -> io::Result<AgentConn
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{skill as skill_text, *};
 
     #[test]
     fn the_skill_states_tell_arrumos_copy_from_others() {
@@ -305,8 +362,8 @@ mod tests {
         assert_eq!(skill_state(&skill), SkillState::Other);
         fs::write(skill.join(MARKER), digest("an older skill")).unwrap();
         assert_eq!(skill_state(&skill), SkillState::Outdated);
-        fs::write(skill.join("SKILL.md"), ARRUMO_SKILL).unwrap();
-        fs::write(skill.join(MARKER), digest(ARRUMO_SKILL)).unwrap();
+        fs::write(skill.join("SKILL.md"), skill_text().as_bytes()).unwrap();
+        fs::write(skill.join(MARKER), digest(&skill_text())).unwrap();
         assert_eq!(skill_state(&skill), SkillState::Current);
     }
 
@@ -321,7 +378,7 @@ mod tests {
             [
                 "mcp",
                 "add",
-                "arrumo",
+                crate::identity().agent_name,
                 "--",
                 "/opt/Arrumo AI/arrumo-workspaces",
                 "mcp",
@@ -368,6 +425,26 @@ mod tests {
         let (state, details) = server_state(&agent, &connect, &program);
         assert_eq!(state, ServerState::Other);
         assert!(details.unwrap().contains("target/debug"));
+    }
+
+    #[test]
+    fn the_beta_skill_goes_by_the_beta_names() {
+        let beta = skill_for(&crate::identity::BETA);
+        assert!(beta.starts_with("---\nname: arrumo-beta\n"));
+        assert!(beta.contains("\n# Arrumo Beta\n"));
+        // Agents choose a skill by its description.
+        assert!(beta.contains("description: Make and edit videos with Arrumo Beta, the beta of"));
+        assert!(beta.contains(r#"{ "mcpServers": { "arrumo-beta": {"#));
+        assert!(beta.contains("/usr/bin/arrumo-workspaces-beta"));
+        assert!(beta.contains(
+            "/Applications/Arrumo AI Video Editor Beta.app/Contents/MacOS/arrumo-workspaces-beta"
+        ));
+        assert!(beta.contains(r"\Arrumo AI Video Editor Beta\arrumo-workspaces-beta.exe"));
+        // Nothing still points an agent at the stable app's programs or server.
+        assert!(!beta.contains(r#""arrumo": {"#));
+        assert!(!beta.contains("arrumo-workspaces.exe"));
+        assert!(!beta.contains("arrumo-workspaces`"));
+        assert!(!beta.contains("Arrumo AI Video Editor.app"));
     }
 
     #[test]

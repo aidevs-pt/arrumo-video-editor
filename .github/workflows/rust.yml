@@ -109,6 +109,13 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - if: needs.gate.outputs.run == 'true'
         run: cargo test --locked
+      # The beta is the same code under other names (crates/workspaces/src/identity.rs). These are
+      # the tests that depend on those names.
+      - name: Test the names a beta build goes by
+        if: needs.gate.outputs.run == 'true'
+        env:
+          ARRUMO_CHANNEL: beta
+        run: cargo test --locked -p arrumo-workspaces --lib -- identity agent_connect media_tools
       - if: needs.gate.outputs.run == 'true'
         run: cargo build --locked -p arrumo-workspaces && scripts/check-agent-cli.sh target/debug/arrumo-workspaces
 

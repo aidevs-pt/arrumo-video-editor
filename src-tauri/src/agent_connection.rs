@@ -10,6 +10,8 @@ pub struct AgentConnection {
     /// `None` in development builds and AppImages, whose files live in a mount that disappears
     /// when the app closes.
     program: Option<String>,
+    /// The name this copy's MCP server goes by, which differs between the stable app and the beta.
+    server: &'static str,
     app_image: bool,
     version: &'static str,
 }
@@ -18,7 +20,7 @@ fn installed_program() -> Option<PathBuf> {
     if std::env::var_os("APPIMAGE").is_some() {
         return None;
     }
-    let name = format!("arrumo-workspaces{}", std::env::consts::EXE_SUFFIX);
+    let name = arrumo_workspaces::identity().program("arrumo-workspaces");
     std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.join(&name)))
@@ -29,6 +31,7 @@ fn installed_program() -> Option<PathBuf> {
 pub fn agent_connection() -> AgentConnection {
     AgentConnection {
         program: installed_program().map(|program| program.display().to_string()),
+        server: arrumo_workspaces::identity().agent_name,
         app_image: std::env::var_os("APPIMAGE").is_some(),
         version: env!("CARGO_PKG_VERSION"),
     }
