@@ -127,6 +127,7 @@ const COMMANDS: &[&str] = &[
     "install-plugin-zip",
     "invoke-plugin",
     "invoke-plugin-action",
+    "keep-agents-set-up",
     "list",
     "list-editing-guides",
     "list-plugin-action-jobs",
@@ -711,6 +712,15 @@ fn run() -> Result<(), Box<dyn Error>> {
             WorkspaceStore::open(Path::new(database))?;
             let setups = arrumo_workspaces::agent_connections(&this_program()?);
             println!("{}", serde_json::to_string(&setups)?);
+        }
+        [database, command, left_alone @ ..] if command == "keep-agents-set-up" => {
+            WorkspaceStore::open(Path::new(database))?;
+            let left_alone = left_alone
+                .iter()
+                .map(|plugin| utf8(plugin).map(str::to_owned))
+                .collect::<Result<Vec<_>, _>>()?;
+            let changed = arrumo_workspaces::keep_agents_connected(&this_program()?, &left_alone);
+            println!("{}", serde_json::to_string(&changed)?);
         }
         [database, command, plugin, rest @ ..]
             if command == "set-up-agent" && (rest.is_empty() || rest == ["--replace"]) =>
@@ -2270,7 +2280,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "transcribe-wav <workspace-id> [plugin-id] <audio.wav> | speech-provider-status <workspace-id> <plugin-id> | synthesize-speech <workspace-id> <plugin-id> <voice-id> <new-audio-file> (text on stdin) | ",
                 "a2a <port> (bearer token on stdin) | mcp | plugin-actions | watch-plugin-action-queue | queue-plugin-action-job (JSON on stdin) | list-plugin-action-jobs <app|workspace-id> | plugin-action-job <app|workspace-id> <job-id> | process-plugin-action-job <app|workspace-id> <job-id> | invoke-plugin-action <plugin-id> <action-id> <app|workspace-id> (JSON on stdin) | ",
                 "invoke-plugin <plugin-id> [workspace-id] (JSON on stdin) | plugin-context-grant <plugin-id> <workspace-id> | grant-plugin-context <plugin-id> <workspace-id> | revoke-plugin-context <plugin-id> <workspace-id> | ",
-                "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | remove-agent-setup <plugin-id> | ",
+                "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | keep-agents-set-up [left-alone-plugin-id...] | remove-agent-setup <plugin-id> | ",
                 "agent-settings <app|workspace-id> | set-agent-provider <app|workspace-id> <plugin-id|unset> | ",
                 "preview-settings | set-preview-max-edge <pixels|auto> | render-memory | set-render-memory <light|balanced|fast|maximum|auto> | ",
                 "media-order-limits | set-media-order-limits <pieces|default> <clips|default> | set-media-order-mode <ask|make-all|none> | ",

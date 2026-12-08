@@ -2002,6 +2002,7 @@ fn main() {
                 crash_reports::restore_choice(&data_dir);
             }
             updates::start(app.handle());
+            agent_connection::keep_set_up(app.handle().clone());
             engine_check::check(app.handle());
             #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
             {
