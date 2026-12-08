@@ -46,3 +46,12 @@ A scenario is a JSON file in `tests/fixtures/scenarios`, passed to the mock agen
 ```
 
 A question the scenario has no answer for makes the mock agent exit with an error, as a failing agent would.
+
+`failures` uses the same keys to make the mock agent fail the way agents do:
+
+| Entry | What the mock agent does |
+| --- | --- |
+| `{"exit": 1, "lines": ["error: ..."]}` | Prints the lines as errors and ends with that code |
+| `{"raw": ...}` | Writes that value as its answer without completing it, to break the answer's rules |
+
+A test lays its own changes over a scenario file with `Studio::changed`, and reads the questions the mock agent was asked, in order, with `Studio::asked`.

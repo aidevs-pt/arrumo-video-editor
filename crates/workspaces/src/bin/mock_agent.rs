@@ -4,6 +4,10 @@
 //! For each question it writes the smallest answer the question's JSON Schema allows, changed by
 //! the scenario file named in `ARRUMO_MOCK_SCENARIO`. A scenario's `answers` are keyed by a
 //! property of the answer that tells the questions apart, such as `sections` for the script.
+//! Under `failures`, the same keys make it fail the way agents do: `{"exit": 1, "lines": [..]}`
+//! ends with that code after printing the lines as errors, and `{"raw": ..}` writes that value
+//! as the answer without completing it, to break the schema. Each question asked is added to
+//! the file named in `ARRUMO_MOCK_LOG`, when set.
 
 use std::{env, error::Error, fs, process::ExitCode};
 
@@ -143,26 +147,26 @@ fn answer_schema(schema: &Value) -> (&Value, bool) {
     }
 }
 
+/// The scenario's entry under `section` for this question, with the key that matched.
+fn entry<'a>(
+    scenario: &'a Value,
+    section: &str,
+    schema: &Value,
+) -> Option<(&'a String, &'a Value)> {
+    let (inner, _) = answer_schema(schema);
+    let properties = variant(inner, &json!({})).get("properties")?.as_object()?;
+    scenario
+        .get(section)?
+        .as_object()?
+        .iter()
+        .find(|(key, _)| properties.contains_key(*key))
+}
+
 fn answer(schema: &Value, scenario: &Value) -> Result<Value, Box<dyn Error>> {
     let (inner, wrapped) = answer_schema(schema);
-    let shape = variant(inner, &json!({}));
-    let properties = shape
-        .get("properties")
-        .and_then(Value::as_object)
-        .ok_or("The question's answer is not an object")?;
-    let wanted = scenario
-        .get("answers")
-        .and_then(Value::as_object)
-        .and_then(|answers| {
-            answers
-                .iter()
-                .find(|(key, _)| properties.contains_key(*key))
-        })
+    let wanted = entry(scenario, "answers", schema)
         .map(|(_, wanted)| wanted.clone())
-        .ok_or_else(|| {
-            let asked: Vec<&String> = properties.keys().collect();
-            format!("The scenario has no answer for a question about {asked:?}")
-        })?;
+        .ok_or("The scenario has no answer for this question")?;
     let inner = completed(inner, &wanted);
     if !wrapped {
         return Ok(inner);
@@ -186,6 +190,31 @@ fn run() -> Result<(), Box<dyn Error>> {
             let schema: Value = serde_json::from_slice(&fs::read(schema)?)?;
             let scenario = env::var_os("ARRUMO_MOCK_SCENARIO").ok_or("Set ARRUMO_MOCK_SCENARIO")?;
             let scenario: Value = serde_json::from_slice(&fs::read(scenario)?)?;
+            let failure = entry(&scenario, "failures", &schema);
+            if let Some(log) = env::var_os("ARRUMO_MOCK_LOG") {
+                use std::io::Write;
+                let asked = failure
+                    .or_else(|| entry(&scenario, "answers", &schema))
+                    .map_or("unknown", |(key, _)| key.as_str());
+                let mut log = fs::OpenOptions::new().create(true).append(true).open(log)?;
+                writeln!(log, "{asked}")?;
+            }
+            if let Some((_, failure)) = failure {
+                if let Some(raw) = failure.get("raw") {
+                    fs::write(output, serde_json::to_vec(raw)?)?;
+                    return Ok(());
+                }
+                for line in failure
+                    .get("lines")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    eprintln!("{}", line.as_str().unwrap_or_default());
+                }
+                let code = failure.get("exit").and_then(Value::as_i64).unwrap_or(1);
+                std::process::exit(i32::try_from(code).unwrap_or(1));
+            }
             fs::write(output, serde_json::to_vec(&answer(&schema, &scenario)?)?)?;
             Ok(())
         }
