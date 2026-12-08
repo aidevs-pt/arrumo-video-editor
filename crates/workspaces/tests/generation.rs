@@ -857,3 +857,31 @@ fn a_paused_run_waits_and_a_cancelled_one_is_over() {
     );
     assert_eq!(studio.state(run), "cancelled");
 }
+
+#[test]
+fn a_run_stopped_while_its_agent_answers_does_not_start_the_agent_again() {
+    for action in ["cancel", "pause"] {
+        let studio = Studio::changed("short.json", &json!({"delays": {"sections": 20}}));
+        let run = studio.queued();
+        let worker = studio.script_worker(run);
+        let state = studio.control(run, action).unwrap();
+
+        // The worker ends its agent within moments, long before the agent would have answered.
+        let stopped = std::time::Instant::now();
+        let output = worker.wait_with_output().unwrap();
+        assert!(
+            stopped.elapsed().as_secs() < 10,
+            "{action}: the worker waited for its agent"
+        );
+        assert!(!output.status.success());
+        assert!(
+            text(&output.stderr).contains("The run was stopped while the agent worked"),
+            "{action}: {}",
+            text(&output.stderr)
+        );
+        assert_eq!(studio.asked(), ["sections"], "{action}");
+        assert_eq!(studio.state(run), state, "{action}");
+        let progress = studio.run("get_production_progress", run);
+        assert_eq!(progress["progress"]["results"], json!([]), "{action}");
+    }
+}

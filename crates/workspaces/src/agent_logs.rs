@@ -142,6 +142,7 @@ fn status(result: &Result<Value, AgentRunError>) -> &'static str {
         Err(AgentRunError::Unavailable | AgentRunError::Unsupported) => "unavailable",
         Err(
             AgentRunError::Failed(_)
+            | AgentRunError::Stopped
             | AgentRunError::Broke(..)
             | AgentRunError::Exited(_)
             | AgentRunError::NeedsCreator(_),
