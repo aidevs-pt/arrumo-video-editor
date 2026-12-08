@@ -65,6 +65,15 @@ Most AI video tools give you a clip and hope you like it. Arrumo works like an e
 2. Install and sign in to [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://learn.chatgpt.com/docs/codex/cli).
 3. Follow the [tutorial](https://www.aidevs.pt/tools/arrumo/docs/user/tutorials/website-to-video): from your website to a finished video, one screen at a time ([Español](https://www.aidevs.pt/es/tools/arrumo/docs/user/tutorials/website-to-video) · [Português](https://www.aidevs.pt/pt/tools/arrumo/docs/user/tutorials/website-to-video)).
 
+### Beta versions
+
+New features are released first as beta versions, and become the stable version once they have proved themselves. To try them early, download the newest release marked **Pre-release** on the [releases page](https://github.com/aidevs-pt/arrumo-video-editor/releases).
+
+- The beta is a separate app, **Arrumo AI Video Editor Beta**, with a yellow icon. It installs beside the stable app and has its own projects and settings, so you can keep both.
+- A beta copy updates itself to newer betas only. The stable version on the download page is never replaced by a beta.
+- Agents see the beta under its own name, `arrumo-beta`, so they can tell which of the two they are driving.
+- Found a problem in a beta? [Open an issue](https://github.com/aidevs-pt/arrumo-video-editor/issues/new/choose) and mention the version.
+
 ## Drive it from your agent
 
 Everything in the app is part of one application API, available to the desktop UI, a command line, **MCP** and **A2A**, with the same rules and approvals. The installed app includes the `arrumo-workspaces` program.
