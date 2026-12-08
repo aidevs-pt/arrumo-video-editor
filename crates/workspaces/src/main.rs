@@ -274,8 +274,9 @@ fn with_database(
         app_database.ok_or("This system has no local data folder; pass a database path")?;
     if !database.is_file() {
         return Err(format!(
-            "No Arrumo database at {}. Open the Arrumo app once to create it, or pass a database path",
-            database.display()
+            "No Arrumo database at {}. Open the {} app once to create it, or pass a database path",
+            database.display(),
+            arrumo_workspaces::identity().short_name
         ));
     }
     arguments.insert(0, database.into_os_string());
@@ -2324,7 +2325,7 @@ mod tests {
             .join(arrumo_workspaces::identity().identifier)
             .join("workspaces.sqlite");
         let error = with_database(arguments(&["list"]), Some(database.clone())).unwrap_err();
-        assert!(error.contains("Open the Arrumo app once"));
+        assert!(error.contains("app once to create it"));
         assert!(!database.exists());
     }
 
