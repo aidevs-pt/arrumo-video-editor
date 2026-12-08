@@ -2,6 +2,14 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.2.1 (2026-12-08, preview)
+
+### New
+
+- Offer the beta's skill in the Claude Code marketplace (#301)
+- Offer to copy the stable app's work on the beta's first launch (#300)
+- Make the beta a separate app with its own name, folders and agent names (#297)
+
 ## 0.2.0 (2026-12-08, preview)
 
 Maintenance and small improvements.
