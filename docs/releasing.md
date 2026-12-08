@@ -158,6 +158,10 @@ Missing signing credentials don't stop a release:
 
 When either platform is unsigned, the release notes start with these steps (`scripts/unsigned-notes.mjs`). Updates are verified with the updater key either way, so copies installed from an unsigned build update normally to the next signed one. Once the certificates arrive, add the secrets and publish the next version; earlier releases don't need re-signing.
 
+## When the generation check fails
+
+Before anything is tagged or built, the release runs whole generations with the stand-in agent on the code it is about to release (the `generation` job, the same tests as CI; see [testing](testing.md)). When it fails, the release stops there: no version commit, tag or draft exists. Fix the cause on `main` (or on the release branch for a hot-fix) and run the release again. If the branch gets a new commit while the check runs, the release also stops, and running it again checks the new code. A resumed release skips the check, because its tag was checked when the release started. A hot-fix of a release branch older than these tests runs none.
+
 ## When a platform fails to build
 
 The other platforms still upload to the draft, and nothing is published. Fix the cause on `main`, then run **Actions › Release** again with **Resume** set to the draft's version, such as `0.1.0`, and **Platforms** set to the one that failed. It rebuilds only that platform from the existing tag, keeps the draft's notes and channel, adds its files to the update manifest and publishes once every platform is in it. The workflow comes from `main`, so a fix to the workflow applies; a fix to the app's code needs a new version instead.
