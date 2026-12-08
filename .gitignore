@@ -25,4 +25,4 @@
 /public/third-party-licenses.json
 
 # Traces and pictures of failed interface tests
-/tests/interface/.results/
+/tests/interface/results/
