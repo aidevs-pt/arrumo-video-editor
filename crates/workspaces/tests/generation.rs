@@ -146,39 +146,11 @@ impl Studio {
 
     /// A few seconds of generated picture and tone, imported as footage.
     fn footage(&self, seconds: u32) -> i64 {
-        let clip = self.folder.path().join("clip.mp4");
-        let made = Command::new(media_tool("ARRUMO_FFMPEG", "ffmpeg"))
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-            ])
-            .arg(format!("testsrc2=size=640x360:rate=30:duration={seconds}"))
-            .args(["-f", "lavfi", "-i"])
-            .arg(format!("sine=frequency=440:duration={seconds}"))
-            .args([
-                "-c:v",
-                "libx264",
-                "-preset",
-                "ultrafast",
-                "-pix_fmt",
-                "yuv420p",
-            ])
-            .args(["-c:a", "aac", "-shortest"])
-            .arg(&clip)
-            .output()
-            .expect("FFmpeg is needed: set ARRUMO_FFMPEG or put ffmpeg on the PATH");
-        assert!(made.status.success(), "{}", text(&made.stderr));
-        self.call(
-            "import_workspace_asset",
-            json!({"workspaceId": WORKSPACE, "source": clip}),
-        )["asset"]["id"]
-            .as_i64()
-            .unwrap()
+        self.drawn_clip(
+            "clip.mp4",
+            &format!("testsrc2=size=640x360:rate=30:duration={seconds}"),
+            seconds,
+        )
     }
 
     /// A queued video made from a few seconds of generated footage.
@@ -884,4 +856,238 @@ fn a_run_stopped_while_its_agent_answers_does_not_start_the_agent_again() {
         let progress = studio.run("get_production_progress", run);
         assert_eq!(progress["progress"]["results"], json!([]), "{action}");
     }
+}
+
+impl Studio {
+    /// A clip of one flat colour with a tone, imported under `name`.
+    fn coloured_clip(&self, name: &str, colour: &str, seconds: u32) -> i64 {
+        self.drawn_clip(
+            name,
+            &format!("color=c={colour}:size=640x360:rate=30:duration={seconds}"),
+            seconds,
+        )
+    }
+
+    /// A clip whose picture an FFmpeg source graph draws, with a tone, imported under `name`.
+    fn drawn_clip(&self, name: &str, picture: &str, seconds: u32) -> i64 {
+        let clip = self.folder.path().join(name);
+        let made = Command::new(media_tool("ARRUMO_FFMPEG", "ffmpeg"))
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+            ])
+            .arg(picture)
+            .args(["-f", "lavfi", "-i"])
+            .arg(format!("sine=frequency=440:duration={seconds}"))
+            .args([
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .args(["-c:a", "aac", "-shortest"])
+            .arg(&clip)
+            .output()
+            .expect("FFmpeg is needed: set ARRUMO_FFMPEG or put ffmpeg on the PATH");
+        assert!(made.status.success(), "{}", text(&made.stderr));
+        self.call(
+            "import_workspace_asset",
+            json!({"workspaceId": WORKSPACE, "source": clip}),
+        )["asset"]["id"]
+            .as_i64()
+            .unwrap()
+    }
+
+    /// From the first cut's turn to verified delivery. Returns each format's delivered file.
+    fn delivered(&self, run: i64) -> Vec<(i64, i64, PathBuf)> {
+        self.run("process_preview_edit", run);
+        self.approve(run, 2);
+        self.run("process_media_stage", run);
+        let subtitles = self.folder.path().join("subtitles.srt");
+        // Cues that fit the shortest video a scenario delivers.
+        let cues =
+            "1\n00:00:00,000 --> 00:00:02,000\nOne.\n\n2\n00:00:02,000 --> 00:00:04,000\nTwo.\n";
+        std::fs::write(&subtitles, cues).unwrap();
+        let captured = self.run("get_generation_run", run);
+        let formats = captured["run"]["snapshot"]["formats"]
+            .as_array()
+            .unwrap()
+            .clone();
+        for entry in &formats {
+            self.call(
+                "import_delivery_subtitles",
+                json!({"workspaceId": WORKSPACE, "runId": run,
+                    "formatId": entry["format"]["id"], "source": subtitles}),
+            );
+        }
+        self.run("process_media_stage", run);
+        assert_eq!(self.state(run), "completed");
+        let video = self.run("get_completed_video", run)["video"].clone();
+        let outputs = video["delivery"]["verified_outputs"]
+            .as_array()
+            .unwrap()
+            .clone();
+        formats
+            .iter()
+            .map(|entry| {
+                let format = &entry["format"];
+                let output = outputs
+                    .iter()
+                    .find(|output| output["format_id"] == format["id"])
+                    .unwrap_or_else(|| panic!("No verified output for {format}"));
+                let file = find(self.folder.path(), output["video"].as_str().unwrap())
+                    .into_iter()
+                    .find(|file| file.to_string_lossy().contains("deliveries"))
+                    .unwrap_or_else(|| panic!("No delivered file for {format}"));
+                (
+                    format["width"].as_i64().unwrap(),
+                    format["height"].as_i64().unwrap(),
+                    file,
+                )
+            })
+            .collect()
+    }
+}
+
+/// The colour in the middle of a video's picture at a moment, as red, green and blue.
+fn colour_at(file: &Path, seconds: f64) -> [u8; 3] {
+    let frame = Command::new(media_tool("ARRUMO_FFMPEG", "ffmpeg"))
+        .args(["-hide_banner", "-loglevel", "error", "-ss"])
+        .arg(seconds.to_string())
+        .arg("-i")
+        .arg(file)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "crop=16:16,scale=1:1",
+            "-f",
+            "rawvideo",
+        ])
+        .args(["-pix_fmt", "rgb24", "-"])
+        .output()
+        .unwrap();
+    assert!(frame.status.success(), "{}", text(&frame.stderr));
+    frame.stdout[..3].try_into().unwrap()
+}
+
+fn seconds_of(file: &Path) -> f64 {
+    probe(file)["format"]["duration"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn cuts_from_two_clips_are_delivered_in_the_order_the_edit_gives() {
+    let studio = Studio::new("short.json");
+    let red = studio.coloured_clip("red.mp4", "red", 6);
+    let blue = studio.coloured_clip("blue.mp4", "blue", 6);
+    let cut = |clip: i64, start: u32, end: u32| {
+        json!({"clipId": clip, "startSeconds": start, "endSeconds": end, "purpose": "A beat.",
+            "grade": {"brightness": 0, "contrast": 100, "saturation": 100, "warmth": 0},
+            "framing": {"focusX": 0.5, "focusY": 0.5}})
+    };
+    // Out of the clips' own order and back again, as a promo or a talking head is cut.
+    let edit = json!({"answers": {"cuts": {"summary": "Blue, red, blue.",
+        "cuts": [cut(blue, 1, 3), cut(red, 0, 2), cut(blue, 4, 5)]}}});
+    let mut whole: Value =
+        serde_json::from_slice(&std::fs::read(&studio.scenario).unwrap()).unwrap();
+    overlay(&mut whole, &edit);
+    std::fs::write(&studio.scenario, whole.to_string()).unwrap();
+
+    let draft = studio.call(
+        "create_video_draft",
+        json!({"workspaceId": WORKSPACE, "settings": {"title": "Two clips",
+            "intent": "Blue, then red, then blue again.", "source_ids": [red, blue]}}),
+    )["draft"]["id"]
+        .as_i64()
+        .unwrap();
+    let run = studio.call(
+        "enqueue_video_draft",
+        json!({"workspaceId": WORKSPACE, "draftId": draft, "requestKey": "two", "options": {}}),
+    )["run"]["id"]
+        .as_i64()
+        .unwrap();
+    studio.to_first_cut(run);
+    let files = studio.delivered(run);
+    assert!(
+        files.len() >= 2,
+        "Expected a landscape and a portrait format"
+    );
+    for (width, height, file) in files {
+        let seconds = seconds_of(&file);
+        assert!(
+            (4.8..=5.3).contains(&seconds),
+            "{width}x{height} lasts {seconds} s"
+        );
+        let is = |moment: f64, strong: usize, weak: usize| {
+            let colour = colour_at(&file, moment);
+            assert!(
+                colour[strong] > 150 && colour[weak] < 100,
+                "{width}x{height} at {moment} s is {colour:?}"
+            );
+        };
+        is(1.0, 2, 0);
+        is(3.0, 0, 2);
+        is(4.5, 2, 0);
+    }
+}
+
+#[test]
+fn each_cut_keeps_its_own_focus_when_a_wide_clip_is_cropped_to_portrait() {
+    let studio = Studio::new("short.json");
+    // Red on the left half, blue on the right.
+    let halves = "color=c=red:size=320x360:rate=30:duration=6[left];\
+                  color=c=blue:size=320x360:rate=30:duration=6[right];[left][right]hstack";
+    let clip = studio.drawn_clip("halves.mp4", halves, 6);
+    let cut = |start: u32, end: u32, focus: f64| {
+        json!({"clipId": clip, "startSeconds": start, "endSeconds": end, "purpose": "A side.",
+            "grade": {"brightness": 0, "contrast": 100, "saturation": 100, "warmth": 0},
+            "framing": {"focusX": focus, "focusY": 0.5}})
+    };
+    let edit = json!({"answers": {"cuts": {"summary": "Left, then right.",
+        "cuts": [cut(0, 3, 0.1), cut(3, 6, 0.9)]}}});
+    let mut whole: Value =
+        serde_json::from_slice(&std::fs::read(&studio.scenario).unwrap()).unwrap();
+    overlay(&mut whole, &edit);
+    std::fs::write(&studio.scenario, whole.to_string()).unwrap();
+
+    let draft = studio.call(
+        "create_video_draft",
+        json!({"workspaceId": WORKSPACE, "settings": {"title": "Sides",
+            "intent": "The left side, then the right.", "source_ids": [clip]}}),
+    )["draft"]["id"]
+        .as_i64()
+        .unwrap();
+    let run = studio.call(
+        "enqueue_video_draft",
+        json!({"workspaceId": WORKSPACE, "draftId": draft, "requestKey": "sides", "options": {}}),
+    )["run"]["id"]
+        .as_i64()
+        .unwrap();
+    studio.to_first_cut(run);
+    let files = studio.delivered(run);
+    let (_, _, portrait) = files
+        .iter()
+        .find(|(width, height, _)| height > width)
+        .expect("A portrait format");
+    let left = colour_at(portrait, 1.5);
+    assert!(
+        left[0] > 150 && left[2] < 100,
+        "The first cut shows {left:?}"
+    );
+    let right = colour_at(portrait, 4.5);
+    assert!(
+        right[2] > 150 && right[0] < 100,
+        "The second cut shows {right:?}"
+    );
 }
