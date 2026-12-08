@@ -7,7 +7,8 @@
 //! Under `failures`, the same keys make it fail the way agents do: `{"exit": 1, "lines": [..]}`
 //! ends with that code after printing the lines as errors, and `{"raw": ..}` writes that value
 //! as the answer without completing it, to break the schema. Each question asked is added to
-//! the file named in `ARRUMO_MOCK_LOG`, when set.
+//! the file named in `ARRUMO_MOCK_LOG`, when set. Under `delays`, the same keys give the
+//! seconds it waits before answering, to be caught mid-work.
 
 use std::{env, error::Error, fs, process::ExitCode};
 
@@ -198,6 +199,10 @@ fn run() -> Result<(), Box<dyn Error>> {
                     .map_or("unknown", |(key, _)| key.as_str());
                 let mut log = fs::OpenOptions::new().create(true).append(true).open(log)?;
                 writeln!(log, "{asked}")?;
+            }
+            if let Some(seconds) = entry(&scenario, "delays", &schema).and_then(|(_, s)| s.as_u64())
+            {
+                std::thread::sleep(std::time::Duration::from_secs(seconds));
             }
             if let Some((_, failure)) = failure {
                 if let Some(raw) = failure.get("raw") {
