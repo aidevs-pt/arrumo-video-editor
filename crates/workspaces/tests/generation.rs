@@ -1215,7 +1215,7 @@ mod providers {
             let certificate = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
             let config = Arc::new(
                 ServerConfig::builder_with_provider(
-                    rustls::crypto::ring::default_provider().into(),
+                    rustls::crypto::aws_lc_rs::default_provider().into(),
                 )
                 .with_safe_default_protocol_versions()
                 .unwrap()
