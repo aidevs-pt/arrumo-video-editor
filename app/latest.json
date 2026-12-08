@@ -1,0 +1,229 @@
+{
+  "version": "0.2.1",
+  "notes": "### New\n\n- Offer the beta's skill in the Claude Code marketplace (#301)\n- Offer to copy the stable app's work on the beta's first launch (#300)\n- Make the beta a separate app with its own name, folders and agent names (#297)",
+  "pub_date": "2026-12-08T13:09:52.555Z",
+  "platforms": {
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lJazdaOXNvdStvRmkrUWRuV0luRTdHbjF1dFFTWkFKUDNmd2Y4U1pVZkV2K2RWNFZHNFdveGZvZ0tLUDNTNm56OERHNVpqWlViY2o1UTFJelcxNEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yLjEKSUF4N2lhM3JmUThjeHRHdTFFS0N4RlZSYW13Z0czRU1rYnU3MlkwdzVsaUhsMkp0ZW1wY0FkMTUwL2hrd1VPNDFaRlJXTGM2QWE5UGRCelpINUJpQ1E9PQo=",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850422128"
+    },
+    "linux-x86_64-appimage": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3lJazdaOXNvdStvRmkrUWRuV0luRTdHbjF1dFFTWkFKUDNmd2Y4U1pVZkV2K2RWNFZHNFdveGZvZ0tLUDNTNm56OERHNVpqWlViY2o1UTFJelcxNEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yLjEKSUF4N2lhM3JmUThjeHRHdTFFS0N4RlZSYW13Z0czRU1rYnU3MlkwdzVsaUhsMkp0ZW1wY0FkMTUwL2hrd1VPNDFaRlJXTGM2QWE5UGRCelpINUJpQ1E9PQo=",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850422128"
+    },
+    "linux-x86_64-deb": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzRHbE9JOXZSclZGRUszMjBHbmhST1duQmFabXVFcVlKdUpXMHBmeUpLV2J3SFdlUHdhY1ZRMGVPeENmbGNmS2VZLzliZ2d4U3B2UHpXUHVsM1l2c1FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX2FtZDY0LmRlYgl2ZXJzaW9uOjAuMi4xCnhtcitIcVhaT3MxMXU3Ykpmb3dRUDBXV3F5WXFYYXlHbDBUWjgzOEU1aUgrQnJ0RmRNNk51ODFoTDNsZEtCUnE2ejFERzI5T3ZhMkZBaSszWlR0ekR3PT0K",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850421474"
+    },
+    "linux-x86_64-rpm": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzBqWEtrcEpFME1Yb1hwMGxpK1hqRUlNVHlJSFRTZ1FIalNLc1ZjcDA3NE1DWDJOYnFZS2JxS2NIVVp2TENONzI5VHNnYmx4c3JoMjZDcGtYT09lamdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzMzODYxCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLTAuMi4xLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjAuMi4xCnFlMDRJNjRHZ3dYcUpVZUhLY0hhOHBndlNKdDEzb2NnckVETFA3T25TbTFDV3AzSlFndndlWlNva2ROcGxFdUl0U25OR1Q1YTMzVnlEempnbHpXeERRPT0K",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850421757"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzhTNjh1cm1LYjNiWEx4ZFhaeTRvcmRKSzIxNmJ4TGJ4OHcwSGJ5NWdUdmU1Y3VYeWhkbTB4V21RNXpGOWE5ZE15Ti90Y21IR3hFdVd1WGFWVEdOK2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM0NjMwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMQpUdzJSdFVqVDJIRkt0WXYzZTFRRXh4bDNBS0wwdTl4VEpYVFFpSS9kV21wcEFuR0xYblNsb2dORHh5cFlUMTR0NEN4NHhXbmRhYlkzNjYyNXB3MUtDdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850469178"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzhTNjh1cm1LYjNiWEx4ZFhaeTRvcmRKSzIxNmJ4TGJ4OHcwSGJ5NWdUdmU1Y3VYeWhkbTB4V21RNXpGOWE5ZE15Ti90Y21IR3hFdVd1WGFWVEdOK2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM0NjMwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMQpUdzJSdFVqVDJIRkt0WXYzZTFRRXh4bDNBS0wwdTl4VEpYVFFpSS9kV21wcEFuR0xYblNsb2dORHh5cFlUMTR0NEN4NHhXbmRhYlkzNjYyNXB3MUtDdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850469178"
+    },
+    "windows-x86_64-msi": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNibzRpM3dtQTBZeUV2VTZpeVdsSWNFdUZUdVNraFN2d0J6RTBuWXJxN3lpZ293a3B1L0NCd3hmRVk5UUFtU255VXcrMWlPTFN0dUNKbVVITjRVTmF1T1FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM0NjMwCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhXzAuMi4xX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjIuMQo4NmZHOXE3QW9Ocm1JTlIwYmtoRzlIWDNMK0lNYVg1UHdqN1FiSFpiZk9iUUs2c3llUG1COEJ3SDdjOXlJQ0I2ZGttR1h6SkFLNUhqazd0SFhRL0NCQT09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850468994"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+    },
+    "darwin-universal": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+    },
+    "darwin-x86_64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+    },
+    "darwin-universal-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUGV5cG5NMlNib3pLQmNwMVNiRCtsalplUFR2VWJYYk41N2ZWK1h6VXFZWlAvZGxnVEpvSDBndFZKRGRQZFR6NjVMQVAyWUNwVGlFTUtQbzM1WXlpYmkxdUFvTGRpNHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzM1MzcyCWZpbGU6QXJydW1vIEFJIFZpZGVvIEVkaXRvciBCZXRhLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMQphRnV6Z1hTR3hJWnpvWGVIaWt0aWFBQ1AveDNhVGsrbHE5Y1Z2ZmdjSi8vQ2FXK21lNEhib0pWYUh2Nk0yN0h1QnJLc2E3cGc5RWhvcGVacHY1WFFEdz09Cg==",
+      "url": "https://api.github.com/repos/aidevs-pt/arrumo-video-editor/releases/assets/850515167"
+    }
+  },
+  "history": [
+    {
+      "version": "0.2.1",
+      "date": "2026-12-08",
+      "preview": true,
+      "notes": "### New\n\n- Offer the beta's skill in the Claude Code marketplace (#301)\n- Offer to copy the stable app's work on the beta's first launch (#300)\n- Make the beta a separate app with its own name, folders and agent names (#297)"
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-08",
+      "preview": true,
+      "notes": "Maintenance and small improvements."
+    },
+    {
+      "version": "0.1.25",
+      "date": "2026-12-08",
+      "preview": false,
+      "notes": "Maintenance and small improvements."
+    },
+    {
+      "version": "0.1.24",
+      "date": "2026-12-07",
+      "preview": false,
+      "notes": "### New\n\n- Ask before ordering more media than the usual amount (#287)\n- Show the notes of every version since the installed one (#266)\n- Keep the computer awake while a video is generating (#273)\n- Read the agent's own failure message (manifest schema 19) (#281)\n\n### Fixes\n\n- Keep every source frame in order where a transition joins two cuts (#283)\n- Let the media limits go past 50 (#285)\n- Name the broken rule and give the agent one more turn (#279)\n- Keep cuts inside each clip's picture (#277)\n- Don't read or report usage while the computer is asleep (#275)\n- Carry on when a run's lease lapsed but nobody took it (#271)\n- Refuse empty files on import with a clear message (#268)\n- Open data from a newer version without crashing (#265)"
+    },
+    {
+      "version": "0.1.23",
+      "date": "2026-12-04",
+      "preview": false,
+      "notes": "### Fixes\n\n- Windows updates with running helpers, last workspace at launch, transitions over joins (#258)"
+    },
+    {
+      "version": "0.1.22",
+      "date": "2026-12-04",
+      "preview": false,
+      "notes": "### New\n\n- Add suggested tags in one click (#249)\n- Show agent work outside videos in the sidebar (#247)\n- Move saving sound, GIF and captions into a header menu (#241)\n- Run tool calls side by side and report progress on long ones (#235)\n- Agents connected over MCP or A2A run their tool calls side by side, taking turns only on the same item, designing up to three animations at once and hearing progress on long calls; a frame strip asked for a missing folder says so (#234)\n- A finished video's Save sound only, Save as GIF and Save with captions sit in a More actions menu in its header (#240)\n- The sidebar says what the agent is doing outside videos, such as designing an animation or describing assets (#246)\n- Suggested platforms and labels are added with one click (#248)\n\n### Fixes\n\n- Hide the docked activity column's stray lines (#245)\n- Show the decision toggles on the review bar in the light theme (#243)\n- Drop \"with agent\" from agent action labels so they fit (#239)\n- Pick up workspaces made outside the app (#237)\n- List each choice once in agent schemas and report agent errors (#233)\n- Video previews work with Claude Code when footage is also in the clip library, and crash reports show why an agent stopped (#232)\n- A workspace an agent creates while Arrumo is open appears within seconds, without a restart (#236)\n- Agent action buttons say only what they do (Change, Generate, Describe) and fit in every language (#238)\n- The review bar's approve, ask-for-changes and reject toggles are visible in the light theme and line up with the send button (#242)\n- The run activity column docked on large windows no longer shows stray lines (#244)"
+    },
+    {
+      "version": "0.1.21",
+      "date": "2026-12-03",
+      "preview": false,
+      "notes": "### New\n\n- Give the cutting agent tools to measure and check its cut (#226)\n- Picture effects, timing, layers and video overlays for footage cuts (#219)\n- Place sound anywhere, join cuts through transitions, and add J and L cuts (#218)\n- Render parts side by side at a new Maximum memory level (#217)\n- A Maximum memory level for computers with about 32 GB or more renders three parts of a video at once (#210)\n- Sound can be placed anywhere on a video's timeline and swell or dip over time, a cut's sound can carry over the next shot or come in early (J and L cuts) or be lowered or muted, and cuts can join through fades, pushes and other transitions or open and close on black (#212)\n- Cuts can zoom, punch in, turn, straighten, take a colour look or vignette, blur or pixelate an area, fill bars with a blurred copy and steady shaky footage; play in slow motion, speed ramps, freeze frames or reverse; and show other clips or stills as picture-in-picture, split screens, green-screen keys or blended layers, while a logo, a progress bar and countdowns can run over the whole video (#213)\n- The agent can measure pauses, shot changes, beats, loudness and what is said before it cuts, check a small draft of its cut, cut on the music's beat, keep room tone under animations, write its own effect from a safe list of filters and add YouTube chapters with real timestamps; a finished video's sound or a GIF of it can be saved (#214)\n\n### Fixes\n\n- Draw subtitles without asking FFmpeg to convert them (#225)\n- Describe large selections in batches and name a full disk (#221)\n- Portrait cuts follow the finished video and keep whole words (#215)\n- Keep the cause of failures and send it as linked exceptions (#208)\n- Background workers no longer fight over the database (#206)\n- Portrait cuts with accented titles get their publishing text and thumbnails (#205)\n- Crash reports show what caused a failure, and the CLI, MCP and A2A server report failures again (#207)\n- Portrait cuts keep whole sentences, stay on the moments chosen and never open on a title card (#209)\n- A video's sound no longer slips about 0.1 s behind its picture after loudness mastering on some recordings (#212)\n- Asset descriptions work on more than 60 assets at once, and a full disk is named instead of reported as a crash (#220)\n- Burned-in captions and the caption style preview work on macOS and Windows, including accented text (#224)"
+    },
+    {
+      "version": "0.1.20",
+      "date": "2026-12-02",
+      "preview": false,
+      "notes": "### New\n\n- Choose how much memory renders use, and warn when one runs out (#197)\n- Your agent can wait for a video to need it, and each reply says what to do next (#185)\n- Portrait cuts of landscape footage fill the frame around a focus point and can pan slowly (#186)\n- Portrait cuts can join any number of parts of the source, in any order (#187)\n- In a preview revision, clean a clip's voice or play another audio file instead (#188)\n- No more limits on cuts, scenes, animations, sound effects, voice lines or music tracks (#194)\n\n### Fixes\n\n- Offer media only from providers that have their key (#183)\n- Stop the MCP server before installing or uninstalling (#181)\n- Recover from web process crashes and old Safari engines (#178)\n- When your agent's request is refused, the reason names what to change (#184)\n- Customisable animations keep their filled-in values in the preview (#189)\n- The focus outline in Settings is no longer cut off (#190)\n- Long storyboards no longer run out of memory while their scenes are joined (#193)\n- Sound effects and voices stay in sync on videos with many cuts (#194)"
+    },
+    {
+      "version": "0.1.19",
+      "date": "2026-12-02",
+      "preview": false,
+      "notes": "### Fixes\n\n- Plain Windows paths for FFmpeg and placed animations only (#176)\n- Linux package check and lean agent command line (#167)"
+    },
+    {
+      "version": "0.1.18",
+      "date": "2026-12-01",
+      "preview": false,
+      "notes": "### New\n\n- Set up Claude Code or Codex in one click (#164)\n- Show how to connect an agent (#160)\n- Start the app when an agent needs its workers (#158)\n- Use the app's database when no path is given (#157)"
+    },
+    {
+      "version": "0.1.17",
+      "date": "2026-11-30",
+      "preview": false,
+      "notes": "### Fixes\n\n- Keep clip layers on the frame grid (#143)\n- Offer the approved plan's clips to the preview stage (#141)\n- Compile the markdown editor's tooltip classes (#139)\n- Limit peaks before the loudness pass (#137)"
+    },
+    {
+      "version": "0.1.16",
+      "date": "2026-11-30",
+      "preview": false,
+      "notes": "### Fixes\n\n- Put page actions on the back link's row (#135)\n- Use the wand-with-sparkles icon for generate actions (#133)\n- Steady the shell and tidy three controls (#131)\n- Simplify the run page header and stage track (#130)"
+    },
+    {
+      "version": "0.1.15",
+      "date": "2026-11-30",
+      "preview": false,
+      "notes": "### New\n\n- Let animation text type on (#121)\n- Let clip layers glide along a path (#117)\n- Rule-based interface revamp for big screens and runs (#115)\n\n### Fixes\n\n- Send image references or report why they can't be sent (#125)\n- Keep the music bed steady under a voice-over (#119)"
+    },
+    {
+      "version": "0.1.14",
+      "date": "2026-11-27",
+      "preview": false,
+      "notes": "### New\n\n- Draw 3D scenes, charts, particles, routes, Lottie animations and shader effects in animations with the new Canvas layers plugin, rendered in an isolated browser with your brand colours (#109)\n- Reusable canvas components the agent writes once and other animations import (#109)\n- Sharper guides for the agent, a guide for the look and motion of a video, and a guide per kind of video: explainer, data story, promo, short vertical, talking head, titles and animated short (#109)\n- Change animations in place and bring back earlier versions (#104)\n- Animation templates whose text each video fills in, with a preview of every use (#104)\n- Select and delete several animations at once (#104)\n- Go back to any finished step of a video, and decide all, the rest or a selection at once (#103)\n- Switch formats off per profile (#106)\n- Optionally delete uploaded clips once their video is finished (#107)\n- Use your installed agent plugins with or without file and command access, and see your agent plan's usage, read between videos (#102)\n- Choose the theme, usage data and crash reports when Arrumo first opens (#102)\n\n### Fixes\n\n- The review bar stays in view while you scroll (#103)\n- Right-click in dialogs and menus no longer opens the menu of the item underneath (#105)\n- Icon buttons match the height of labelled buttons, and detail panels keep their title and actions in view (#105)\n- The usage table keeps its size while it loads (#102)\n- The macOS disk image no longer replaces its volume icon (#108)"
+    },
+    {
+      "version": "0.1.13",
+      "date": "2026-11-26",
+      "preview": false,
+      "notes": "### New\n\n- Deliver videos queued without subtitles without waiting for them (#101)\n\n### Fixes\n\n- Generate subtitles by default and never fail a run for verifying early (#99)"
+    },
+    {
+      "version": "0.1.12",
+      "date": "2026-11-26",
+      "preview": false,
+      "notes": "### New\n\n- Group by cause, report silent failures, and send no location (#97)\n\n### Fixes\n\n- Keep the lease while a cut renders its animations (#95)"
+    },
+    {
+      "version": "0.1.11",
+      "date": "2026-11-26",
+      "preview": false,
+      "notes": "### Fixes\n\n- Say why a render failed and report the whole error (#93)\n- Show the signing client's output when Windows signing fails (#91)"
+    },
+    {
+      "version": "0.1.10",
+      "date": "2026-11-26",
+      "preview": false,
+      "notes": "### New\n\n- Read the PATH again when checking for an agent's CLI (#86)\n\n### Fixes\n\n- Apply an agent switch right away and to videos in progress (#84)"
+    },
+    {
+      "version": "0.1.9",
+      "date": "2026-11-25",
+      "preview": false,
+      "notes": "### New\n\n- Improve content generation guidance and styling (#80)\n- Stop synthesizing animation sounds with FFmpeg (#78)\n\n### Fixes\n\n- Keep every agent session in the progress log without gaps (#76)"
+    },
+    {
+      "version": "0.1.8",
+      "date": "2026-11-25",
+      "preview": false,
+      "notes": "### New\n\n- Step timings and warnings under the usage data setting (#70)\n\n### Fixes\n\n- Stop storyboards with music and no voice from failing at cleanup (#73)\n- Give macOS the same themed scrollbars as Windows (#72)\n- Apply the setting and scrubbing to unparsed interface reports (#68)"
+    },
+    {
+      "version": "0.1.7",
+      "date": "2026-11-25",
+      "preview": true,
+      "notes": "### New\n\n- Install-box volume icon, Windows setup icon and a taller Retina disk image background (#52)\n\n### Fixes\n\n- Say what and where every failure happened; macOS scrollbars (#51)\n- Stop step restarts, keep one agent session per round (#50)\n- Let bundled provider adapters grow to 256 KiB (#49)"
+    },
+    {
+      "version": "0.1.6",
+      "date": "2026-11-25",
+      "preview": true,
+      "notes": "### New\n\n- Portrait voice-over, new animations in cuts, review aids, platform notes (#47)\n- Let creators set how much media the agent may order (#46)"
+    },
+    {
+      "version": "0.1.5",
+      "date": "2026-11-25",
+      "preview": true,
+      "notes": "### New\n\n- Preview planned assets and fold the agent's raw output (#45)\n- Order media from any step, and add voice-over and sound effects to previews (#44)\n\n### Fixes\n\n- Use the current model, effort and web access in every agent step (#43)"
+    },
+    {
+      "version": "0.1.4",
+      "date": "2026-11-24",
+      "preview": true,
+      "notes": "### New\n\n- Let the agent order generated clips for a video (#40)\n\n### Fixes\n\n- Correct text layout and review animations before showing them (#41)\n- Dark theme selections and sidebar, and wide windows (#42)\n- Send the agent's model and effort, finish publishing text, detailed failure reports (#39)\n- Count an install only when its database is created (#38)"
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-11-24",
+      "preview": true,
+      "notes": "### New\n\n- Pick assets from a picker that shows what each one is (#35)\n- Describe assets with the agent (#33)\n- Removal releases settings, bulk removal, and says what keeps an asset (#31)\n\n### Fixes\n\n- Stop the run filter tabs from scrolling vertically (#34)\n- Count installs once, drop video_queued, add animation_generated (#32)\n- Clearer inherited outputs on profiles; header stays above focused content (#30)\n- Keep focus rings whole inside accordions (#29)"
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-11-24",
+      "preview": true,
+      "notes": "### Fixes\n\n- Stop a lingering shell helper from blocking the app's launch (#28)\n- Installer title, no console windows for FFmpeg, capped text areas in dialogs (#27)"
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-11-24",
+      "preview": true,
+      "notes": "### Fixes\n\n- Up-to-date check before the first full release, plugin tour on new installs (#24)\n- Brand font previews, agent-only providers when not installed, and reports of handled failures (#23)\n- Keep dialog and menu actions within their space in every language (#22)\n- Render animations on Windows and macOS (#21)"
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-11-24",
+      "preview": true,
+      "notes": "The first release of Arrumo AI Video Editor."
+    }
+  ]
+}
