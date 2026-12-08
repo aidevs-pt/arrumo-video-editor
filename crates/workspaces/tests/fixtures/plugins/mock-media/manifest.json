@@ -4,9 +4,23 @@
   "name": "Mock media",
   "description": "Answers provider requests from a local stand-in, for the generation tests. Never part of a release.",
   "capabilities": {
-    "transcription": { "name": "Transcription", "description": "Convert source audio to timestamped text." }
+    "transcription": {
+      "name": "Transcription",
+      "description": "Convert source audio to timestamped text."
+    },
+    "image-generation": {
+      "name": "Image generation",
+      "description": "Generate image assets from prompts."
+    }
   },
   "settings": [
-    { "id": "api-key", "label": "Key", "description": "Any value; the stand-in checks it arrives.", "kind": "secret", "scope": "workspace", "required": true }
+    {
+      "id": "api-key",
+      "label": "Key",
+      "description": "Any value; the stand-in checks it arrives.",
+      "kind": "secret",
+      "scope": "workspace",
+      "required": true
+    }
   ]
 }
