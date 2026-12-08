@@ -61,3 +61,39 @@ A question the scenario has no answer for makes the mock agent exit with an erro
 `delays` gives, by the same keys, the seconds the mock agent waits before answering, so a test can catch a worker mid-step: kill it, then move its lease into the past to stand for the minute a real one takes to lapse.
 
 A test lays its own changes over a scenario file with `Studio::changed`, and reads the questions the mock agent was asked, in order, with `Studio::asked`.
+
+## The interface in a real browser
+
+`tests/interface` opens the app's screens in Chromium from the static export (`out/`), with the desktop layer replaced: every command the interface sends is answered by the test. No desktop app, database or agent is involved, so a screen can be put in any state, including ones that are hard to reach by hand.
+
+```sh
+pnpm build                 # or `pnpm exec next build`: the tests read `out/`
+pnpm exec playwright install chromium
+pnpm test:interface
+```
+
+CI runs them on Linux in the Desktop job, after the build. When they fail there, the `interface-test-results` artifact holds a trace of each failed test and the pictures it compared.
+
+### What a test gets
+
+A test asks for `desktop` (`tests/interface/harness.ts`):
+
+- `desktop.answer({ command: value })` sets what commands answer. A function receives the call's arguments; one that throws makes the command fail in the app. `tests/interface/answers.ts` holds the usual starting points: `quietLaunch()` and `emptyStudio()`.
+- `desktop.open(path, language)` opens a screen in English, Spanish or Portuguese.
+- `desktop.called(command)` gives the arguments of every call, to check what a click sent.
+- `desktop.emit(event, payload)` sends an event as the desktop app does.
+- `texts(language)` gives the app's own texts, so tests never repeat them.
+
+A test fails by itself when the interface calls a command the test gave no answer for, when the page or the console reports an error, or when the page asks for anything outside the machine. Answers follow the types the components declare for each command; keep them as the app really answers.
+
+The clock is fixed, the time zone is UTC and reduced motion is on.
+
+### Pictures, languages and sizes
+
+Only a few screens are compared as pictures (`screens.spec.ts`, light and dark), so the repository holds few images. Languages and window sizes are checked by structure instead: `expectTidy` fails when a page scrolls sideways or shows an unfilled placeholder, and `expectDialogFits` when a dialog leaves its window. Use long names in those tests.
+
+After an intended change to a pictured screen, renew the pictures with `pnpm test:interface --update-snapshots` on Linux and look at them before committing.
+
+### Writing a test for a new screen
+
+`DISCOVER=/drafts?workspace=1 pnpm test:interface discover` opens the paths given (comma-separated) over an empty workspace and lists the commands that still have no answer.

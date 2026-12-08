@@ -63,6 +63,18 @@ jobs:
         run: pnpm test
       - if: needs.gate.outputs.run == 'true'
         run: pnpm build
+      # The screens in a real browser, with the desktop layer scripted (docs/testing.md).
+      - if: needs.gate.outputs.run == 'true' && runner.os == 'Linux'
+        name: Interface tests
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:interface
+      - if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: interface-test-results
+          path: tests/interface/results
+          retention-days: 7
       - if: needs.gate.outputs.run == 'true'
         run: cargo clippy --locked -p arrumo-desktop --features tauri/custom-protocol -- -D warnings
       - if: needs.gate.outputs.run == 'true'
