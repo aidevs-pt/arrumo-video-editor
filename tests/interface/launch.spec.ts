@@ -31,6 +31,13 @@ test("declining the copy tells the desktop app once and closes the offer", async
   const dialog = page.getByRole("alertdialog", { name: copy.title });
   await expect(dialog).toBeVisible();
 
+  // The dialog takes the keyboard when it opens, on its first choice, and keeps it.
+  await expect(dialog.getByRole("button", { name: copy.skip })).toBeFocused();
+  for (let press = 0; press < 4; press++) {
+    await page.keyboard.press("Tab");
+    expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  }
+
   await dialog.getByRole("button", { name: copy.skip }).click();
   await expect(dialog).toHaveCount(0);
   expect(desktop.called("decline_stable_copy")).toHaveLength(1);
@@ -51,4 +58,12 @@ test("a copy that fails says so and leaves both choices", async ({ desktop, page
   await expect(dialog.getByRole("button", { name: copy.skip })).toBeEnabled();
   await expect(dialog.getByRole("button", { name: copy.copy })).toBeEnabled();
   expect(desktop.called("restart_to_restore")).toHaveLength(0);
+});
+
+test("a launch dialog with a single button gives it the keyboard", async ({ desktop, page }) => {
+  desktop.answer({ ...emptyStudio(), media_tools_status: { ffmpeg: false, ffprobe: true } });
+  await desktop.open("/");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button").first()).toBeFocused();
 });

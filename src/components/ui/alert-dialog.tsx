@@ -64,7 +64,20 @@ function AlertDialogContent({
           className
         )}
         {...props}
-      onContextMenu={keepContextMenuInside(props.onContextMenu)}
+        onOpenAutoFocus={(event) => {
+          props.onOpenAutoFocus?.(event)
+          // The primitive moves the keyboard to the cancel button. A dialog without one would
+          // leave it on the page behind, so its first control takes it instead.
+          const content = event.currentTarget as HTMLElement
+          queueMicrotask(() => {
+            if (content.contains(document.activeElement)) return
+            const first = content.querySelector<HTMLElement>(
+              "button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex='-1'])"
+            )
+            ;(first ?? content).focus({ preventScroll: true })
+          })
+        }}
+        onContextMenu={keepContextMenuInside(props.onContextMenu)}
       />
     </AlertDialogPortal>
   )
