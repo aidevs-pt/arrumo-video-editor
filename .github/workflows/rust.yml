@@ -128,6 +128,8 @@ jobs:
           fixtures="$(pwd -W 2>/dev/null || pwd)/crates/workspaces/tests/fixtures"
           export ARRUMO_PLUGIN_REGISTRY="$fixtures/registry.json" ARRUMO_PLUGIN_SOURCE_ROOT="$fixtures/plugins"
           unset ARRUMO_CORE_ONLY
+          # The provider tests start a keyring of their own (Linux only).
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y dbus gnome-keyring; fi
           cargo clippy --locked -p arrumo-workspaces --features generation-tests --all-targets -- -D warnings
           cargo test --locked -p arrumo-workspaces --features generation-tests --test generation --bin arrumo-mock-agent
 

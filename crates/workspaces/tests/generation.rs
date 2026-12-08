@@ -35,6 +35,9 @@ fn media_tool(variable: &str, name: &str) -> OsString {
 struct Studio {
     folder: tempfile::TempDir,
     scenario: PathBuf,
+    /// What the programs this studio starts are given besides the usual, such as where the
+    /// stand-in provider's certificate is.
+    environment: Vec<(&'static str, OsString)>,
 }
 
 /// Lays `change` over `whole`: objects merge, anything else replaces.
@@ -62,7 +65,11 @@ impl Studio {
         overlay(&mut whole, change);
         let scenario = folder.path().join("scenario.json");
         std::fs::write(&scenario, whole.to_string()).unwrap();
-        let studio = Self { folder, scenario };
+        let studio = Self {
+            folder,
+            scenario,
+            environment: Vec::new(),
+        };
         let created = studio.program(&["create", "Studio"], None);
         assert!(created.status.success(), "{}", text(&created.stderr));
         let agents = studio.call("list_agent_plugins", json!({}));
@@ -98,6 +105,7 @@ impl Studio {
             .env("ARRUMO_MOCK_SCENARIO", &self.scenario)
             .env("ARRUMO_MOCK_LOG", self.folder.path().join("asked.log"))
             .env("ARRUMO_MOCK_PROMPTS", self.folder.path().join("prompts"))
+            .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -1165,4 +1173,223 @@ fn the_kind_the_script_names_brings_its_guide_to_the_plan_and_the_cut() {
             scope.spawn(move || check(kind));
         }
     });
+}
+
+/// Media providers answered by a local stand-in. Linux only: there the app's own HTTPS client
+/// can be told to trust a test certificate (`SSL_CERT_FILE`) and a keyring can be started just
+/// for the test, so the app runs unchanged and the machine's keyring is never touched.
+#[cfg(target_os = "linux")]
+mod providers {
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        process::{Child, Command, Stdio},
+        sync::{Arc, Mutex},
+        thread,
+        time::{Duration, Instant},
+    };
+
+    use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::PrivatePkcs8KeyDer};
+    use serde_json::json;
+
+    use super::{Studio, text};
+
+    /// The port the fixture provider's adapters name (`fixtures/plugins/mock-media`).
+    const PORT: u16 = 47613;
+    const HEARD: &str = "The stand-in heard a steady tone.";
+
+    struct Request {
+        path: String,
+        authorization: String,
+        bytes: usize,
+    }
+
+    /// An HTTPS server on this machine that answers as the fixture provider.
+    struct StandIn {
+        folder: tempfile::TempDir,
+        seen: Arc<Mutex<Vec<Request>>>,
+    }
+
+    impl StandIn {
+        fn start() -> Self {
+            let certificate = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+            let config = Arc::new(
+                ServerConfig::builder_with_provider(
+                    rustls::crypto::ring::default_provider().into(),
+                )
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![certificate.cert.der().clone()],
+                    PrivatePkcs8KeyDer::from(certificate.signing_key.serialize_der()).into(),
+                )
+                .unwrap(),
+            );
+            let folder = tempfile::tempdir().unwrap();
+            std::fs::write(folder.path().join("stand-in.pem"), certificate.cert.pem()).unwrap();
+            let listener = TcpListener::bind(("127.0.0.1", PORT))
+                .unwrap_or_else(|error| panic!("The stand-in needs port {PORT}: {error}"));
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let requests = Arc::clone(&seen);
+            thread::spawn(move || {
+                for socket in listener.incoming().flatten() {
+                    let Ok(connection) = ServerConnection::new(Arc::clone(&config)) else {
+                        continue;
+                    };
+                    let mut stream = BufReader::new(StreamOwned::new(connection, socket));
+                    // A request the app gave up on, such as one it didn't trust, is skipped.
+                    if let Some(request) = read_request(&mut stream) {
+                        let answer = match request.path.as_str() {
+                            "/v1/transcriptions" => {
+                                json!({"text": HEARD, "languages": [{"code": "en"}]})
+                            }
+                            _ => json!({"error": "The stand-in has no such address"}),
+                        }
+                        .to_string();
+                        requests.lock().unwrap().push(request);
+                        let _ = write!(
+                            stream.get_mut(),
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                             Content-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                            answer.len()
+                        );
+                        let _ = stream.get_mut().flush();
+                    }
+                }
+            });
+            Self { folder, seen }
+        }
+    }
+
+    fn read_request(stream: &mut impl BufRead) -> Option<Request> {
+        let mut line = String::new();
+        stream.read_line(&mut line).ok()?;
+        let path = line.split_whitespace().nth(1)?.to_owned();
+        let (mut authorization, mut bytes) = (String::new(), 0);
+        loop {
+            line.clear();
+            stream.read_line(&mut line).ok()?;
+            let Some((name, value)) = line.trim_end().split_once(':') else {
+                break;
+            };
+            match name.to_ascii_lowercase().as_str() {
+                "authorization" => authorization = value.trim().to_owned(),
+                "content-length" => bytes = value.trim().parse().ok()?,
+                _ => {}
+            }
+        }
+        std::io::copy(&mut stream.take(bytes as u64), &mut std::io::sink()).ok()?;
+        Some(Request {
+            path,
+            authorization,
+            bytes,
+        })
+    }
+
+    /// A message bus and a keyring that live only as long as the test.
+    struct Keyring {
+        bus: Child,
+        keyring: Child,
+        address: String,
+        _folder: tempfile::TempDir,
+    }
+
+    impl Keyring {
+        fn start() -> Self {
+            let needed = "The provider tests need dbus-daemon and gnome-keyring-daemon";
+            let folder = tempfile::tempdir().unwrap();
+            let mut bus = Command::new("dbus-daemon")
+                .args(["--session", "--nofork", "--print-address=1"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect(needed);
+            let mut address = String::new();
+            BufReader::new(bus.stdout.take().unwrap())
+                .read_line(&mut address)
+                .unwrap();
+            let address = address.trim().to_owned();
+            let mut keyring = Command::new("gnome-keyring-daemon")
+                .args(["--foreground", "--unlock", "--components=secrets"])
+                .env("DBUS_SESSION_BUS_ADDRESS", &address)
+                .env("XDG_DATA_HOME", folder.path())
+                .env("HOME", folder.path())
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect(needed);
+            keyring.stdin.take().unwrap().write_all(b"test\n").unwrap();
+            Self {
+                bus,
+                keyring,
+                address,
+                _folder: folder,
+            }
+        }
+    }
+
+    impl Drop for Keyring {
+        fn drop(&mut self) {
+            for process in [&mut self.keyring, &mut self.bus] {
+                let _ = process.kill();
+                let _ = process.wait();
+            }
+        }
+    }
+
+    #[test]
+    fn footage_is_transcribed_by_the_provider_before_the_script_is_written() {
+        let stand_in = StandIn::start();
+        let keyring = Keyring::start();
+        let mut studio = Studio::new("short.json");
+        studio.environment = vec![
+            (
+                "SSL_CERT_FILE",
+                stand_in.folder.path().join("stand-in.pem").into(),
+            ),
+            ("DBUS_SESSION_BUS_ADDRESS", keyring.address.clone().into()),
+        ];
+        // The key goes into the keyring as a creator's does. The keyring takes a moment to start.
+        let started = Instant::now();
+        loop {
+            let saved = studio.program(
+                &["set-plugin-credential", "mock-media", "1", "api-key"],
+                Some("stand-in-key"),
+            );
+            if saved.status.success() {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "The key was never saved: {}",
+                text(&saved.stderr)
+            );
+            thread::sleep(Duration::from_millis(250));
+        }
+
+        let run = studio.queued();
+        studio.run("process_script_stage", run);
+
+        let seen = stand_in.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1, "One clip, one transcription");
+        assert_eq!(seen[0].path, "/v1/transcriptions");
+        assert_eq!(seen[0].authorization, "Bearer stand-in-key");
+        assert!(
+            seen[0].bytes > 10_000,
+            "Only {} bytes of audio arrived",
+            seen[0].bytes
+        );
+        // The agent wrote the script with what the provider heard.
+        let prompts = studio.prompts("sections");
+        assert_eq!(prompts.len(), 1);
+        assert!(
+            prompts[0].contains(HEARD),
+            "The transcript isn't in the script's prompt"
+        );
+        let progress = studio.run("get_production_progress", run);
+        let script = &progress["progress"]["results"][0]["result"];
+        assert!(script["footage_without_transcript"].is_null(), "{script}");
+    }
 }
