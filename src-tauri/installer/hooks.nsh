@@ -45,10 +45,15 @@
   Pop $0
 !macroend
 
+; The beta's helpers end in -beta. Each copy has its own folder, so the other copy's names are
+; never found there and are skipped.
 !macro ARRUMO_MOVE_ASIDE_HELPERS
   !insertmacro ARRUMO_MOVE_ASIDE "arrumo-workspaces"
   !insertmacro ARRUMO_MOVE_ASIDE "arrumo-ffmpeg"
   !insertmacro ARRUMO_MOVE_ASIDE "arrumo-ffprobe"
+  !insertmacro ARRUMO_MOVE_ASIDE "arrumo-workspaces-beta"
+  !insertmacro ARRUMO_MOVE_ASIDE "arrumo-ffmpeg-beta"
+  !insertmacro ARRUMO_MOVE_ASIDE "arrumo-ffprobe-beta"
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
@@ -71,5 +76,8 @@
   !insertmacro ARRUMO_DELETE_MOVED "arrumo-workspaces"
   !insertmacro ARRUMO_DELETE_MOVED "arrumo-ffmpeg"
   !insertmacro ARRUMO_DELETE_MOVED "arrumo-ffprobe"
+  !insertmacro ARRUMO_DELETE_MOVED "arrumo-workspaces-beta"
+  !insertmacro ARRUMO_DELETE_MOVED "arrumo-ffmpeg-beta"
+  !insertmacro ARRUMO_DELETE_MOVED "arrumo-ffprobe-beta"
   RMDir "$INSTDIR"
 !macroend

@@ -41,7 +41,7 @@ fn resolve(name: &str, override_path: Option<OsString>, executable: Option<&Path
     }
     executable
         .and_then(Path::parent)
-        .map(|directory| directory.join(format!("arrumo-{name}{}", env::consts::EXE_SUFFIX)))
+        .map(|directory| directory.join(crate::identity().program(&format!("arrumo-{name}"))))
         .filter(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from(name))
 }
@@ -84,7 +84,7 @@ mod tests {
         );
         let bundled = temp
             .path()
-            .join(format!("arrumo-ffprobe{}", env::consts::EXE_SUFFIX));
+            .join(crate::identity().program("arrumo-ffprobe"));
         std::fs::write(&bundled, b"").unwrap();
         assert_eq!(resolve("ffprobe", None, Some(&executable)), bundled);
         assert_eq!(resolve("ffprobe", None, None), PathBuf::from("ffprobe"));

@@ -217,14 +217,16 @@ pub fn on_exit(app: &AppHandle) {
     }
 }
 
-/// Where the beta channel's update manifest is published: a branch that holds only that file,
-/// replaced on each beta release.
+/// Where the beta channel's update manifest is published: a branch that holds only manifests,
+/// replaced on each beta release. `latest.json` at the branch's top is what beta 0.2.0 read,
+/// before the beta became a separate app; that copy cannot turn itself into the separate app, so
+/// stable releases are offered to it there instead.
 fn beta_manifest(repository: Option<&str>) -> String {
     let repository = repository
         .map(str::trim)
         .filter(|repository| !repository.is_empty())
         .unwrap_or(DEFAULT_REPOSITORY);
-    format!("https://raw.githubusercontent.com/{repository}/channel-beta/latest.json")
+    format!("https://raw.githubusercontent.com/{repository}/channel-beta/app/latest.json")
 }
 
 /// Every check goes through here, so the routine check, the one asked for by hand and the
@@ -430,13 +432,13 @@ mod tests {
     fn the_beta_manifest_comes_from_the_repository_that_built_the_copy() {
         assert_eq!(
             beta_manifest(None),
-            "https://raw.githubusercontent.com/aidevs-pt/arrumo-video-editor/channel-beta/latest.json"
+            "https://raw.githubusercontent.com/aidevs-pt/arrumo-video-editor/channel-beta/app/latest.json"
         );
         assert_eq!(beta_manifest(Some(" ")), beta_manifest(None));
         let other = beta_manifest(Some("example/arrumo-copy"));
         assert_eq!(
             other,
-            "https://raw.githubusercontent.com/example/arrumo-copy/channel-beta/latest.json"
+            "https://raw.githubusercontent.com/example/arrumo-copy/channel-beta/app/latest.json"
         );
         assert!(other.parse::<tauri::Url>().is_ok());
     }

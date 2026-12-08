@@ -33,7 +33,7 @@ pub(crate) const NEEDS_THE_APP: &[&str] = &[
 
 /// The database the installed desktop app opens, in its local data folder.
 pub fn app_database() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|folder| folder.join("pt.aidevs.arrumo").join("workspaces.sqlite"))
+    crate::identity().app_database()
 }
 
 fn same_file(left: &Path, right: &Path) -> bool {
