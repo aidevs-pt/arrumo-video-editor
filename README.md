@@ -67,11 +67,11 @@ Most AI video tools give you a clip and hope you like it. Arrumo works like an e
 
 ### Beta versions
 
-New features are released first as beta versions, and become the stable version once they have proved themselves. To try them early, download the newest release marked **Pre-release** on the [releases page](https://github.com/aidevs-pt/arrumo-video-editor/releases). **Settings › About** shows a "Beta" badge on a beta copy.
+New features are released first as beta versions, and become the stable version once they have proved themselves. To try them early, download the newest release marked **Pre-release** on the [releases page](https://github.com/aidevs-pt/arrumo-video-editor/releases).
 
+- The beta is a separate app, **Arrumo AI Video Editor Beta**, with a yellow icon. It installs beside the stable app and has its own projects and settings, so you can keep both.
 - A beta copy updates itself to newer betas only. The stable version on the download page is never replaced by a beta.
-- **Beta 0.2.0 installs over the stable app** and opens the same projects. It changes nothing in your data.
-- **From the next beta on, the beta is a separate app**, Arrumo AI Video Editor Beta, with its own icon and its own projects, so you can keep both. A 0.2.0 copy doesn't become that app by itself: install the next beta from the releases page. Your 0.2.0 copy updates to the stable version when 0.2 becomes stable.
+- Agents see the beta under its own name, `arrumo-beta`, so they can tell which of the two they are driving.
 - Found a problem in a beta? [Open an issue](https://github.com/aidevs-pt/arrumo-video-editor/issues/new/choose) and mention the version.
 
 ## Drive it from your agent
