@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 /** Dialogs that can open on their own at launch, most important first. */
-const order = ["media-tools", "update", "announcement"] as const;
+const order = ["media-tools", "stable-copy", "update", "announcement"] as const;
 type LaunchDialog = (typeof order)[number];
 
 const waiting = new Set<LaunchDialog>();

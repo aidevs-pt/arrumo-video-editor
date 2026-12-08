@@ -14,6 +14,7 @@ import { CloseGuard } from "@/components/close-guard";
 import { UpdatePrompt } from "@/components/app-updates";
 import { MediaToolsCheck } from "@/components/media-tools-check";
 import { AnnouncementPrompt } from "@/components/announcement-prompt";
+import { StableCopyPrompt } from "@/components/stable-copy-prompt";
 
 const anybody = Anybody({ subsets: ["latin"], axes: ["wdth"], variable: "--font-anybody" });
 const atkinson = Atkinson_Hyperlegible_Next({ subsets: ["latin"], adjustFontFallback: false, variable: "--font-atkinson" });
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={cn("font-sans", anybody.variable, atkinson.variable)} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: `${engineCheckScript};${appearanceScript};setTimeout(function(){document.documentElement.dataset.appReady=""},12000)` }} /></head>
-      <body><LaunchScreen /><ExternalLinks /><AppearanceProvider><LocaleProvider catalog={getLocaleCatalog()}><PluginTextProvider>{children}<CloseGuard /><UpdatePrompt /><MediaToolsCheck /><AnnouncementPrompt /></PluginTextProvider></LocaleProvider></AppearanceProvider></body>
+      <body><LaunchScreen /><ExternalLinks /><AppearanceProvider><LocaleProvider catalog={getLocaleCatalog()}><PluginTextProvider>{children}<CloseGuard /><UpdatePrompt /><MediaToolsCheck /><StableCopyPrompt /><AnnouncementPrompt /></PluginTextProvider></LocaleProvider></AppearanceProvider></body>
     </html>
   );
 }

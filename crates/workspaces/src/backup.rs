@@ -397,6 +397,109 @@ pub fn apply_pending_import(database: &Path) -> io::Result<Option<PathBuf>> {
     Ok(Some(kept))
 }
 
+/// What another copy of Arrumo on this computer holds, read without changing its data.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherCopy {
+    pub workspaces: Vec<String>,
+}
+
+/// Opens another copy's database for reading only. It is never opened as a store: that would
+/// upgrade it, and the copy it belongs to could no longer open it.
+fn read_only(source: &Path) -> rusqlite::Result<rusqlite::Connection> {
+    rusqlite::Connection::open_with_flags(
+        source,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+}
+
+/// The workspaces in another copy's database, or `None` when there is no such database or it
+/// can't be read.
+pub fn other_copy(source: &Path) -> Option<OtherCopy> {
+    if !source.is_file() {
+        return None;
+    }
+    let connection = read_only(source).ok()?;
+    let workspaces = connection
+        .prepare("SELECT name FROM workspaces ORDER BY id")
+        .ok()?
+        .query_map([], |row| row.get(0))
+        .ok()?
+        .collect::<Result<Vec<String>, _>>()
+        .ok()?;
+    Some(OtherCopy { workspaces })
+}
+
+/// Stages everything another copy of Arrumo holds (its database, managed media and verified
+/// deliveries) beside `database`, to replace what is here at the next start, as a backup import
+/// does. The other copy's files are only read. Its database is upgraded in the staged copy, so
+/// one last used by a newer Arrumo than this is refused now. With `credentials_from`, the plugin
+/// credentials that copy saved are copied too; any that can't be are typed again in Settings.
+pub fn stage_copy_from(
+    database: &Path,
+    source: &Path,
+    credentials_from: Option<&crate::Identity>,
+) -> Result<BackupSummary, Box<dyn Error>> {
+    let pending = pending_folder(database);
+    if pending.exists() {
+        fs::remove_dir_all(&pending).io_step("Removing a folder")?;
+    }
+    let parent = database.parent().unwrap_or_else(|| Path::new("."));
+    let staging = tempfile::tempdir_in(parent)?;
+    let staged = staging.path().join(DATABASE);
+    fs::create_dir_all(staged.parent().unwrap_or(staging.path())).io_step("Creating a folder")?;
+    let target = staged
+        .to_str()
+        .ok_or_else(|| io::Error::other("SQLite snapshot path must be UTF-8"))?;
+    // A consistent snapshot even while the other copy is running.
+    read_only(source)?.execute("VACUUM INTO ?1", [target])?;
+    let mut files = 1;
+    let mut bytes = fs::metadata(&staged).io_step("Checking a file")?.len();
+    for (name, suffix) in FOLDERS {
+        for (entry, path) in files_under(&sibling(source, suffix), name)? {
+            if files >= MAX_FILES {
+                return Err(io::Error::other("Too many files to copy").into());
+            }
+            let destination = staging.path().join(&entry);
+            if let Some(folder) = destination.parent() {
+                fs::create_dir_all(folder).io_step("Creating a folder")?;
+            }
+            bytes += fs::copy(&path, &destination).io_step("Copying a file")?;
+            files += 1;
+        }
+    }
+    let store = WorkspaceStore::open(&staged).map_err(crate::caused(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "That copy was last used by a newer version of Arrumo",
+    )))?;
+    let workspaces = store
+        .list()?
+        .into_iter()
+        .map(|workspace| workspace.name)
+        .collect();
+    let plugins: i64 = store.0.query_row(
+        "SELECT COUNT(*) FROM installed_plugin_manifests",
+        [],
+        |row| row.get(0),
+    )?;
+    if let Some(other) = credentials_from {
+        let _ = store.copy_plugin_credentials_from(other);
+    }
+    drop(store);
+    for suffix in ["-wal", "-shm"] {
+        let _ = fs::remove_file(sibling(&staged, suffix));
+    }
+    fs::rename(staging.keep(), &pending).io_step("Moving a file")?;
+    Ok(BackupSummary {
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        created_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
+        workspaces,
+        plugins: usize::try_from(plugins).unwrap_or_default(),
+        files,
+        bytes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,6 +512,54 @@ mod tests {
         fs::create_dir_all(&media).unwrap();
         fs::write(media.join("7"), format!("{name} picture")).unwrap();
         database
+    }
+
+    #[test]
+    fn another_copys_data_is_copied_here_and_left_as_it_was() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("stable");
+        let target = temp.path().join("beta");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(&target).unwrap();
+        let from = studio(&source, "Client work");
+        // An older copy: its database must come through untouched.
+        rusqlite::Connection::open(&from)
+            .unwrap()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+            .unwrap();
+        let before = fs::read(&from).unwrap();
+        let to = target.join("workspaces.sqlite");
+        drop(WorkspaceStore::open(&to).unwrap());
+
+        assert_eq!(
+            other_copy(&from),
+            Some(OtherCopy {
+                workspaces: vec!["Client work".into()]
+            })
+        );
+        assert_eq!(other_copy(&source.join("missing.sqlite")), None);
+
+        let summary = stage_copy_from(&to, &from, None).unwrap();
+        assert_eq!(summary.workspaces, ["Client work"]);
+        assert_eq!(summary.files, 2);
+        assert!(pending_backup_import(&to));
+        assert_eq!(fs::read(&from).unwrap(), before);
+
+        apply_pending_import(&to).unwrap().unwrap();
+        let names: Vec<String> = WorkspaceStore::open(&to)
+            .unwrap()
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|workspace| workspace.name)
+            .collect();
+        assert_eq!(names, ["Client work"]);
+        assert_eq!(
+            fs::read_to_string(sibling(&to, ".media").join("1").join("7")).unwrap(),
+            "Client work picture"
+        );
+        assert_eq!(fs::read(&from).unwrap(), before);
+        assert!(sibling(&from, ".media").join("1").join("7").is_file());
     }
 
     #[test]

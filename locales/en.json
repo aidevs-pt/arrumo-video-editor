@@ -2210,6 +2210,16 @@
     "more": "Read more",
     "close": "Close"
   },
+  "stableCopy": {
+    "title": "Bring your work from Arrumo?",
+    "body": "This beta is a separate app and starts empty. It can copy your workspaces, media, settings and saved keys from Arrumo AI Video Editor. Nothing changes in that app, and nothing is ever copied back.",
+    "workspaces": "Workspaces to copy",
+    "later": "If you start empty, you can still bring your work later: export a backup in Arrumo and restore it here in Settings.",
+    "copy": "Copy and restart",
+    "copying": "Copying…",
+    "skip": "Start empty",
+    "failed": "The copy didn't work. Your work in Arrumo AI Video Editor is untouched. Make sure there is enough free disk space and try again."
+  },
   "about": {
     "copyright": "© 2026 DEVS.AI UNIPESSOAL LDA.",
     "beta": "Beta",

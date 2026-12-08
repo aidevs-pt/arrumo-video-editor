@@ -177,8 +177,8 @@ pub use assets::{
 pub use audio_generation::AudioKind;
 pub use audio_transform::{AudioTransform, AudioTransformProvider};
 pub use backup::{
-    BackupManifest, BackupSummary, apply_pending_import, cancel_backup_import,
-    pending_backup_import, stage_backup_import, verify_backup,
+    BackupManifest, BackupSummary, OtherCopy, apply_pending_import, cancel_backup_import,
+    other_copy, pending_backup_import, stage_backup_import, stage_copy_from, verify_backup,
 };
 pub use brand_assets::{BrandAsset, BrandAssetRole};
 pub use brand_fonts::{BrandFont, FontRole, FontWeight, UnusableFont};
