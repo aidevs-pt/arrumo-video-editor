@@ -8,7 +8,7 @@ const files = {
   tauri: "src-tauri/tauri.conf.json",
   npm: "package.json",
   // The Claude Code plugin ships this version's skill, so agents update it with the app.
-  plugin: "agent-plugin/.claude-plugin/plugin.json",
+  plugins: ["agent-plugin/.claude-plugin/plugin.json", "agent-plugin-beta/.claude-plugin/plugin.json"],
   cargo: ["src-tauri/Cargo.toml", "crates/workspaces/Cargo.toml"],
   metainfo: "src-tauri/linux/pt.aidevs.arrumo.metainfo.xml",
 };
@@ -25,7 +25,7 @@ if (!/^\d+\.\d+\.\d+$/.test(next ?? "")) {
   console.error("Give a version like 0.2.0, or patch, minor or major.");
   process.exit(1);
 }
-for (const path of [files.tauri, files.npm, files.plugin]) {
+for (const path of [files.tauri, files.npm, ...files.plugins]) {
   writeFileSync(path, readFileSync(path, "utf8").replace(/"version": "[^"]+"/, `"version": "${next}"`));
 }
 for (const path of files.cargo) {
