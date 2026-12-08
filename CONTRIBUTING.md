@@ -45,6 +45,9 @@ pnpm build
 - **Small, focused commits** with [Conventional Commits](https://www.conventionalcommits.org/)
   messages, such as `fix(render): keep the last frame when a clip ends early`.
 - **Tests for behaviour changes.** Bug fixes include a test that fails without the fix.
+- **Tauri's npm packages and crates move together.** `tauri build` refuses to package the app when
+  `@tauri-apps/api` and `tauri`, or a plugin's package and its crate, differ in minor version. An
+  update changes both in one pull request; `pnpm test` fails otherwise.
 - **Never commit credentials, footage, exports or machine-specific settings.**
 
 ## Pull requests

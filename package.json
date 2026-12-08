@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 1420",
     "build": "node scripts/third-party-licenses.mjs && next build && node scripts/check-engine-syntax.mjs && node scripts/sentry-source-maps.mjs",
-    "test": "node scripts/check-radius.mjs && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "test": "node scripts/check-radius.mjs && node scripts/check-tauri-versions.mjs && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "test:interface": "playwright test",
     "tauri": "tauri"
   },
