@@ -16,6 +16,7 @@ on:
     paths:
       - .github/workflows/packaged.yml
       - scripts/packaged-generation.mjs
+      - crates/workspaces/src/bin/script_launcher.rs
 permissions:
   contents: read
 env:
@@ -44,11 +45,12 @@ jobs:
           node-version: 26
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev
-      # The stand-ins get their answers from the mock agent of the generation tests.
+      # The stand-ins get their answers from the mock agent of the generation tests. The launcher
+      # starts a stand-in's script on Windows, where a script is not a program.
       - name: Build the mock agent
         env:
           ARRUMO_CORE_ONLY: "1"
-        run: cargo build --locked -p arrumo-workspaces --features generation-tests --bin arrumo-mock-agent
+        run: cargo build --locked -p arrumo-workspaces --features generation-tests --bin arrumo-mock-agent --bin arrumo-script-launcher
       - name: Fetch the package
         id: package
         run: |
@@ -104,10 +106,23 @@ jobs:
           mock=target/debug/arrumo-mock-agent
           [ "$RUNNER_OS" = Windows ] && mock="$mock.exe"
           checked=0
+          failed=
           for agent in claude-code codex; do
-            [ -d "stand-ins/$agent" ] || continue
-            chmod +x "stand-ins/$agent/tests/stand-in/"* 2>/dev/null || true
-            node scripts/packaged-generation.mjs "$program" "$agent" "stand-ins/$agent/tests/stand-in" "$mock"
+            folder="stand-ins/$agent/tests/stand-in"
+            [ -d "$folder" ] || continue
+            chmod +x "$folder/"* 2>/dev/null || true
+            if [ "$RUNNER_OS" = Windows ]; then
+              # A plugin ships a command file when its agent can be started through one, as npm
+              # installs them. A script without one gets a program: a command file takes about
+              # 8 KB of arguments, and an agent given its schema as an argument needs more.
+              for script in "$folder"/*; do
+                case "${script##*/}" in *.*) continue ;; esac
+                [ -f "$script.cmd" ] || cp target/debug/arrumo-script-launcher.exe "$script.exe"
+              done
+            fi
+            # Every agent is tried, so one failing doesn't hide the other.
+            node scripts/packaged-generation.mjs "$program" "$agent" "$folder" "$mock" || failed="$failed $agent"
             checked=$((checked + 1))
           done
           [ "$checked" -gt 0 ] || echo "::notice::Nothing was checked: neither agent plugin has a stand-in yet."
+          [ -z "$failed" ] || { echo "::error::No verified video with the stand-in for:$failed"; exit 1; }
