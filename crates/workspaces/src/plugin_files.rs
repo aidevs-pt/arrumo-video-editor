@@ -14,7 +14,6 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use crate::{WorkspaceStore, because, plugin_schema::PluginSandbox, report_error};
@@ -92,7 +91,10 @@ fn remove_contents(folder: &Path) -> io::Result<()> {
         fd::OwnedFd,
         fs::{AtFlags, CWD, Dir, Mode, OFlags, openat, renameat, unlinkat},
     };
-    use std::ffi::CString;
+    use std::{
+        ffi::CString,
+        time::{Duration, Instant},
+    };
 
     /// How long emptying may take before the folder is left for the next call.
     const EMPTYING: Duration = Duration::from_secs(30);
@@ -109,7 +111,7 @@ fn remove_contents(folder: &Path) -> io::Result<()> {
     }
     let a_folder = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let top = openat(CWD, folder, a_folder, Mode::empty())?;
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let mut moved = 0u64;
     loop {
         let here = names(&top)?;
