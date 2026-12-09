@@ -17,6 +17,8 @@ pub(crate) enum CallOutcome {
     OutOfTime,
     /// The work counted the same on every computer ran out.
     OutOfWork,
+    /// Its folder went over its size, or the disk is nearly full.
+    OutOfDisk,
     Failed,
 }
 
@@ -26,6 +28,7 @@ impl CallOutcome {
             Self::Answered => "answered",
             Self::OutOfTime => "out_of_time",
             Self::OutOfWork => "out_of_work",
+            Self::OutOfDisk => "out_of_disk",
             Self::Failed => "failed",
         }
     }

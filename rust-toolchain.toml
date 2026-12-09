@@ -2,3 +2,5 @@
 channel = "1.100.1"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
+# For the test plugin that uses files (crates/workspaces/tests/fixtures/files-guest).
+targets = ["wasm32-wasip2"]

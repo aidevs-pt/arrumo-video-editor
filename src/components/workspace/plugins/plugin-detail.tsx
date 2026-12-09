@@ -37,7 +37,7 @@ type Entry = {
     agentProvider?: unknown;
     introduction?: unknown;
     canvasRenderer?: unknown;
-    code?: { backend?: { sandbox?: { limits?: { memoryMiB?: number; seconds?: number }; store?: object } } };
+    code?: { backend?: { sandbox?: { limits?: { memoryMiB?: number; seconds?: number; scratchMiB?: number }; store?: object; files?: object } } };
   };
   package?: { release?: { version: string } };
 };
@@ -91,6 +91,8 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
   // What the plugin's code asked for beyond what every plugin gets. Arrumo checked it at install
   // and nothing here is the creator's to grant: it is the plugin's own data, within fixed limits.
   const sandbox = manifest.code?.backend?.sandbox;
+  // A size for its files alone leaves the memory and time every plugin gets, which go unsaid.
+  const limits = sandbox?.limits && (sandbox.limits.memoryMiB || sandbox.limits.seconds) ? sandbox.limits : undefined;
 
   return (
     <div className="flex flex-col gap-8">
@@ -175,13 +177,14 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
               ))}
             </ul>
           </section>
-          {sandbox && (sandbox.limits || sandbox.store) && <section>
+          {sandbox && (limits || sandbox.store || sandbox.files) && <section>
             <h2 className="mb-2 panel-title">{copy.sandbox.title}</h2>
             <ul className="flex flex-col gap-2 text-sm text-muted-foreground">
-              {sandbox.limits && <li>{copy.sandbox.limits
-                .replace("{memory}", String(sandbox.limits.memoryMiB ?? 16))
-                .replace("{seconds}", String(sandbox.limits.seconds ?? 5))}</li>}
+              {limits && <li>{copy.sandbox.limits
+                .replace("{memory}", String(limits.memoryMiB ?? 16))
+                .replace("{seconds}", String(limits.seconds ?? 5))}</li>}
               {sandbox.store && <li>{copy.sandbox.store}</li>}
+              {sandbox.files && <li>{copy.sandbox.files.replace("{size}", String(sandbox.limits?.scratchMiB ?? 64))}</li>}
             </ul>
           </section>}
           {actions.length > 0 && <section>

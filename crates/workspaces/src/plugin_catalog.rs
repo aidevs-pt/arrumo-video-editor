@@ -11,8 +11,8 @@ use crate::{
     OrReport, PluginCode, PluginPackageInfo, PluginSetting, RegistryReleaseSource, WorkspaceStore,
 };
 
-pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 20] = [
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 21] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
 ];
 
 pub const MAX_PLUGIN_MANIFEST_BYTES: usize = 64 * 1024;
@@ -956,7 +956,7 @@ impl PluginManifest {
                         || entry
                             .sandbox
                             .as_ref()
-                            .is_some_and(|sandbox| manifest.schema_version < 20 || !sandbox.valid())
+                            .is_some_and(|sandbox| !sandbox.valid(manifest.schema_version))
                 })
                 || code.frontend.len() > 16
                 || code.frontend.iter().any(|surface| {
@@ -1228,6 +1228,14 @@ impl WorkspaceStore {
             if added == 0 {
                 return Err(invalid_manifest("Plugin ID is already installed").into());
             }
+            // Files a removed plugin with this ID left behind, if removing them failed then.
+            if let Err(error) = self.forget_plugin_files(&manifest.id) {
+                self.0.execute(
+                    "DELETE FROM installed_plugin_manifests WHERE plugin_id = ?1",
+                    [&manifest.id],
+                )?;
+                return Err(error.into());
+            }
         }
         let icon_svg =
             archive.and_then(|bytes| crate::plugin_package::package_icon(bytes, &manifest));
@@ -1334,6 +1342,7 @@ impl WorkspaceStore {
         if removed {
             self.forget_plugin_activation(id)?;
             self.forget_plugin_store(id)?;
+            self.forget_removed_plugin_files(id);
         }
         Ok(removed)
     }
@@ -1346,6 +1355,7 @@ impl WorkspaceStore {
         if removed == 1 {
             self.forget_plugin_activation(id)?;
             self.forget_plugin_store(id)?;
+            self.forget_removed_plugin_files(id);
         }
         Ok(removed == 1)
     }
