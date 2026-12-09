@@ -167,9 +167,9 @@ Before anything is tagged or built, the release runs whole generations with the 
 Once every platform is built, and before anything is published, the release makes a short video through each package's own programs on Linux, macOS and Windows, with every agent's stand-in (the `packaged` job; see [testing](testing.md)). The approval to publish is asked for after it passes. When it fails, the draft stays a draft and nobody can install it:
 
 - **The package is at fault** (a missing program, a wrong path, a plugin that can't start its agent): fix the cause on `main` and release a new version. The failed draft and its tag can be deleted.
-- **The check is at fault** (its script, a stand-in, the workflow): fix it on `main`, then run **Actions › Release** again with **Resume** set to the draft's version. A first run takes the script and the mock agent from the release's own tag, so they match the package; a resumed run takes them from `main`, so the fix applies. The stand-ins come from the plugin versions the release bundles, or from the plugins' `main` when those versions have none.
+- **The check is at fault** (its script, a stand-in, the workflow): fix it on `main`, then run **Actions › Release** again with **Resume** set to the draft's version and **Platforms** set to **linux**. A resumed release always builds a platform; Linux is the quickest, and its new files replace the ones in the draft. A first run takes the script and the mock agent from the release's own tag, so they match the package; a resumed run takes them from `main`, so the fix applies. The stand-ins come from the plugin versions the release bundles, or from the plugins' `main` when those versions have none.
 
-A hot-fix of a release branch older than this check runs none, and says so.
+A hot-fix of a release branch older than this check runs none, and says so. The packages are kept with the run for three days: a failed check can be run again from the run's page within that time, and after it only a resumed release can.
 
 ## When a platform fails to build
 

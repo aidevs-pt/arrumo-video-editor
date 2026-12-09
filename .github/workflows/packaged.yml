@@ -63,21 +63,21 @@ jobs:
           name: package-Linux
           path: Linux
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
       - uses: actions/upload-artifact@v7
         with:
           name: package-macOS
           path: macOS
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
       - uses: actions/upload-artifact@v7
         with:
           name: package-Windows
           path: Windows
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
   check:
     name: Short video on ${{ matrix.os }}

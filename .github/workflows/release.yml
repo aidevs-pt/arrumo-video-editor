@@ -587,7 +587,7 @@ jobs:
           name: package-Linux
           path: Linux
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
       - if: steps.line.outputs.check == 'true'
         uses: actions/upload-artifact@v7
@@ -595,7 +595,7 @@ jobs:
           name: package-macOS
           path: macOS
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
       - if: steps.line.outputs.check == 'true'
         uses: actions/upload-artifact@v7
@@ -603,7 +603,7 @@ jobs:
           name: package-Windows
           path: Windows
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
 
   # A short video through each package's own programs, with every agent's stand-in, before
