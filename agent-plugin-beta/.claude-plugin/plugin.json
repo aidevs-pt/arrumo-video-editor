@@ -1,6 +1,6 @@
 {
   "name": "arrumo-beta",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Make and edit videos with Arrumo AI Video Editor Beta, the beta that installs beside the stable app, through its local MCP server. Connect the server from the beta's Settings › Agent.",
   "author": {
     "name": "DEVS.AI UNIPESSOAL LDA",

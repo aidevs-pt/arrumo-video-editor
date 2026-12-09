@@ -2,6 +2,13 @@
 
 What changed in each release of Arrumo AI Video Editor.
 
+## 0.2.3 (2026-12-09, preview)
+
+### Fixes
+
+- Give the keyboard to dialogs that have no cancel button (#324)
+- Don't start the agent again after a run is stopped (#317)
+
 ## 0.2.2 (2026-12-08, preview)
 
 ### New
