@@ -2,3 +2,5 @@
 # every platform, so Windows checkouts keep LF.
 skills/** text eol=lf
 agent-plugin/skills/** text eol=lf
+# Command files as npm writes them, with their Windows line endings, byte for byte.
+crates/workspaces/tests/fixtures/command-files/*.cmd -text

@@ -1,6 +1,9 @@
 //! A stand-in agent for the generation tests. It is the program of the `mock-agent` plugin in
 //! `tests/fixtures`, only built with the `generation-tests` feature and never part of a release.
 //!
+//! The question's JSON Schema comes as a file (`--schema`) or, the way some agents take it, as an
+//! argument (`--schema-text`), which the `mock-inline-agent` plugin uses.
+//!
 //! For each question it writes the smallest answer the question's JSON Schema allows, changed by
 //! the scenario file named in `ARRUMO_MOCK_SCENARIO`. A scenario's `answers` are keyed by a
 //! property of the answer that tells the questions apart, such as `sections` for the script.
@@ -188,8 +191,11 @@ fn run() -> Result<(), Box<dyn Error>> {
             println!("Signed in");
             Ok(())
         }
-        ["answer", "--schema", schema, "--output", output] => {
-            let schema: Value = serde_json::from_slice(&fs::read(schema)?)?;
+        ["answer", from @ ("--schema" | "--schema-text"), schema, "--output", output] => {
+            let schema: Value = match from {
+                "--schema" => serde_json::from_slice(&fs::read(schema)?)?,
+                _ => serde_json::from_str(schema)?,
+            };
             let scenario = env::var_os("ARRUMO_MOCK_SCENARIO").ok_or("Set ARRUMO_MOCK_SCENARIO")?;
             let scenario: Value = serde_json::from_slice(&fs::read(scenario)?)?;
             let failure = entry(&scenario, "failures", &schema);
@@ -231,7 +237,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             fs::write(output, serde_json::to_vec(&answer(&schema, &scenario)?)?)?;
             Ok(())
         }
-        _ => Err("Usage: arrumo-mock-agent status | answer --schema <file> --output <file>".into()),
+        _ => Err("Usage: arrumo-mock-agent status | answer (--schema <file> | --schema-text <json>) --output <file>".into()),
     }
 }
 

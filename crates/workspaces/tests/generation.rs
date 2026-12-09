@@ -80,7 +80,7 @@ impl Studio {
                 .flatten()
                 .map(|plugin| plugin["id"].as_str().unwrap_or_default())
                 .collect::<Vec<_>>(),
-            ["mock-agent"],
+            ["mock-agent", "mock-inline-agent"],
             "This build doesn't bundle the stand-in agent: build with ARRUMO_PLUGIN_REGISTRY \
              and ARRUMO_PLUGIN_SOURCE_ROOT pointing at tests/fixtures"
         );
@@ -382,6 +382,76 @@ fn a_short_video_goes_from_brief_to_verified_delivery() {
         assert!(
             (seconds - 6.0).abs() < 0.2,
             "The cut is 6 s, the file {seconds} s"
+        );
+    }
+}
+
+/// Puts the mock agent on the PATH as `arrumo-inline-agent`, the program of the plugin that gives
+/// each question's schema as an argument, and selects that plugin. `install` is given the folder
+/// that goes on the PATH and the mock agent's program.
+fn inline_agent(studio: &mut Studio, install: impl FnOnce(&Path, &Path)) {
+    let folder = studio.folder.path().join("agent-bin");
+    std::fs::create_dir_all(&folder).unwrap();
+    install(&folder, Path::new(env!("CARGO_BIN_EXE_arrumo-mock-agent")));
+    let mut path = vec![folder];
+    path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    studio
+        .environment
+        .push(("PATH", env::join_paths(path).unwrap()));
+    studio.call(
+        "set_agent_provider",
+        json!({"pluginId": "mock-inline-agent"}),
+    );
+}
+
+/// Some agents take a question's schema as an argument, not as a file.
+#[cfg(unix)]
+#[test]
+fn an_agent_given_its_schema_as_an_argument_makes_the_first_cut() {
+    let mut studio = Studio::new("short.json");
+    inline_agent(&mut studio, |folder, mock| {
+        std::os::unix::fs::symlink(mock, folder.join("arrumo-inline-agent")).unwrap();
+    });
+    let run = studio.queued();
+    studio.to_first_cut(run);
+    studio.run("process_preview_edit", run);
+    assert_eq!(studio.asked(), ["sections", "placements", "cuts"]);
+}
+
+/// npm installs an agent on Windows as a command file in front of its program or its script. A
+/// command file takes about 8,000 characters of arguments, and the cut's schema alone is longer.
+#[cfg(windows)]
+#[test]
+fn an_agent_behind_npms_command_file_gets_a_schema_longer_than_a_command_file_takes() {
+    for command_file in ["npm-program.cmd", "npm-script.cmd"] {
+        let mut studio = Studio::new("short.json");
+        inline_agent(&mut studio, |folder, mock| {
+            let package = folder.join("node_modules/inline-agent/bin");
+            std::fs::create_dir_all(&package).unwrap();
+            std::fs::copy(mock, package.join("agent.exe")).unwrap();
+            // A package whose program is a script: here the script starts the real program.
+            std::fs::write(
+                package.join("agent.js"),
+                "#!/usr/bin/env node\n\
+                 const { spawnSync } = require('node:child_process');\n\
+                 const program = require('node:path').join(__dirname, 'agent.exe');\n\
+                 const done = spawnSync(program, process.argv.slice(2), { stdio: 'inherit' });\n\
+                 process.exit(done.status ?? 1);\n",
+            )
+            .unwrap();
+            std::fs::copy(
+                fixtures().join("command-files").join(command_file),
+                folder.join("arrumo-inline-agent.cmd"),
+            )
+            .unwrap();
+        });
+        let run = studio.queued();
+        studio.to_first_cut(run);
+        studio.run("process_preview_edit", run);
+        assert_eq!(
+            studio.asked(),
+            ["sections", "placements", "cuts"],
+            "{command_file}"
         );
     }
 }
