@@ -240,7 +240,12 @@ mod tests {
         );
 
         let (folder, file) = installed(SCRIPT);
-        let package = folder.path().join("node_modules/inline-agent/bin");
+        // The script's path is an argument, compared as text: built as the system writes it.
+        let package = folder
+            .path()
+            .join("node_modules")
+            .join("inline-agent")
+            .join("bin");
         let node = folder.path().join("node.exe");
         fs::write(&node, "").unwrap();
         let started = start(file, &long(14_000)).unwrap();
