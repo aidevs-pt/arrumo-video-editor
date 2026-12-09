@@ -1,7 +1,8 @@
-# A short video through a published build's own programs, on each system: the installed
-# arrumo-workspaces, the FFmpeg packaged beside it and the bundled agent plugins, each with the
-# stand-in its repository carries. See docs/testing.md. This looks at a release that already
-# exists, not at the change, so it is not a required check.
+# A short video through a build's own programs, on each system: the installed arrumo-workspaces,
+# the FFmpeg packaged beside it and the bundled agent plugins, each with the stand-in its
+# repository carries. See docs/testing.md. A release runs it on its packages before publishing
+# them. By hand or on a pull request it looks at a release that already exists, not at the
+# change, so it is not a required check.
 name: Packaged build
 on:
   workflow_dispatch:
@@ -11,6 +12,21 @@ on:
         default: ""
       stand-ins:
         description: Branch or tag of the agent plugins to take the stand-ins from. Empty for the versions that release bundles.
+        default: ""
+  # A release checks its own packages before it publishes them (release.yml).
+  workflow_call:
+    inputs:
+      release:
+        description: Tag of the release to check.
+        type: string
+        required: true
+      fetched:
+        description: The caller has put the packages in this run's artifacts, as the packages job below does. A draft's files can't be read from here.
+        type: boolean
+        default: false
+      code:
+        description: Branch or tag to take the script and the mock agent from. Empty for this workflow's own.
+        type: string
         default: ""
   pull_request:
     paths:
@@ -22,8 +38,52 @@ permissions:
 env:
   CARGO_INCREMENTAL: "0"
 jobs:
+  # Every run takes its packages from artifacts, so a run by hand or on a pull request goes the
+  # way a release does. release.yml has the same three patterns.
+  packages:
+    name: Fetch the packages
+    if: ${{ !inputs.fetched }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - id: release
+        run: |
+          tag=${RELEASE:-$(gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease --jq '[.[] | select(.isPrerelease)][0].tagName')}
+          [ -n "$tag" ] || { echo "::error::No release to check."; exit 1; }
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*_amd64.deb' --dir Linux
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*_universal.app.tar.gz' --dir macOS
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*_x64_en-US.msi' --dir Windows
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-Linux
+          path: Linux
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-macOS
+          path: macOS
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-Windows
+          path: Windows
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
   check:
     name: Short video on ${{ matrix.os }}
+    needs: packages
+    # A caller that fetched the packages itself skips the job above.
+    if: ${{ !cancelled() && (needs.packages.result == 'success' || needs.packages.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,12 +93,12 @@ jobs:
       run:
         shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE: ${{ inputs.release }}
+      TAG: ${{ needs.packages.outputs.tag || inputs.release }}
       STAND_INS: ${{ inputs.stand-ins }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.code }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -51,19 +111,11 @@ jobs:
         env:
           ARRUMO_CORE_ONLY: "1"
         run: cargo build --locked -p arrumo-workspaces --features generation-tests --bin arrumo-mock-agent --bin arrumo-script-launcher
-      - name: Fetch the package
-        id: package
-        run: |
-          tag=${RELEASE:-$(gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease --jq '[.[] | select(.isPrerelease)][0].tagName' | tr -d '\r')}
-          [ -n "$tag" ] || { echo "::error::No release to check."; exit 1; }
-          case "$RUNNER_OS" in
-            Linux) pattern='*_amd64.deb' ;;
-            macOS) pattern='*_universal.app.tar.gz' ;;
-            Windows) pattern='*_x64_en-US.msi' ;;
-          esac
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$pattern" --dir package
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Checking $tag: $(ls package)"
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-${{ runner.os }}
+          path: package
+      - run: 'echo "Checking $TAG: $(ls package)"'
       - if: runner.os == 'Linux'
         run: dpkg -x package/*.deb package/files
       - if: runner.os == 'macOS'
@@ -76,9 +128,10 @@ jobs:
           $files = Join-Path (Resolve-Path package) files
           $unpack = Start-Process msiexec -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$files`"" -Wait -PassThru
           if ($unpack.ExitCode -ne 0) { throw "msiexec ended with $($unpack.ExitCode)" }
+      # Only this step gets the token: the ones after it run the package and the stand-ins.
       - name: Fetch the agents' stand-ins
         env:
-          TAG: ${{ steps.package.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/contents/plugins.lock.json?ref=$TAG" -H "Accept: application/vnd.github.raw" > package/plugins.lock.json
           for agent in claude-code codex; do

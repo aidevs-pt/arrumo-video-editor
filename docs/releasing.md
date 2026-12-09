@@ -162,6 +162,15 @@ When either platform is unsigned, the release notes start with these steps (`scr
 
 Before anything is tagged or built, the release runs whole generations with the stand-in agent on the code it is about to release (the `generation` job, the same tests as CI; see [testing](testing.md)). When it fails, the release stops there: no version commit, tag or draft exists. Fix the cause on `main` (or on the release branch for a hot-fix) and run the release again. If the branch gets a new commit while the check runs, the release also stops, and running it again checks the new code. A resumed release skips the check, because its tag was checked when the release started. A hot-fix of a release branch older than these tests runs none.
 
+## When the packaged check fails
+
+Once every platform is built, and before anything is published, the release makes a short video through each package's own programs on Linux, macOS and Windows, with every agent's stand-in (the `packaged` job; see [testing](testing.md)). The approval to publish is asked for after it passes. When it fails, the draft stays a draft and nobody can install it:
+
+- **The package is at fault** (a missing program, a wrong path, a plugin that can't start its agent): fix the cause on `main` and release a new version. The failed draft and its tag can be deleted.
+- **The check is at fault** (its script, a stand-in, the workflow): fix it on `main`, then run **Actions › Release** again with **Resume** set to the draft's version. A first run takes the script and the mock agent from the release's own tag, so they match the package; a resumed run takes them from `main`, so the fix applies. The stand-ins come from the plugin versions the release bundles, or from the plugins' `main` when those versions have none.
+
+A hot-fix of a release branch older than this check runs none, and says so.
+
 ## When a platform fails to build
 
 The other platforms still upload to the draft, and nothing is published. Fix the cause on `main`, then run **Actions › Release** again with **Resume** set to the draft's version, such as `0.1.0`, and **Platforms** set to the one that failed. It rebuilds only that platform from the existing tag, keeps the draft's notes and channel, adds its files to the update manifest and publishes once every platform is in it. The workflow comes from `main`, so a fix to the workflow applies; a fix to the app's code needs a new version instead.
