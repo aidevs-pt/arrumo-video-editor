@@ -11,8 +11,8 @@ use crate::{
     OrReport, PluginCode, PluginPackageInfo, PluginSetting, RegistryReleaseSource, WorkspaceStore,
 };
 
-pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 19] = [
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+pub const SUPPORTED_PLUGIN_MANIFEST_SCHEMAS: [u32; 20] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
 ];
 
 pub const MAX_PLUGIN_MANIFEST_BYTES: usize = 64 * 1024;
@@ -953,6 +953,10 @@ impl PluginManifest {
                     !valid_code_path(&entry.component, ".wasm")
                         || entry.permissions.len() > 1
                         || (manifest.schema_version < 4 && !entry.permissions.is_empty())
+                        || entry
+                            .sandbox
+                            .as_ref()
+                            .is_some_and(|sandbox| manifest.schema_version < 20 || !sandbox.valid())
                 })
                 || code.frontend.len() > 16
                 || code.frontend.iter().any(|surface| {
@@ -1329,6 +1333,7 @@ impl WorkspaceStore {
         )? != 0;
         if removed {
             self.forget_plugin_activation(id)?;
+            self.forget_plugin_store(id)?;
         }
         Ok(removed)
     }
@@ -1340,6 +1345,7 @@ impl WorkspaceStore {
         )?;
         if removed == 1 {
             self.forget_plugin_activation(id)?;
+            self.forget_plugin_store(id)?;
         }
         Ok(removed == 1)
     }

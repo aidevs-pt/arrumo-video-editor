@@ -69,6 +69,74 @@ pub struct PluginBackend {
     pub component: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<PluginPermission>,
+    /// What the backend asks of the sandbox beyond the defaults (schema 20).
+    #[serde(
+        default,
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sandbox: Option<PluginSandbox>,
+}
+
+/// Each key is a request the app checks at install. Nothing here is asked of the creator: it
+/// touches only the plugin's own data and is bounded by the app.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginSandbox {
+    #[serde(
+        default,
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub limits: Option<SandboxLimits>,
+    /// Lets the backend import the plugin's own key-value store.
+    #[serde(
+        default,
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub store: Option<SandboxStore>,
+}
+
+/// Limits for one call, in place of the ones every other plugin gets.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxLimits {
+    #[serde(
+        default,
+        rename = "memoryMiB",
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub memory_mib: Option<u32>,
+    /// The backend's own time; what it waits for the app is not counted.
+    #[serde(
+        default,
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub seconds: Option<u32>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxStore {}
+
+impl PluginSandbox {
+    pub const MAX_MEMORY_MIB: u32 = 256;
+    /// Under the two minutes a plugin job is claimed for, which nothing renews yet.
+    pub const MAX_SECONDS: u32 = 60;
+
+    /// A request over a maximum is refused, never lowered, so what a creator reads is what runs.
+    pub(crate) fn valid(&self) -> bool {
+        self.limits.as_ref().is_none_or(|limits| {
+            let within =
+                |value: Option<u32>, maximum| value.is_none_or(|v| (1..=maximum).contains(&v));
+            (limits.memory_mib.is_some() || limits.seconds.is_some())
+                && within(limits.memory_mib, Self::MAX_MEMORY_MIB)
+                && within(limits.seconds, Self::MAX_SECONDS)
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]

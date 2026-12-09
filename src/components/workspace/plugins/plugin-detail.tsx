@@ -37,7 +37,7 @@ type Entry = {
     agentProvider?: unknown;
     introduction?: unknown;
     canvasRenderer?: unknown;
-    code?: { backend?: unknown };
+    code?: { backend?: { sandbox?: { limits?: { memoryMiB?: number; seconds?: number }; store?: object } } };
   };
   package?: { release?: { version: string } };
 };
@@ -88,6 +88,9 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
   const capabilities = Object.entries(manifest.capabilities);
   // Only a plugin with a backend has code Arrumo runs, so only it has activity to show.
   const runsCode = Boolean(manifest.code?.backend);
+  // What the plugin's code asked for beyond what every plugin gets. Arrumo checked it at install
+  // and nothing here is the creator's to grant: it is the plugin's own data, within fixed limits.
+  const sandbox = manifest.code?.backend?.sandbox;
 
   return (
     <div className="flex flex-col gap-8">
@@ -172,6 +175,15 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
               ))}
             </ul>
           </section>
+          {sandbox && (sandbox.limits || sandbox.store) && <section>
+            <h2 className="mb-2 panel-title">{copy.sandbox.title}</h2>
+            <ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+              {sandbox.limits && <li>{copy.sandbox.limits
+                .replace("{memory}", String(sandbox.limits.memoryMiB ?? 16))
+                .replace("{seconds}", String(sandbox.limits.seconds ?? 5))}</li>}
+              {sandbox.store && <li>{copy.sandbox.store}</li>}
+            </ul>
+          </section>}
           {actions.length > 0 && <section>
             <h2 className="mb-2 panel-title">{copy.agentsCall}</h2>
             <p className="text-sm text-muted-foreground">

@@ -14,6 +14,8 @@ use wasmtime::{
 use crate::{
     PluginActionScope, WorkspaceStore, because, because_copied,
     plugin_activity::{CallOutcome, PluginCall},
+    plugin_schema::PluginSandbox,
+    plugin_store::StoreView,
 };
 
 const MAX_COMPONENT_BYTES: u64 = 4 * 1024 * 1024;
@@ -29,12 +31,38 @@ struct Limits {
     time: Duration,
 }
 
-/// Every plugin gets these.
+/// Every plugin gets these, unless its manifest declares a sandbox.
 const LIMITS: Limits = Limits {
     memory_bytes: 16 * 1024 * 1024,
     fuel: 5_000_000,
     time: Duration::from_secs(5),
 };
+
+impl Limits {
+    /// A backend that declares a sandbox is bounded by the memory and time it declares, which a
+    /// creator can read. It has no work budget: one cannot be put in such words, and the budget
+    /// of the others ends real work long before any time limit does.
+    fn declared(sandbox: &PluginSandbox) -> Self {
+        let limits = sandbox.limits.as_ref();
+        Self {
+            memory_bytes: limits
+                .and_then(|limits| limits.memory_mib)
+                .map_or(LIMITS.memory_bytes, |mib| mib as usize * 1024 * 1024),
+            fuel: u64::MAX,
+            time: limits
+                .and_then(|limits| limits.seconds)
+                .map_or(LIMITS.time, |seconds| Duration::from_secs(seconds.into())),
+        }
+    }
+}
+
+/// What the app hands a guest for one call, beyond its input. Each part is there only when the
+/// plugin's manifest declares it and, where a creator is asked, the creator granted it.
+#[derive(Default)]
+struct Granted {
+    context: Option<String>,
+    store: Option<StoreView>,
+}
 
 impl WorkspaceStore {
     pub fn invoke_plugin_component(&self, plugin_id: &str, input: &Value) -> io::Result<Value> {
@@ -137,14 +165,27 @@ impl WorkspaceStore {
             .take(MAX_COMPONENT_BYTES + 1)
             .read_to_end(&mut component)
             .map_err(because("Could not read plugin backend component"))?;
+        let sandbox = backend.sandbox.as_ref();
+        let limits = sandbox.map_or(LIMITS, Limits::declared);
+        let store = sandbox
+            .and_then(|sandbox| sandbox.store.as_ref())
+            .map(|_| self.plugin_store_view(plugin_id, workspace_id))
+            .transpose()?;
         let started = Instant::now();
+        // What the call changed in its store is kept only now that it has answered.
         let ended = execute_component(
             &component,
             &input,
-            context.as_deref(),
-            &LIMITS,
+            Granted { context, store },
+            &limits,
             granted_imports,
-        );
+        )
+        .and_then(|answer| {
+            if let Some(view) = &answer.store {
+                self.keep_plugin_store(plugin_id, &package_sha256, workspace_id, view)?;
+            }
+            Ok(answer)
+        });
         self.record_plugin_call(&PluginCall {
             plugin_id,
             package_sha256: &package_sha256,
@@ -162,11 +203,12 @@ impl WorkspaceStore {
     }
 }
 
-/// What a guest answered, and how long the answer was as it wrote it.
+/// What a guest answered, how long the answer was as it wrote it, and its store as it left it.
 #[derive(Debug)]
 struct Answer {
     value: Value,
     bytes: usize,
+    store: Option<StoreView>,
 }
 
 /// A call that gave no answer.
@@ -200,6 +242,7 @@ impl From<Stopped> for io::Error {
 struct GuestState {
     limits: StoreLimits,
     context: Option<String>,
+    store: Option<StoreView>,
     time: GuestTime,
 }
 
@@ -242,10 +285,35 @@ fn granted_imports(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
         })
 }
 
+/// The plugin's own store. Its calls are the guest's own work, counted in its time: nothing
+/// here waits, and a guest that spent its time in them could otherwise run far past its limit.
+fn store_imports(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
+    fn view<'a>(
+        guest: &'a mut wasmtime::StoreContextMut<'_, GuestState>,
+    ) -> wasmtime::Result<&'a mut StoreView> {
+        let store = guest.data_mut().store.as_mut();
+        store.ok_or_else(|| wasmtime::Error::msg("The plugin's store is not open"))
+    }
+    let mut store = linker.instance("arrumo:plugin/store@0.2.0")?;
+    store.func_wrap("get", |mut guest, (key,): (String,)| {
+        Ok((view(&mut guest)?.get(&key),))
+    })?;
+    store.func_wrap("set", |mut guest, (key, value): (String, Vec<u8>)| {
+        Ok((view(&mut guest)?.set(key, value),))
+    })?;
+    store.func_wrap("delete", |mut guest, (key,): (String,)| {
+        view(&mut guest)?.delete(&key);
+        Ok(())
+    })?;
+    store.func_wrap("keys", |mut guest, (prefix,): (String,)| {
+        Ok((view(&mut guest)?.keys(&prefix),))
+    })
+}
+
 fn execute_component(
     binary: &[u8],
     input: &str,
-    context: Option<&str>,
+    granted: Granted,
     limits: &Limits,
     imports: Imports,
 ) -> Result<Answer, Stopped> {
@@ -262,11 +330,13 @@ fn execute_component(
         .memories(1)
         .tables(4)
         .build();
+    let (with_context, with_store) = (granted.context.is_some(), granted.store.is_some());
     let mut store = Store::new(
         engine,
         GuestState {
             limits: store_limits,
-            context: context.map(str::to_owned),
+            context: granted.context,
+            store: granted.store,
             time: GuestTime {
                 limit: limits.time,
                 started: Instant::now(),
@@ -292,8 +362,11 @@ fn execute_component(
         })
     });
     let mut linker = Linker::<GuestState>::new(engine);
-    if context.is_some() {
+    if with_context {
         imports(&mut linker).map_err(because("Could not link the granted plugin API"))?;
+    }
+    if with_store {
+        store_imports(&mut linker).map_err(because("Could not link the plugin's store"))?;
     }
     let instance = linker
         .instantiate(&mut store, &component)
@@ -326,6 +399,7 @@ fn execute_component(
     Ok(Answer {
         value,
         bytes: output.len(),
+        store: store.into_data().store,
     })
 }
 
@@ -546,7 +620,7 @@ pub(crate) mod tests {
             execute_component(
                 &binary,
                 r#"{"hello":"world"}"#,
-                None,
+                Granted::default(),
                 &LIMITS,
                 granted_imports
             )
@@ -558,13 +632,22 @@ pub(crate) mod tests {
             execute_component(
                 &binary,
                 &"0".repeat(MAX_PLUGIN_IO_BYTES + 1),
-                None,
+                Granted::default(),
                 &LIMITS,
                 granted_imports
             )
             .is_err()
         );
-        assert!(execute_component(&binary, "invalid", None, &LIMITS, granted_imports).is_err());
+        assert!(
+            execute_component(
+                &binary,
+                "invalid",
+                Granted::default(),
+                &LIMITS,
+                granted_imports
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -617,15 +700,27 @@ pub(crate) mod tests {
         let imports = ECHO.replace("(component", "(component (import \"host-read\" (func))");
         let binary = wat::parse_str(imports).unwrap();
         assert!(
-            execute_component(&binary, "null", None, &LIMITS, granted_imports)
-                .unwrap_err()
-                .to_string()
-                .contains("isolated runtime")
+            execute_component(
+                &binary,
+                "null",
+                Granted::default(),
+                &LIMITS,
+                granted_imports
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("isolated runtime")
         );
         let looping = ECHO.replace("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
         let binary = wat::parse_str(looping).unwrap();
-        let stopped =
-            execute_component(&binary, "null", None, &LIMITS, granted_imports).unwrap_err();
+        let stopped = execute_component(
+            &binary,
+            "null",
+            Granted::default(),
+            &LIMITS,
+            granted_imports,
+        )
+        .unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfWork);
         assert!(stopped.to_string().contains("resource budget"));
     }
@@ -643,8 +738,14 @@ pub(crate) mod tests {
 
     fn stopped_after(binary: &[u8], time: Duration) -> Duration {
         let started = std::time::Instant::now();
-        let error =
-            execute_component(binary, "null", None, &timed(time), granted_imports).unwrap_err();
+        let error = execute_component(
+            binary,
+            "null",
+            Granted::default(),
+            &timed(time),
+            granted_imports,
+        )
+        .unwrap_err();
         assert_eq!(error.outcome, CallOutcome::OutOfTime);
         assert!(error.to_string().contains("time limit"), "{error}");
         started.elapsed()
@@ -660,7 +761,7 @@ pub(crate) mod tests {
         // The guest is free to start again afterwards.
         let echo = wat::parse_str(ECHO).unwrap();
         assert_eq!(
-            execute_component(&echo, "1", None, &LIMITS, granted_imports)
+            execute_component(&echo, "1", Granted::default(), &LIMITS, granted_imports)
                 .unwrap()
                 .value,
             serde_json::json!(1)
@@ -695,7 +796,7 @@ pub(crate) mod tests {
             execute_component(
                 &wat::parse_str(guest).unwrap(),
                 "1",
-                None,
+                Granted::default(),
                 &LIMITS,
                 granted_imports,
             )
@@ -704,6 +805,50 @@ pub(crate) mod tests {
         let page = 64 * 1024;
         assert_eq!(growing((LIMITS.memory_bytes / page) as u32).unwrap(), 1);
         assert!(growing(1).is_err());
+    }
+
+    #[test]
+    fn a_declared_sandbox_is_bounded_by_its_memory_and_time_and_not_by_work() {
+        let declared = |sandbox: Value| {
+            Limits::declared(&serde_json::from_value::<PluginSandbox>(sandbox).unwrap())
+        };
+        // What is not declared stays as every other plugin has it.
+        let unsaid = declared(serde_json::json!({}));
+        assert_eq!(
+            (unsaid.memory_bytes, unsaid.time),
+            (LIMITS.memory_bytes, LIMITS.time)
+        );
+
+        // Work that the budget of the others ends at once runs until the declared time.
+        let looping = wat::parse_str(ECHO.replace(LOOPING.0, LOOPING.1)).unwrap();
+        let a_second = declared(serde_json::json!({"limits": {"seconds": 1}}));
+        let started = Instant::now();
+        let stopped = execute_component(
+            &looping,
+            "null",
+            Granted::default(),
+            &a_second,
+            granted_imports,
+        )
+        .unwrap_err();
+        assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
+        assert!(started.elapsed() >= Duration::from_secs(1));
+
+        // The guest stops itself unless the growth was refused: 300 pages are more than the
+        // 16 MiB of the others and less than the 32 declared.
+        let grows = ECHO.replace(
+            "(i32.store (i32.const 0) (local.get $ptr))",
+            "(if (i32.ne (memory.grow (i32.const 300)) (i32.const -1)) (then unreachable))
+             (i32.store (i32.const 0) (local.get $ptr))",
+        );
+        let grows = wat::parse_str(grows).unwrap();
+        let refused = |limits: &Limits| {
+            execute_component(&grows, "1", Granted::default(), limits, granted_imports).is_ok()
+        };
+        assert!(refused(&LIMITS));
+        assert!(!refused(&declared(
+            serde_json::json!({"limits": {"memoryMiB": 32}})
+        )));
     }
 
     /// Stands in for an import that takes the app a while, such as a request.
@@ -736,7 +881,11 @@ pub(crate) mod tests {
     ) -> (Result<Value, Stopped>, Duration) {
         let binary = wat::parse_str(READ_CONTEXT.replace(READS, guest)).unwrap();
         let started = Instant::now();
-        let result = execute_component(&binary, "null", Some(""), &timed(limit), imports);
+        let granted = Granted {
+            context: Some(String::new()),
+            ..Granted::default()
+        };
+        let result = execute_component(&binary, "null", granted, &timed(limit), imports);
         (result.map(|answer| answer.value), started.elapsed())
     }
 
