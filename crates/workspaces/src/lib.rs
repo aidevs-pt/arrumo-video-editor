@@ -9,6 +9,7 @@ mod agent_connect;
 mod app_presence;
 mod command_files;
 pub mod identity;
+mod inline_schema;
 mod lease_keeper;
 mod parallel_render;
 mod quiet_process;

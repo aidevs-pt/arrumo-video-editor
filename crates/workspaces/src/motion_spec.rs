@@ -282,7 +282,7 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
     let asset = if assets.is_empty() {
         json!({"type": "null"})
     } else {
-        json!({"anyOf": [{"type": "null"}, {"enum": assets}]})
+        json!({"anyOf": [{"type": "null"}, crate::inline_schema::checked(&assets)]})
     };
     let mut layer = json!({
         "type": "object",
@@ -390,7 +390,7 @@ pub(crate) fn spec_schema_with_media(images: &[i64], clips: &[i64], sounds: &[i6
     }
     if !sounds.is_empty() {
         layer["properties"]["soundAssetId"] =
-            json!({"anyOf": [{"type": "null"}, {"enum": sounds}]});
+            json!({"anyOf": [{"type": "null"}, crate::inline_schema::checked(sounds)]});
         if let Some(required) = layer["required"].as_array_mut() {
             required.push(json!("soundAssetId"));
         }

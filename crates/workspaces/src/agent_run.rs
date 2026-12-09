@@ -211,7 +211,9 @@ pub(crate) fn run_structured_session(
     let executable = find_agent_cli(plugin).ok_or(AgentRunError::Unavailable)?;
     let failed = |reason| AgentRunError::Failed(reason);
     let directory = tempfile::tempdir().map_err(broke("Could not prepare the agent run"))?;
-    let schema_text = without_repeated_choices(schema.clone()).to_string();
+    let (schema, checked_lists) =
+        crate::inline_schema::unmarked(without_repeated_choices(schema.clone()));
+    let schema_text = schema.to_string();
     let schema_path = directory.path().join("schema.json");
     let output_path = directory.path().join("answer.json");
     fs::write(&schema_path, &schema_text).map_err(broke("Could not prepare the agent run"))?;
@@ -220,15 +222,28 @@ pub(crate) fn run_structured_session(
         keep,
         session: resumed.as_deref(),
     };
-    let mut args = expand_args(
-        run,
-        &places,
-        settings,
-        images,
-        &schema_text,
-        &schema_path,
-        &output_path,
-    );
+    let expand = |schema: &str| {
+        expand_args(
+            run,
+            &places,
+            settings,
+            images,
+            schema,
+            &schema_path,
+            &output_path,
+        )
+    };
+    let later: &[String] = match (&run.image_input, images.is_empty()) {
+        (Some(input), false) => &input.args,
+        _ => &[],
+    };
+    let inline = template.iter().filter(|arg| *arg == "{schema}").count();
+    let mut args = if inline == 0 {
+        expand(&schema_text)
+    } else {
+        args_with_schema(expand, later, inline, &schema, &checked_lists)
+            .ok_or(failed(crate::inline_schema::TOO_LONG))?
+    };
     let stdin = match (&run.image_input, images.is_empty()) {
         (Some(input), false) => {
             args.extend(input.args.iter().map(std::ffi::OsString::from));
@@ -694,6 +709,25 @@ fn expand_args(
         .collect()
 }
 
+/// What `expand` makes of the schema as text, cut to what the command line takes beside the
+/// other arguments and the `later` ones. The schema is given in `uses` of the arguments. `None`
+/// when it cannot fit.
+fn args_with_schema(
+    expand: impl Fn(&str) -> Vec<std::ffi::OsString>,
+    later: &[String],
+    uses: usize,
+    schema: &Value,
+    checked_lists: &[String],
+) -> Option<Vec<std::ffi::OsString>> {
+    let others: Vec<String> = expand("")
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let others = others.iter().chain(later).map(String::as_str);
+    let room = crate::inline_schema::room_beside(others) / uses.max(1);
+    crate::inline_schema::fitting(schema, checked_lists, room).map(|schema| expand(&schema))
+}
+
 fn last_line(bytes: &[u8]) -> &[u8] {
     bytes
         .split(|byte| *byte == b'\n')
@@ -1035,6 +1069,52 @@ mod tests {
             serde_json::json!({"a": 1})
         );
         assert!(extract_answer(&file, b"not json").is_err());
+    }
+
+    #[test]
+    fn a_schema_given_as_an_argument_is_cut_to_what_the_command_line_takes() {
+        let expand = |schema: &str| -> Vec<std::ffi::OsString> {
+            vec!["--json-schema".into(), schema.into(), "--print".into()]
+        };
+        let later = ["--input-format".to_string(), "stream-json".to_string()];
+        let others = [
+            "--json-schema",
+            "",
+            "--print",
+            "--input-format",
+            "stream-json",
+        ];
+        let room = crate::inline_schema::room_beside(others);
+        // More ids than any system takes on a command line.
+        let ids: Vec<i64> = (1_000_000..1_040_000).collect();
+        let (schema, lists) = crate::inline_schema::unmarked(serde_json::json!({
+            "type": "object",
+            "properties": {
+                "assetId": crate::inline_schema::checked(&ids),
+                "kind": {"enum": ["clip", "image"]},
+            },
+        }));
+        assert!(schema.to_string().len() > 300_000);
+
+        let args = super::args_with_schema(expand, &later, 1, &schema, &lists).unwrap();
+        let given = args[1].to_str().unwrap();
+        assert!(crate::inline_schema::on_windows_line(given) <= room);
+        assert_eq!(
+            serde_json::from_str::<Value>(given).unwrap(),
+            serde_json::json!({
+                "type": "object",
+                "properties": {"assetId": {"type": "integer"}, "kind": {"enum": ["clip", "image"]}},
+            })
+        );
+        assert_eq!(args[0], "--json-schema");
+        assert_eq!(args[2], "--print");
+
+        // A list its step doesn't check is never left out, so this one cannot be given.
+        let unchecked = serde_json::json!({"properties": {"clipId": {"enum": ids}}});
+        assert_eq!(
+            super::args_with_schema(expand, &later, 1, &unchecked, &[]),
+            None
+        );
     }
 
     #[test]

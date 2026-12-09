@@ -110,7 +110,7 @@ enum Provided {
 
 /// The answer schema wrapped so the agent can either answer or ask for material, and, when there
 /// are `videos` to look at, for frame strips of them.
-fn exploring_schema(
+pub(crate) fn exploring_schema(
     schema: &Value,
     ids: &[String],
     videos: &[String],
@@ -119,7 +119,9 @@ fn exploring_schema(
     let needs = if ids.is_empty() {
         json!({"type": "array", "maxItems": 0, "items": {"type": "string"}})
     } else {
-        json!({"type": "array", "maxItems": MAX_ASKED, "items": {"type": "string", "enum": ids}})
+        let mut items = crate::inline_schema::checked(ids);
+        items["type"] = json!("string");
+        json!({"type": "array", "maxItems": MAX_ASKED, "items": items})
     };
     let mut wrapped = json!({
         "type": "object",
@@ -139,7 +141,7 @@ fn exploring_schema(
                 "additionalProperties": false,
                 "required": ["video", "start", "end", "count"],
                 "properties": {
-                    "video": {"enum": videos},
+                    "video": crate::inline_schema::checked(videos),
                     "start": {"type": "number", "minimum": 0},
                     "end": {"type": "number", "minimum": 0},
                     "count": {"type": "integer", "minimum": STRIP_FRAMES.0, "maximum": STRIP_FRAMES.1}
@@ -159,7 +161,7 @@ fn exploring_schema(
                 "additionalProperties": false,
                 "required": ["video", "about", "start", "end"],
                 "properties": {
-                    "video": {"enum": questionable},
+                    "video": crate::inline_schema::checked(questionable),
                     "about": {"enum": QUESTIONS.map(|(name, _)| name)},
                     "start": {"type": "number", "minimum": 0},
                     "end": {"type": "number", "minimum": 0}
