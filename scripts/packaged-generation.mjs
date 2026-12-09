@@ -63,8 +63,8 @@ function run(args, input) {
   return done;
 }
 
-/** One tool call over MCP; its structured result. */
-function call(tool, args) {
+/** One tool call over MCP: its structured result, or the reason it failed. */
+function ask(tool, args) {
   const messages = [
     { jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "packaged-check", version: "1" } } },
     { jsonrpc: "2.0", method: "notifications/initialized" },
@@ -81,9 +81,19 @@ function call(tool, args) {
       }
     })
     .find((message) => message.id === 1);
-  if (!answer) fail(`${tool} gave no answer: ${done.stderr}`);
-  if (answer.error || answer.result.isError) fail(`${tool} failed: ${answer.result?.content?.[0]?.text ?? JSON.stringify(answer)}`);
-  return answer.result.structuredContent;
+  if (!answer) return { failure: `${tool} gave no answer: ${done.stderr}` };
+  if (answer.error || answer.result.isError) return { failure: `${tool} failed: ${answer.result?.content?.[0]?.text ?? JSON.stringify(answer)}` };
+  return { result: answer.result.structuredContent };
+}
+
+/** A tool call that must succeed. When a step of the video fails, the run's activity says why. */
+let failedRun;
+function call(tool, args) {
+  const { result, failure } = ask(tool, args);
+  if (!failure) return result;
+  const events = failedRun ? (ask("get_generation_activity", failedRun).result?.events ?? []) : [];
+  const reasons = events.filter((event) => event.detail).slice(-4).map((event) => `  ${event.stage ?? "run"}: ${event.detail}`);
+  fail([failure, ...(reasons.length ? ["The run's last activity:", ...reasons] : [])].join("\n"));
 }
 
 const workspaceId = 1;
@@ -99,6 +109,7 @@ if (made.status !== 0) fail(`The packaged FFmpeg couldn't make the test clip: ${
 const source = call("import_workspace_asset", { workspaceId, source: clip }).asset.id;
 const draft = call("create_video_draft", { workspaceId, settings: { title: "Short", intent: "A short clip about a test pattern.", source_ids: [source] } }).draft.id;
 const runId = call("enqueue_video_draft", { workspaceId, draftId: draft, requestKey: "short", options: {} }).run.id;
+failedRun = { workspaceId, runId };
 const step = (tool) => call(tool, { workspaceId, runId });
 function approve(stage) {
   const progress = step("get_production_progress").progress;
