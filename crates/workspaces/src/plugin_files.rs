@@ -82,9 +82,6 @@ impl Scratch {
     }
 }
 
-/// How long emptying a folder may take before it is left for the next call.
-const EMPTYING: Duration = Duration::from_secs(30);
-
 /// Removes everything in a folder, whatever a backend left there, and nothing outside it.
 ///
 /// A backend can nest folders deeper than a path can name or than the app has open files for,
@@ -99,6 +96,9 @@ fn remove_contents(folder: &Path) -> io::Result<()> {
         fs::{AtFlags, CWD, Dir, Mode, OFlags, openat, renameat, unlinkat},
     };
     use std::ffi::CString;
+
+    /// How long emptying may take before the folder is left for the next call.
+    const EMPTYING: Duration = Duration::from_secs(30);
 
     fn names(folder: &OwnedFd) -> io::Result<Vec<CString>> {
         let mut names = Vec::new();
