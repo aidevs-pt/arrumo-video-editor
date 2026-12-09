@@ -2117,7 +2117,12 @@
       "plugin_activation_failed": "O Arrumo não conseguiu guardar a alteração. Tenta novamente."
     },
     "refusedOk": "OK",
-    "activity": {
+"sandbox": {
+      "title": "O que o código pode usar",
+      "limits": "Até {memory} MB de memória e {seconds} segundos por chamada.",
+      "store": "Guarda dados próprios no Arrumo, até 1 MB por espaço de trabalho."
+    },
+        "activity": {
       "tab": "Atividade",
       "hint": "Cada vez que o código deste plugin é executado, o Arrumo regista que foi executado e como terminou. Nunca guarda o que o plugin recebeu nem o que respondeu. São mostradas as 50 mais recentes.",
       "empty": "O código deste plugin ainda não foi executado.",

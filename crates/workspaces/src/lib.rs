@@ -118,6 +118,7 @@ mod plugin_registry;
 mod plugin_runtime;
 mod plugin_schema;
 mod plugin_settings;
+mod plugin_store;
 mod plugin_surfaces;
 mod plugin_text;
 mod plugin_tour;
@@ -421,6 +422,7 @@ impl WorkspaceStore {
             include_str!("../migrations/079-media-order-limits-no-ceiling.sql"),
             include_str!("../migrations/080-media-requests.sql"),
             include_str!("../migrations/081-plugin-activity.sql"),
+            include_str!("../migrations/082-plugin-store.sql"),
         ];
         // Every worker opens its own connection, so an up-to-date database is opened without
         // waiting for the write lock; the version is read again under the lock before migrating.
