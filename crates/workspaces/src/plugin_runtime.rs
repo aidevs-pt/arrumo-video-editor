@@ -11,7 +11,10 @@ use wasmtime::{
     component::{Component, Linker},
 };
 
-use crate::{PluginActionScope, WorkspaceStore, because, because_copied};
+use crate::{
+    PluginActionScope, WorkspaceStore, because, because_copied,
+    plugin_activity::{CallOutcome, PluginCall},
+};
 
 const MAX_COMPONENT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_PLUGIN_IO_BYTES: usize = 64 * 1024;
@@ -66,6 +69,7 @@ impl WorkspaceStore {
         }
         let package =
             self.resolve_plugin_package(plugin_id, action.and_then(|(_, digest)| digest))?;
+        let package_sha256 = package.sha256;
         let manifest = package.manifest;
         let input = if let Some((action_id, _)) = action {
             let action = manifest
@@ -133,13 +137,63 @@ impl WorkspaceStore {
             .take(MAX_COMPONENT_BYTES + 1)
             .read_to_end(&mut component)
             .map_err(because("Could not read plugin backend component"))?;
-        execute_component(
+        let started = Instant::now();
+        let ended = execute_component(
             &component,
             &input,
             context.as_deref(),
             &LIMITS,
             granted_imports,
-        )
+        );
+        self.record_plugin_call(&PluginCall {
+            plugin_id,
+            package_sha256: &package_sha256,
+            workspace_id,
+            action_id: action.map(|(id, _)| id),
+            outcome: match &ended {
+                Ok(_) => CallOutcome::Answered,
+                Err(stopped) => stopped.outcome,
+            },
+            took: started.elapsed(),
+            input_bytes: input.len(),
+            output_bytes: ended.as_ref().ok().map(|answer| answer.bytes),
+        });
+        Ok(ended?.value)
+    }
+}
+
+/// What a guest answered, and how long the answer was as it wrote it.
+#[derive(Debug)]
+struct Answer {
+    value: Value,
+    bytes: usize,
+}
+
+/// A call that gave no answer.
+#[derive(Debug)]
+struct Stopped {
+    outcome: CallOutcome,
+    error: io::Error,
+}
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, text: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(text)
+    }
+}
+
+impl From<io::Error> for Stopped {
+    fn from(error: io::Error) -> Self {
+        Self {
+            outcome: CallOutcome::Failed,
+            error,
+        }
+    }
+}
+
+impl From<Stopped> for io::Error {
+    fn from(stopped: Stopped) -> Self {
+        stopped.error
     }
 }
 
@@ -194,11 +248,9 @@ fn execute_component(
     context: Option<&str>,
     limits: &Limits,
     imports: Imports,
-) -> io::Result<Value> {
+) -> Result<Answer, Stopped> {
     if binary.len() as u64 > MAX_COMPONENT_BYTES || input.len() > MAX_PLUGIN_IO_BYTES {
-        return Err(io::Error::other(
-            "Plugin component or input exceeds the size limit",
-        ));
+        return Err(io::Error::other("Plugin component or input exceeds the size limit").into());
     }
     let Runtime { engine, clock } = runtime()?;
     let component = Component::from_binary(engine, binary)
@@ -252,16 +304,29 @@ fn execute_component(
             "Plugin does not implement the backend invocation contract",
         ))?;
     let (output,) = invoke.call(&mut store, (input,)).map_err(|error| {
-        let message = match error.downcast_ref::<Trap>() {
-            Some(Trap::Interrupt) => "Plugin ran longer than its time limit",
-            _ => "Plugin execution failed or exceeded its resource budget",
+        const BUDGET: &str = "Plugin execution failed or exceeded its resource budget";
+        let (outcome, message) = match error.downcast_ref::<Trap>() {
+            Some(Trap::Interrupt) => (
+                CallOutcome::OutOfTime,
+                "Plugin ran longer than its time limit",
+            ),
+            Some(Trap::OutOfFuel) => (CallOutcome::OutOfWork, BUDGET),
+            _ => (CallOutcome::Failed, BUDGET),
         };
-        because(message)(error)
+        Stopped {
+            outcome,
+            error: because(message)(error),
+        }
     })?;
     if output.len() > MAX_PLUGIN_IO_BYTES {
-        return Err(io::Error::other("Plugin output exceeds the size limit"));
+        return Err(io::Error::other("Plugin output exceeds the size limit").into());
     }
-    serde_json::from_str(&output).map_err(because("Plugin output is not valid JSON"))
+    let value =
+        serde_json::from_str(&output).map_err(because("Plugin output is not valid JSON"))?;
+    Ok(Answer {
+        value,
+        bytes: output.len(),
+    })
 }
 
 struct Runtime {
@@ -485,7 +550,8 @@ pub(crate) mod tests {
                 &LIMITS,
                 granted_imports
             )
-            .unwrap(),
+            .unwrap()
+            .value,
             serde_json::json!({"hello": "world"})
         );
         assert!(
@@ -558,12 +624,10 @@ pub(crate) mod tests {
         );
         let looping = ECHO.replace("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
         let binary = wat::parse_str(looping).unwrap();
-        assert!(
-            execute_component(&binary, "null", None, &LIMITS, granted_imports)
-                .unwrap_err()
-                .to_string()
-                .contains("resource budget")
-        );
+        let stopped =
+            execute_component(&binary, "null", None, &LIMITS, granted_imports).unwrap_err();
+        assert_eq!(stopped.outcome, CallOutcome::OutOfWork);
+        assert!(stopped.to_string().contains("resource budget"));
     }
 
     const LOOPING: (&str, &str) = ("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
@@ -581,6 +645,7 @@ pub(crate) mod tests {
         let started = std::time::Instant::now();
         let error =
             execute_component(binary, "null", None, &timed(time), granted_imports).unwrap_err();
+        assert_eq!(error.outcome, CallOutcome::OutOfTime);
         assert!(error.to_string().contains("time limit"), "{error}");
         started.elapsed()
     }
@@ -595,7 +660,9 @@ pub(crate) mod tests {
         // The guest is free to start again afterwards.
         let echo = wat::parse_str(ECHO).unwrap();
         assert_eq!(
-            execute_component(&echo, "1", None, &LIMITS, granted_imports).unwrap(),
+            execute_component(&echo, "1", None, &LIMITS, granted_imports)
+                .unwrap()
+                .value,
             serde_json::json!(1)
         );
     }
@@ -632,6 +699,7 @@ pub(crate) mod tests {
                 &LIMITS,
                 granted_imports,
             )
+            .map(|answer| answer.value)
         };
         let page = 64 * 1024;
         assert_eq!(growing((LIMITS.memory_bytes / page) as u32).unwrap(), 1);
@@ -661,11 +729,15 @@ pub(crate) mod tests {
     const WAIT: Duration = Duration::from_millis(500);
     const READS: &str = "i32.const 0 call $read i32.const 0))";
 
-    fn reading(guest: &str, limit: Duration, imports: Imports) -> (io::Result<Value>, Duration) {
+    fn reading(
+        guest: &str,
+        limit: Duration,
+        imports: Imports,
+    ) -> (Result<Value, Stopped>, Duration) {
         let binary = wat::parse_str(READ_CONTEXT.replace(READS, guest)).unwrap();
         let started = Instant::now();
         let result = execute_component(&binary, "null", Some(""), &timed(limit), imports);
-        (result, started.elapsed())
+        (result.map(|answer| answer.value), started.elapsed())
     }
 
     #[test]

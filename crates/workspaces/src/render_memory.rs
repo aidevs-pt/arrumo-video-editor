@@ -345,7 +345,7 @@ mod tests {
             store
                 .0
                 .execute_batch(&format!(
-                    "DROP TABLE render_settings; DROP TABLE media_requests;
+                    "DROP TABLE render_settings; DROP TABLE media_requests; DROP TABLE plugin_activity;
                      {}
                      INSERT INTO render_settings (id, memory, out_of_memory_at) VALUES (1, 'fast', 9);",
                     include_str!("../migrations/077-render-settings.sql")

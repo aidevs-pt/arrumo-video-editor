@@ -140,6 +140,7 @@ const COMMANDS: &[&str] = &[
     "motion-versions",
     "plugin-action-job",
     "plugin-actions",
+    "plugin-activity",
     "plugin-catalog",
     "plugin-context-grant",
     "plugin-credential-status",
@@ -501,6 +502,11 @@ fn run() -> Result<(), Box<dyn Error>> {
             let job =
                 WorkspaceStore::open(Path::new(database))?.queue_plugin_action_job(&request)?;
             println!("{}", serde_json::to_string(&job)?);
+        }
+        [database, command, plugin @ ..] if command == "plugin-activity" && plugin.len() <= 1 => {
+            let plugin = plugin.first().map(|id| utf8(id)).transpose()?;
+            let entries = WorkspaceStore::open(Path::new(database))?.plugin_activity(plugin)?;
+            println!("{}", serde_json::to_string(&entries)?);
         }
         [database, command, scope] if command == "list-plugin-action-jobs" => {
             let jobs = WorkspaceStore::open(Path::new(database))?
@@ -2278,7 +2284,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "plugin-credential-status | set-plugin-credential | clear-plugin-credential <plugin-id> <app|workspace-id> <setting-id> | ",
                 "provider-preferences <capability> <app|workspace-id> | set-provider-preferences <capability> <app|workspace-id> <order-json> | clear-provider-preferences <capability> <app|workspace-id> | ",
                 "transcribe-wav <workspace-id> [plugin-id] <audio.wav> | speech-provider-status <workspace-id> <plugin-id> | synthesize-speech <workspace-id> <plugin-id> <voice-id> <new-audio-file> (text on stdin) | ",
-                "a2a <port> (bearer token on stdin) | mcp | plugin-actions | watch-plugin-action-queue | queue-plugin-action-job (JSON on stdin) | list-plugin-action-jobs <app|workspace-id> | plugin-action-job <app|workspace-id> <job-id> | process-plugin-action-job <app|workspace-id> <job-id> | invoke-plugin-action <plugin-id> <action-id> <app|workspace-id> (JSON on stdin) | ",
+                "a2a <port> (bearer token on stdin) | mcp | plugin-actions | plugin-activity [plugin-id] | watch-plugin-action-queue | queue-plugin-action-job (JSON on stdin) | list-plugin-action-jobs <app|workspace-id> | plugin-action-job <app|workspace-id> <job-id> | process-plugin-action-job <app|workspace-id> <job-id> | invoke-plugin-action <plugin-id> <action-id> <app|workspace-id> (JSON on stdin) | ",
                 "invoke-plugin <plugin-id> [workspace-id] (JSON on stdin) | plugin-context-grant <plugin-id> <workspace-id> | grant-plugin-context <plugin-id> <workspace-id> | revoke-plugin-context <plugin-id> <workspace-id> | ",
                 "agent-plugins | agent-login-status <plugin-id> | agent-setups | set-up-agent <plugin-id> [--replace] | keep-agents-set-up [left-alone-plugin-id...] | remove-agent-setup <plugin-id> | ",
                 "agent-settings <app|workspace-id> | set-agent-provider <app|workspace-id> <plugin-id|unset> | ",

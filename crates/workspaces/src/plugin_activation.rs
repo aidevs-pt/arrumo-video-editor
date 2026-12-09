@@ -259,7 +259,7 @@ mod tests {
                      DROP TRIGGER generation_activity_transition;
                      ALTER TABLE generation_activity DROP COLUMN stage;
                      ALTER TABLE agent_logs DROP COLUMN round; ALTER TABLE agent_sessions DROP COLUMN round;
-                     DROP TABLE media_requests;
+                     DROP TABLE media_requests; DROP TABLE plugin_activity;
                      PRAGMA user_version = 63;",
                 )
                 .unwrap();
