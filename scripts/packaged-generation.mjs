@@ -93,7 +93,11 @@ function call(tool, args) {
   if (!failure) return result;
   const events = failedRun ? (ask("get_generation_activity", failedRun).result?.events ?? []) : [];
   const reasons = events.filter((event) => event.detail).slice(-4).map((event) => `  ${event.stage ?? "run"}: ${event.detail}`);
-  fail([failure, ...(reasons.length ? ["The run's last activity:", ...reasons] : [])].join("\n"));
+  // What the agent's program printed, when the step failed in it.
+  const newest = failedRun ? ask("list_agent_logs", failedRun).result?.logs?.[0] : undefined;
+  const log = newest ? ask("get_agent_log", { workspaceId: failedRun.workspaceId, logId: newest.id }).result?.log : undefined;
+  const printed = log ? [`The agent's program ended with ${log.exitCode}:`, `  ${String(log.errors ?? "").trim().slice(-1500) || "(it printed no error)"}`] : [];
+  fail([failure, ...(reasons.length ? ["The run's last activity:", ...reasons] : []), ...printed].join("\n"));
 }
 
 const workspaceId = 1;
