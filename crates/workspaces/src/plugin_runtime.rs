@@ -1,11 +1,13 @@
 use std::{
     io::{self, Cursor, Read},
-    sync::OnceLock,
+    sync::{Condvar, Mutex, OnceLock, PoisonError},
+    thread,
+    time::Duration,
 };
 
 use serde_json::Value;
 use wasmtime::{
-    Config, Engine, Store, StoreLimits, StoreLimitsBuilder,
+    Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap,
     component::{Component, Linker},
 };
 
@@ -13,7 +15,22 @@ use crate::{PluginActionScope, WorkspaceStore, because, because_copied};
 
 const MAX_COMPONENT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_PLUGIN_IO_BYTES: usize = 64 * 1024;
-const GUEST_FUEL: u64 = 5_000_000;
+
+/// What one call of a plugin's backend may use.
+struct Limits {
+    memory_bytes: usize,
+    /// Work, counted the same on every computer.
+    fuel: u64,
+    /// Time on the clock, for what fuel does not count.
+    time: Duration,
+}
+
+/// Every plugin gets these.
+const LIMITS: Limits = Limits {
+    memory_bytes: 16 * 1024 * 1024,
+    fuel: 5_000_000,
+    time: Duration::from_secs(5),
+};
 
 impl WorkspaceStore {
     pub fn invoke_plugin_component(&self, plugin_id: &str, input: &Value) -> io::Result<Value> {
@@ -115,7 +132,7 @@ impl WorkspaceStore {
             .take(MAX_COMPONENT_BYTES + 1)
             .read_to_end(&mut component)
             .map_err(because("Could not read plugin backend component"))?;
-        execute_component(&component, &input, context.as_deref())
+        execute_component(&component, &input, context.as_deref(), &LIMITS)
     }
 }
 
@@ -124,17 +141,22 @@ struct GuestState {
     context: Option<String>,
 }
 
-fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::Result<Value> {
+fn execute_component(
+    binary: &[u8],
+    input: &str,
+    context: Option<&str>,
+    limits: &Limits,
+) -> io::Result<Value> {
     if binary.len() as u64 > MAX_COMPONENT_BYTES || input.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other(
             "Plugin component or input exceeds the size limit",
         ));
     }
-    let engine = runtime_engine()?;
+    let Runtime { engine, clock } = runtime()?;
     let component = Component::from_binary(engine, binary)
         .map_err(because("Invalid plugin WebAssembly component"))?;
-    let limits = StoreLimitsBuilder::new()
-        .memory_size(16 * 1024 * 1024)
+    let store_limits = StoreLimitsBuilder::new()
+        .memory_size(limits.memory_bytes)
         .table_elements(4096)
         .instances(16)
         .memories(1)
@@ -143,14 +165,17 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
     let mut store = Store::new(
         engine,
         GuestState {
-            limits,
+            limits: store_limits,
             context: context.map(str::to_owned),
         },
     );
     store.limiter(|state| &mut state.limits);
     store
-        .set_fuel(GUEST_FUEL)
+        .set_fuel(limits.fuel)
         .map_err(because("Could not enforce plugin execution budget"))?;
+    // A store's deadline has passed until one is set, so the guest could not start without this.
+    let _running = clock.run();
+    store.set_epoch_deadline(Clock::ticks(limits.time));
     let mut linker = Linker::<GuestState>::new(engine);
     if context.is_some() {
         linker
@@ -171,26 +196,98 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
         .map_err(because(
             "Plugin does not implement the backend invocation contract",
         ))?;
-    let (output,) = invoke.call(&mut store, (input,)).map_err(because(
-        "Plugin execution failed or exceeded its resource budget",
-    ))?;
+    let (output,) = invoke.call(&mut store, (input,)).map_err(|error| {
+        let message = match error.downcast_ref::<Trap>() {
+            Some(Trap::Interrupt) => "Plugin ran longer than its time limit",
+            _ => "Plugin execution failed or exceeded its resource budget",
+        };
+        because(message)(error)
+    })?;
     if output.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin output exceeds the size limit"));
     }
     serde_json::from_str(&output).map_err(because("Plugin output is not valid JSON"))
 }
 
-fn runtime_engine() -> io::Result<&'static Engine> {
-    static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
-    ENGINE
+struct Runtime {
+    engine: Engine,
+    clock: &'static Clock,
+}
+
+fn runtime() -> io::Result<&'static Runtime> {
+    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+    RUNTIME
         .get_or_init(|| {
             let mut config = Config::new();
             config.consume_fuel(true);
+            config.epoch_interruption(true);
             config.max_wasm_stack(512 * 1024);
-            Engine::new(&config).map_err(|error| format!("{error:#}"))
+            let engine = Engine::new(&config).map_err(|error| format!("{error:#}"))?;
+            let clock = Clock::start(engine.clone()).map_err(|error| error.to_string())?;
+            Ok(Runtime { engine, clock })
         })
         .as_ref()
         .map_err(|cause| because("Could not initialize plugin runtime")(cause.clone()))
+}
+
+/// Turns the engine's epochs into time: its thread advances the epoch every [`Clock::TICK`]
+/// while a plugin runs, and sleeps while none does.
+struct Clock {
+    running: Mutex<usize>,
+    started: Condvar,
+}
+
+impl Clock {
+    const TICK: Duration = Duration::from_millis(50);
+
+    fn start(engine: Engine) -> io::Result<&'static Self> {
+        static CLOCK: Clock = Clock {
+            running: Mutex::new(0),
+            started: Condvar::new(),
+        };
+        thread::Builder::new()
+            .name("arrumo-plugin-clock".into())
+            .spawn(move || {
+                loop {
+                    let mut running = CLOCK.count();
+                    while *running == 0 {
+                        running = CLOCK
+                            .started
+                            .wait(running)
+                            .unwrap_or_else(PoisonError::into_inner);
+                    }
+                    drop(running);
+                    thread::sleep(Self::TICK);
+                    engine.increment_epoch();
+                }
+            })?;
+        Ok(&CLOCK)
+    }
+
+    fn count(&self) -> std::sync::MutexGuard<'_, usize> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps the clock ticking until the returned value is dropped.
+    fn run(&'static self) -> Running {
+        *self.count() += 1;
+        self.started.notify_one();
+        Running(self)
+    }
+
+    /// The epochs a call gets. Another call may have the clock mid-tick, so the first tick can
+    /// come at once; the extra one keeps a call from ending before its time.
+    fn ticks(time: Duration) -> u64 {
+        time.as_millis().div_ceil(Self::TICK.as_millis()) as u64 + 1
+    }
+}
+
+struct Running(&'static Clock);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        *self.0.count() -= 1;
+    }
 }
 
 #[cfg(test)]
@@ -327,11 +424,14 @@ pub(crate) mod tests {
     fn executes_component_with_bounded_json() {
         let binary = wat::parse_str(ECHO).unwrap();
         assert_eq!(
-            execute_component(&binary, r#"{"hello":"world"}"#, None).unwrap(),
+            execute_component(&binary, r#"{"hello":"world"}"#, None, &LIMITS).unwrap(),
             serde_json::json!({"hello": "world"})
         );
-        assert!(execute_component(&binary, &"0".repeat(MAX_PLUGIN_IO_BYTES + 1), None).is_err());
-        assert!(execute_component(&binary, "invalid", None).is_err());
+        assert!(
+            execute_component(&binary, &"0".repeat(MAX_PLUGIN_IO_BYTES + 1), None, &LIMITS)
+                .is_err()
+        );
+        assert!(execute_component(&binary, "invalid", None, &LIMITS).is_err());
     }
 
     #[test]
@@ -384,7 +484,7 @@ pub(crate) mod tests {
         let imports = ECHO.replace("(component", "(component (import \"host-read\" (func))");
         let binary = wat::parse_str(imports).unwrap();
         assert!(
-            execute_component(&binary, "null", None)
+            execute_component(&binary, "null", None, &LIMITS)
                 .unwrap_err()
                 .to_string()
                 .contains("isolated runtime")
@@ -392,10 +492,75 @@ pub(crate) mod tests {
         let looping = ECHO.replace("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
         let binary = wat::parse_str(looping).unwrap();
         assert!(
-            execute_component(&binary, "null", None)
+            execute_component(&binary, "null", None, &LIMITS)
                 .unwrap_err()
                 .to_string()
                 .contains("resource budget")
         );
+    }
+
+    const LOOPING: (&str, &str) = ("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
+
+    /// Fuel that never runs out, so only the clock can stop the guest.
+    fn timed(time: Duration) -> Limits {
+        Limits {
+            fuel: u64::MAX,
+            time,
+            ..LIMITS
+        }
+    }
+
+    fn stopped_after(binary: &[u8], time: Duration) -> Duration {
+        let started = std::time::Instant::now();
+        let error = execute_component(binary, "null", None, &timed(time)).unwrap_err();
+        assert!(error.to_string().contains("time limit"), "{error}");
+        started.elapsed()
+    }
+
+    #[test]
+    fn stops_work_that_outlasts_its_time() {
+        let binary = wat::parse_str(ECHO.replace(LOOPING.0, LOOPING.1)).unwrap();
+        let limit = Duration::from_millis(200);
+        let took = stopped_after(&binary, limit);
+        assert!(took >= limit, "stopped after {took:?}");
+        assert!(took < Duration::from_secs(4), "stopped after {took:?}");
+        // The guest is free to start again afterwards.
+        let echo = wat::parse_str(ECHO).unwrap();
+        assert_eq!(
+            execute_component(&echo, "1", None, &LIMITS).unwrap(),
+            serde_json::json!(1)
+        );
+    }
+
+    #[test]
+    fn a_short_call_does_not_end_a_longer_one_early() {
+        let binary = wat::parse_str(ECHO.replace(LOOPING.0, LOOPING.1)).unwrap();
+        let long = Duration::from_millis(900);
+        thread::scope(|scope| {
+            let longer = scope.spawn(|| stopped_after(&binary, long));
+            for _ in 0..4 {
+                stopped_after(&binary, Duration::from_millis(100));
+            }
+            let took = longer.join().unwrap();
+            assert!(took >= long, "stopped after {took:?}");
+        });
+    }
+
+    #[test]
+    fn refuses_memory_beyond_the_limit() {
+        // The guest stops itself unless the growth was refused.
+        let growing = |pages: u32| {
+            let guest = ECHO.replace(
+                "(i32.store (i32.const 0) (local.get $ptr))",
+                &format!(
+                    "(if (i32.ne (memory.grow (i32.const {pages})) (i32.const -1)) (then unreachable))
+                     (i32.store (i32.const 0) (local.get $ptr))"
+                ),
+            );
+            execute_component(&wat::parse_str(guest).unwrap(), "1", None, &LIMITS)
+        };
+        let page = 64 * 1024;
+        assert_eq!(growing((LIMITS.memory_bytes / page) as u32).unwrap(), 1);
+        assert!(growing(1).is_err());
     }
 }
