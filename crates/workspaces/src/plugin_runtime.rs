@@ -1,11 +1,13 @@
 use std::{
     io::{self, Cursor, Read},
-    sync::OnceLock,
+    sync::{Condvar, Mutex, OnceLock, PoisonError},
+    thread,
+    time::{Duration, Instant},
 };
 
 use serde_json::Value;
 use wasmtime::{
-    Config, Engine, Store, StoreLimits, StoreLimitsBuilder,
+    Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap, UpdateDeadline,
     component::{Component, Linker},
 };
 
@@ -13,7 +15,23 @@ use crate::{PluginActionScope, WorkspaceStore, because, because_copied};
 
 const MAX_COMPONENT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_PLUGIN_IO_BYTES: usize = 64 * 1024;
-const GUEST_FUEL: u64 = 5_000_000;
+
+/// What one call of a plugin's backend may use.
+struct Limits {
+    memory_bytes: usize,
+    /// Work, counted the same on every computer.
+    fuel: u64,
+    /// The guest's own time on the clock, for what fuel does not count. Time it spends waiting
+    /// for the app is not part of it.
+    time: Duration,
+}
+
+/// Every plugin gets these.
+const LIMITS: Limits = Limits {
+    memory_bytes: 16 * 1024 * 1024,
+    fuel: 5_000_000,
+    time: Duration::from_secs(5),
+};
 
 impl WorkspaceStore {
     pub fn invoke_plugin_component(&self, plugin_id: &str, input: &Value) -> io::Result<Value> {
@@ -115,26 +133,78 @@ impl WorkspaceStore {
             .take(MAX_COMPONENT_BYTES + 1)
             .read_to_end(&mut component)
             .map_err(because("Could not read plugin backend component"))?;
-        execute_component(&component, &input, context.as_deref())
+        execute_component(
+            &component,
+            &input,
+            context.as_deref(),
+            &LIMITS,
+            granted_imports,
+        )
     }
 }
 
 struct GuestState {
     limits: StoreLimits,
     context: Option<String>,
+    time: GuestTime,
 }
 
-fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::Result<Value> {
+/// How much of its time a guest has used.
+struct GuestTime {
+    limit: Duration,
+    started: Instant,
+    waited: Duration,
+}
+
+impl GuestTime {
+    fn left(&self) -> Duration {
+        self.limit
+            .saturating_sub(self.started.elapsed().saturating_sub(self.waited))
+    }
+}
+
+/// Runs what an import of the app does for a guest. The time it takes is the app's, so a
+/// request or a render the guest waits for does not use up the guest's own time.
+fn for_the_guest<T>(state: &mut GuestState, work: impl FnOnce(&mut GuestState) -> T) -> T {
+    let began = Instant::now();
+    let result = work(state);
+    state.time.waited += began.elapsed();
+    result
+}
+
+type Imports = fn(&mut Linker<GuestState>) -> wasmtime::Result<()>;
+
+/// What a plugin that was granted the workspace's context may import.
+fn granted_imports(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
+    linker
+        .root()
+        .func_wrap("read-workspace-context", |mut store, (): ()| {
+            for_the_guest(store.data_mut(), |state| {
+                let context = state.context.take().ok_or_else(|| {
+                    wasmtime::Error::msg("Workspace context can be read once per invocation")
+                })?;
+                Ok((context,))
+            })
+        })
+}
+
+fn execute_component(
+    binary: &[u8],
+    input: &str,
+    context: Option<&str>,
+    limits: &Limits,
+    imports: Imports,
+) -> io::Result<Value> {
     if binary.len() as u64 > MAX_COMPONENT_BYTES || input.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other(
             "Plugin component or input exceeds the size limit",
         ));
     }
-    let engine = runtime_engine()?;
+    let Runtime { engine, clock } = runtime()?;
     let component = Component::from_binary(engine, binary)
         .map_err(because("Invalid plugin WebAssembly component"))?;
-    let limits = StoreLimitsBuilder::new()
-        .memory_size(16 * 1024 * 1024)
+    let store_limits = StoreLimitsBuilder::new()
+        .memory_size(limits.memory_bytes)
         .table_elements(4096)
         .instances(16)
         .memories(1)
@@ -143,25 +213,35 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
     let mut store = Store::new(
         engine,
         GuestState {
-            limits,
+            limits: store_limits,
             context: context.map(str::to_owned),
+            time: GuestTime {
+                limit: limits.time,
+                started: Instant::now(),
+                waited: Duration::ZERO,
+            },
         },
     );
     store.limiter(|state| &mut state.limits);
     store
-        .set_fuel(GUEST_FUEL)
+        .set_fuel(limits.fuel)
         .map_err(because("Could not enforce plugin execution budget"))?;
+    // A store's deadline has passed until one is set, so the guest could not start without this.
+    // At each deadline the guest goes on only for the time it has left: a deadline that came
+    // early, or while the guest waited for the app, is moved, and one that came late ends it.
+    let _running = clock.run();
+    store.set_epoch_deadline(Clock::ticks(limits.time));
+    store.epoch_deadline_callback(|store| {
+        let left = store.data().time.left();
+        Ok(if left.is_zero() {
+            UpdateDeadline::Interrupt
+        } else {
+            UpdateDeadline::Continue(Clock::ticks(left))
+        })
+    });
     let mut linker = Linker::<GuestState>::new(engine);
     if context.is_some() {
-        linker
-            .root()
-            .func_wrap("read-workspace-context", |mut store, (): ()| {
-                let context = store.data_mut().context.take().ok_or_else(|| {
-                    wasmtime::Error::msg("Workspace context can be read once per invocation")
-                })?;
-                Ok((context,))
-            })
-            .map_err(because("Could not link the granted plugin API"))?;
+        imports(&mut linker).map_err(because("Could not link the granted plugin API"))?;
     }
     let instance = linker
         .instantiate(&mut store, &component)
@@ -171,26 +251,97 @@ fn execute_component(binary: &[u8], input: &str, context: Option<&str>) -> io::R
         .map_err(because(
             "Plugin does not implement the backend invocation contract",
         ))?;
-    let (output,) = invoke.call(&mut store, (input,)).map_err(because(
-        "Plugin execution failed or exceeded its resource budget",
-    ))?;
+    let (output,) = invoke.call(&mut store, (input,)).map_err(|error| {
+        let message = match error.downcast_ref::<Trap>() {
+            Some(Trap::Interrupt) => "Plugin ran longer than its time limit",
+            _ => "Plugin execution failed or exceeded its resource budget",
+        };
+        because(message)(error)
+    })?;
     if output.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin output exceeds the size limit"));
     }
     serde_json::from_str(&output).map_err(because("Plugin output is not valid JSON"))
 }
 
-fn runtime_engine() -> io::Result<&'static Engine> {
-    static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
-    ENGINE
+struct Runtime {
+    engine: Engine,
+    clock: &'static Clock,
+}
+
+fn runtime() -> io::Result<&'static Runtime> {
+    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+    RUNTIME
         .get_or_init(|| {
             let mut config = Config::new();
             config.consume_fuel(true);
+            config.epoch_interruption(true);
             config.max_wasm_stack(512 * 1024);
-            Engine::new(&config).map_err(|error| format!("{error:#}"))
+            let engine = Engine::new(&config).map_err(|error| format!("{error:#}"))?;
+            let clock = Clock::start(engine.clone()).map_err(|error| error.to_string())?;
+            Ok(Runtime { engine, clock })
         })
         .as_ref()
         .map_err(|cause| because("Could not initialize plugin runtime")(cause.clone()))
+}
+
+/// Turns the engine's epochs into time: its thread advances the epoch every [`Clock::TICK`]
+/// while a plugin runs, and sleeps while none does.
+struct Clock {
+    running: Mutex<usize>,
+    started: Condvar,
+}
+
+impl Clock {
+    const TICK: Duration = Duration::from_millis(50);
+
+    fn start(engine: Engine) -> io::Result<&'static Self> {
+        static CLOCK: Clock = Clock {
+            running: Mutex::new(0),
+            started: Condvar::new(),
+        };
+        thread::Builder::new()
+            .name("arrumo-plugin-clock".into())
+            .spawn(move || {
+                loop {
+                    let mut running = CLOCK.count();
+                    while *running == 0 {
+                        running = CLOCK
+                            .started
+                            .wait(running)
+                            .unwrap_or_else(PoisonError::into_inner);
+                    }
+                    drop(running);
+                    thread::sleep(Self::TICK);
+                    engine.increment_epoch();
+                }
+            })?;
+        Ok(&CLOCK)
+    }
+
+    fn count(&self) -> std::sync::MutexGuard<'_, usize> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps the clock ticking until the returned value is dropped.
+    fn run(&'static self) -> Running {
+        *self.count() += 1;
+        self.started.notify_one();
+        Running(self)
+    }
+
+    /// The epochs until `time` has passed, if every tick came on time.
+    fn ticks(time: Duration) -> u64 {
+        time.as_millis().div_ceil(Self::TICK.as_millis()).max(1) as u64
+    }
+}
+
+struct Running(&'static Clock);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        *self.0.count() -= 1;
+    }
 }
 
 #[cfg(test)]
@@ -327,11 +478,27 @@ pub(crate) mod tests {
     fn executes_component_with_bounded_json() {
         let binary = wat::parse_str(ECHO).unwrap();
         assert_eq!(
-            execute_component(&binary, r#"{"hello":"world"}"#, None).unwrap(),
+            execute_component(
+                &binary,
+                r#"{"hello":"world"}"#,
+                None,
+                &LIMITS,
+                granted_imports
+            )
+            .unwrap(),
             serde_json::json!({"hello": "world"})
         );
-        assert!(execute_component(&binary, &"0".repeat(MAX_PLUGIN_IO_BYTES + 1), None).is_err());
-        assert!(execute_component(&binary, "invalid", None).is_err());
+        assert!(
+            execute_component(
+                &binary,
+                &"0".repeat(MAX_PLUGIN_IO_BYTES + 1),
+                None,
+                &LIMITS,
+                granted_imports
+            )
+            .is_err()
+        );
+        assert!(execute_component(&binary, "invalid", None, &LIMITS, granted_imports).is_err());
     }
 
     #[test]
@@ -384,7 +551,7 @@ pub(crate) mod tests {
         let imports = ECHO.replace("(component", "(component (import \"host-read\" (func))");
         let binary = wat::parse_str(imports).unwrap();
         assert!(
-            execute_component(&binary, "null", None)
+            execute_component(&binary, "null", None, &LIMITS, granted_imports)
                 .unwrap_err()
                 .to_string()
                 .contains("isolated runtime")
@@ -392,10 +559,144 @@ pub(crate) mod tests {
         let looping = ECHO.replace("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
         let binary = wat::parse_str(looping).unwrap();
         assert!(
-            execute_component(&binary, "null", None)
+            execute_component(&binary, "null", None, &LIMITS, granted_imports)
                 .unwrap_err()
                 .to_string()
                 .contains("resource budget")
         );
+    }
+
+    const LOOPING: (&str, &str) = ("i32.const 0))", "(loop $spin (br $spin)) i32.const 0))");
+
+    /// Fuel that never runs out, so only the clock can stop the guest.
+    fn timed(time: Duration) -> Limits {
+        Limits {
+            fuel: u64::MAX,
+            time,
+            ..LIMITS
+        }
+    }
+
+    fn stopped_after(binary: &[u8], time: Duration) -> Duration {
+        let started = std::time::Instant::now();
+        let error =
+            execute_component(binary, "null", None, &timed(time), granted_imports).unwrap_err();
+        assert!(error.to_string().contains("time limit"), "{error}");
+        started.elapsed()
+    }
+
+    #[test]
+    fn stops_work_that_outlasts_its_time() {
+        let binary = wat::parse_str(ECHO.replace(LOOPING.0, LOOPING.1)).unwrap();
+        let limit = Duration::from_millis(200);
+        let took = stopped_after(&binary, limit);
+        assert!(took >= limit, "stopped after {took:?}");
+        assert!(took < Duration::from_secs(4), "stopped after {took:?}");
+        // The guest is free to start again afterwards.
+        let echo = wat::parse_str(ECHO).unwrap();
+        assert_eq!(
+            execute_component(&echo, "1", None, &LIMITS, granted_imports).unwrap(),
+            serde_json::json!(1)
+        );
+    }
+
+    #[test]
+    fn a_short_call_does_not_end_a_longer_one_early() {
+        let binary = wat::parse_str(ECHO.replace(LOOPING.0, LOOPING.1)).unwrap();
+        let long = Duration::from_millis(900);
+        thread::scope(|scope| {
+            let longer = scope.spawn(|| stopped_after(&binary, long));
+            for _ in 0..4 {
+                stopped_after(&binary, Duration::from_millis(100));
+            }
+            let took = longer.join().unwrap();
+            assert!(took >= long, "stopped after {took:?}");
+        });
+    }
+
+    #[test]
+    fn refuses_memory_beyond_the_limit() {
+        // The guest stops itself unless the growth was refused.
+        let growing = |pages: u32| {
+            let guest = ECHO.replace(
+                "(i32.store (i32.const 0) (local.get $ptr))",
+                &format!(
+                    "(if (i32.ne (memory.grow (i32.const {pages})) (i32.const -1)) (then unreachable))
+                     (i32.store (i32.const 0) (local.get $ptr))"
+                ),
+            );
+            execute_component(
+                &wat::parse_str(guest).unwrap(),
+                "1",
+                None,
+                &LIMITS,
+                granted_imports,
+            )
+        };
+        let page = 64 * 1024;
+        assert_eq!(growing((LIMITS.memory_bytes / page) as u32).unwrap(), 1);
+        assert!(growing(1).is_err());
+    }
+
+    /// Stands in for an import that takes the app a while, such as a request.
+    fn slow_import(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
+        linker
+            .root()
+            .func_wrap("read-workspace-context", |mut store, (): ()| {
+                for_the_guest(store.data_mut(), |_| {
+                    thread::sleep(WAIT);
+                    Ok((String::from("1"),))
+                })
+            })
+    }
+
+    fn quick_import(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
+        linker
+            .root()
+            .func_wrap("read-workspace-context", |mut store, (): ()| {
+                for_the_guest(store.data_mut(), |_| Ok((String::from("1"),)))
+            })
+    }
+
+    const WAIT: Duration = Duration::from_millis(500);
+    const READS: &str = "i32.const 0 call $read i32.const 0))";
+
+    fn reading(guest: &str, limit: Duration, imports: Imports) -> (io::Result<Value>, Duration) {
+        let binary = wat::parse_str(READ_CONTEXT.replace(READS, guest)).unwrap();
+        let started = Instant::now();
+        let result = execute_component(&binary, "null", Some(""), &timed(limit), imports);
+        (result, started.elapsed())
+    }
+
+    #[test]
+    fn waiting_for_the_app_does_not_use_the_guests_time() {
+        let limit = Duration::from_millis(200);
+        assert!(WAIT > limit);
+        let (answer, took) = reading(READS, limit, slow_import);
+        assert_eq!(answer.unwrap(), 1);
+        assert!(took >= WAIT, "answered after {took:?}");
+    }
+
+    #[test]
+    fn a_wait_does_not_give_the_guest_its_time_again() {
+        let limit = Duration::from_millis(200);
+        let then_loops = "i32.const 0 call $read (loop $spin (br $spin)) i32.const 0))";
+        let (answer, took) = reading(then_loops, limit, slow_import);
+        assert!(answer.unwrap_err().to_string().contains("time limit"));
+        assert!(took >= WAIT + limit, "stopped after {took:?}");
+        assert!(
+            took < WAIT + Duration::from_secs(4),
+            "stopped after {took:?}"
+        );
+    }
+
+    #[test]
+    fn calls_to_the_app_do_not_outrun_the_limit() {
+        let limit = Duration::from_millis(200);
+        let keeps_calling = "(loop $again i32.const 0 call $read (br $again)) i32.const 0))";
+        let (answer, took) = reading(keeps_calling, limit, quick_import);
+        assert!(answer.unwrap_err().to_string().contains("time limit"));
+        assert!(took >= limit, "stopped after {took:?}");
+        assert!(took < Duration::from_secs(4), "stopped after {took:?}");
     }
 }
