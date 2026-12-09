@@ -6,7 +6,7 @@ use std::{
 use rusqlite::{TransactionBehavior, params};
 use wasmtime::component::{ComponentType, Lower};
 
-use crate::{WorkspaceStore, because};
+use crate::{WorkspaceStore, because, plugin_action_jobs::Claim};
 
 const MAX_KEY_BYTES: usize = 128;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
@@ -126,6 +126,7 @@ impl WorkspaceStore {
         package_sha256: &str,
         workspace_id: Option<i64>,
         view: &StoreView,
+        claim: Option<Claim<'_>>,
     ) -> io::Result<()> {
         if view.changed.is_empty() {
             return Ok(());
@@ -135,6 +136,15 @@ impl WorkspaceStore {
             .map_err(failed())?;
         self.resolve_plugin_package(plugin_id, Some(package_sha256))
             .map_err(because("The plugin was removed or changed while it ran"))?;
+        // A job that was claimed again runs a second time, and that run's writes are the ones
+        // kept. Checked here, under the write lock, so no claim can come in between.
+        if let Some(claim) = claim
+            && !claim.holds(&tx)?
+        {
+            return Err(io::Error::other(
+                "The job was claimed again while the plugin ran",
+            ));
+        }
         for key in &view.changed {
             tx.execute(
                 "DELETE FROM plugin_store
@@ -427,7 +437,7 @@ mod tests {
             .remove_installed_plugin_manifest("fixture-store")
             .unwrap();
         let error = store
-            .keep_plugin_store("fixture-store", &digest, None, &view)
+            .keep_plugin_store("fixture-store", &digest, None, &view, None)
             .unwrap_err();
         assert!(error.to_string().contains("removed"), "{error}");
         // The same package installed again starts empty, and can write.
@@ -436,10 +446,45 @@ mod tests {
         assert!(fresh.keys("").is_empty());
         fresh.set("new".into(), vec![2]).unwrap();
         store
-            .keep_plugin_store("fixture-store", &digest, None, &fresh)
+            .keep_plugin_store("fixture-store", &digest, None, &fresh, None)
             .unwrap();
         let kept = store.plugin_store_view("fixture-store", None).unwrap();
         assert_eq!(kept.keys(""), ["new"]);
+    }
+
+    /// A job's claim passed and another worker took the job: what the first run changed in the
+    /// store is not kept, and what the second changes is.
+    #[test]
+    fn a_run_whose_job_was_claimed_again_writes_nothing() {
+        let store = WorkspaceStore::open(":memory:").unwrap();
+        let digest = with_store(&store, "fixture-store");
+        store
+            .0
+            .execute(
+                "INSERT INTO plugin_action_jobs
+                 (id, plugin_id, action_id, package_sha256, input, state, attempt, lease_until)
+                 VALUES ('job', 'fixture-store', 'run', ?1, '{}', 'running', 2, unixepoch() + 120)",
+                [&digest],
+            )
+            .unwrap();
+        let attempt = |attempt| {
+            Some(Claim {
+                job: "job",
+                attempt,
+            })
+        };
+        let mut view = store.plugin_store_view("fixture-store", None).unwrap();
+        view.set("kept".into(), vec![1]).unwrap();
+        let error = store
+            .keep_plugin_store("fixture-store", &digest, None, &view, attempt(1))
+            .unwrap_err();
+        assert!(error.to_string().contains("claimed again"), "{error}");
+        let stored = || store.plugin_store_view("fixture-store", None).unwrap();
+        assert!(stored().keys("").is_empty());
+        store
+            .keep_plugin_store("fixture-store", &digest, None, &view, attempt(2))
+            .unwrap();
+        assert_eq!(stored().keys(""), ["kept"]);
     }
 
     /// The interface gains functions as patch versions. A backend built from a later text that
@@ -498,10 +543,10 @@ mod tests {
         // Both calls began with an empty store, and each fits alone.
         let (first, second) = (fill(0), fill(1000));
         store
-            .keep_plugin_store("fixture-store", &digest, None, &first)
+            .keep_plugin_store("fixture-store", &digest, None, &first, None)
             .unwrap();
         let error = store
-            .keep_plugin_store("fixture-store", &digest, None, &second)
+            .keep_plugin_store("fixture-store", &digest, None, &second, None)
             .unwrap_err();
         assert!(error.to_string().contains("full"), "{error}");
         let kept = store.plugin_store_view("fixture-store", None).unwrap();

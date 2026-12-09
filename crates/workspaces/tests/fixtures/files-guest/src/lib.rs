@@ -100,6 +100,24 @@ fn act(what: &str, on: &str) -> String {
             thread::sleep(Duration::from_secs(on.parse().unwrap()));
             "slept".into()
         }
+        // Computes without end, and never asks the app for anything.
+        "spin" => loop {
+            std::hint::black_box(0);
+        },
+        // Writes, reads and removes one file without end.
+        "churn" => loop {
+            let _ = fs::write("churn.bin", [7u8; 1024]);
+            let _ = fs::read("churn.bin");
+            let _ = fs::remove_file("churn.bin");
+        },
+        // Leaves a new file every moment, without end.
+        "litter" => (0u32..)
+            .map(|index| {
+                let _ = fs::write(format!("litter-{index}"), "");
+                thread::sleep(Duration::from_millis(20));
+            })
+            .last()
+            .map_or("ended".into(), |()| "ended".into()),
         "given" => format!(
             "{} variables, {} arguments",
             std::env::vars().count(),
@@ -113,6 +131,10 @@ fn act(what: &str, on: &str) -> String {
 
 impl Guest for Plugin {
     fn invoke(input: String) -> String {
+        // An action's input comes wrapped: {"action": "…", "input": "<what> <arguments>"}.
+        let input = input
+            .split_once("\"input\":")
+            .map_or(input.as_str(), |(_, wrapped)| wrapped.trim_end_matches('}'));
         let input: String = input.trim_matches('"').replace("\\\\", "\\");
         let (what, on) = input.split_once(' ').unwrap_or((&input, ""));
         format!("{:?}", act(what, on))

@@ -2136,7 +2136,8 @@
         "failed": "Falhou",
         "out_of_time": "Parado: demorou demasiado",
         "out_of_work": "Parado: trabalho a mais",
-        "out_of_disk": "Parado: sem espaço em disco"
+        "out_of_disk": "Parado: sem espaço em disco",
+        "stopped": "Parado antes de terminar"
       }
     }
   },

@@ -2136,7 +2136,8 @@
         "failed": "Failed",
         "out_of_time": "Stopped: took too long",
         "out_of_work": "Stopped: too much work",
-        "out_of_disk": "Stopped: out of disk space"
+        "out_of_disk": "Stopped: out of disk space",
+        "stopped": "Stopped before it finished"
       }
     }
   },

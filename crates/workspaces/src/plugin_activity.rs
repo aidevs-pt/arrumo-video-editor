@@ -19,6 +19,9 @@ pub(crate) enum CallOutcome {
     OutOfWork,
     /// Its folder went over its size, or the disk is nearly full.
     OutOfDisk,
+    /// Stopped by the app: its plugin was removed, replaced or turned off, or its job is no
+    /// longer this attempt's.
+    Unwanted,
     Failed,
 }
 
@@ -29,6 +32,7 @@ impl CallOutcome {
             Self::OutOfTime => "out_of_time",
             Self::OutOfWork => "out_of_work",
             Self::OutOfDisk => "out_of_disk",
+            Self::Unwanted => "stopped",
             Self::Failed => "failed",
         }
     }

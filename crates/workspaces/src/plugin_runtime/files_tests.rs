@@ -15,7 +15,7 @@ use super::*;
 
 /// The test plugin, built once for each test run. `net` builds the one that also imports
 /// sockets.
-fn guest(net: bool) -> &'static [u8] {
+pub(super) fn guest(net: bool) -> &'static [u8] {
     static PLAIN: OnceLock<Vec<u8>> = OnceLock::new();
     static NET: OnceLock<Vec<u8>> = OnceLock::new();
     let built = if net { &NET } else { &PLAIN };
@@ -78,19 +78,19 @@ fn package(id: &str, schema: u32, sandbox: Value) -> Vec<u8> {
 }
 
 /// A database that is a file, as the app's is, with the folder that holds it.
-fn studio() -> (tempfile::TempDir, WorkspaceStore) {
+pub(super) fn studio() -> (tempfile::TempDir, WorkspaceStore) {
     let home = tempfile::tempdir().unwrap();
     let store = WorkspaceStore::open(home.path().join("arrumo.db")).unwrap();
     (home, store)
 }
 
-fn plugin_files(home: &Path, id: &str) -> PathBuf {
+pub(super) fn plugin_files(home: &Path, id: &str) -> PathBuf {
     home.join("arrumo.db.plugin-files")
         .join(format!("plugin-{id}"))
 }
 
 /// A folder for a megabyte, wherever the disk stands.
-fn megabyte(folder: &Path) -> Scratch {
+pub(super) fn megabyte(folder: &Path) -> Scratch {
     fs::create_dir_all(folder).unwrap();
     Scratch {
         folder: folder.to_path_buf(),
@@ -109,13 +109,20 @@ fn run(files: Scratch, input: &str, limit: Duration) -> Result<String, Stopped> 
         ..Limits::declared(&PluginSandbox::default())
     };
     let input = serde_json::to_string(input).unwrap();
-    execute_component(guest(false), &input, granted, &limits, granted_imports)
-        .map(|answer| answer.value.as_str().unwrap().to_owned())
+    execute_component(
+        guest(false),
+        &input,
+        granted,
+        &limits,
+        granted_imports,
+        &mut || true,
+    )
+    .map(|answer| answer.value.as_str().unwrap().to_owned())
 }
 
 const A_WHILE: Duration = Duration::from_secs(30);
 
-fn names(folder: &Path) -> Vec<String> {
+pub(super) fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<_> = fs::read_dir(folder)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -404,6 +411,7 @@ fn a_backend_gets_files_only_if_it_declared_them_and_never_sockets() {
         Granted::default(),
         &limits,
         granted_imports,
+        &mut || true,
     )
     .unwrap_err();
     assert!(
@@ -416,8 +424,15 @@ fn a_backend_gets_files_only_if_it_declared_them_and_never_sockets() {
         files: Some(megabyte(home.path())),
         ..Granted::default()
     };
-    let sockets =
-        execute_component(guest(true), "\"given\"", granted, &limits, granted_imports).unwrap_err();
+    let sockets = execute_component(
+        guest(true),
+        "\"given\"",
+        granted,
+        &limits,
+        granted_imports,
+        &mut || true,
+    )
+    .unwrap_err();
     assert!(sockets.to_string().contains("wasi:sockets/"), "{sockets}");
 }
 

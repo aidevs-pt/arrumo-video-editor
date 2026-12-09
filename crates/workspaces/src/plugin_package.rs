@@ -12,7 +12,8 @@ use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::{
-    CatalogPlugin, MAX_PLUGIN_MANIFEST_BYTES, PluginManifest, RegistryReleaseSource, WorkspaceStore,
+    CatalogPlugin, MAX_PLUGIN_MANIFEST_BYTES, PluginManifest, RegistryReleaseSource,
+    WorkspaceStore, because,
 };
 
 const MAX_ARCHIVE_BYTES: u64 = 16 * 1024 * 1024;
@@ -79,6 +80,47 @@ impl WorkspaceStore {
             return Err(unavailable());
         }
         Ok(package)
+    }
+
+    /// The digest of the package installed under an ID, read without the package itself.
+    pub(crate) fn installed_plugin_package(&self, id: &str) -> io::Result<Option<String>> {
+        let unreadable = because("Could not read the installed plugin package");
+        if let Some((_, _, info)) =
+            crate::plugin_catalog::bundled_package(id).map_err(io::Error::other)?
+        {
+            return Ok(Some(info.sha256.clone()));
+        }
+        // Listed with the app and not built into this copy of it: nothing installed can stand
+        // in for it.
+        if crate::plugin_catalog::bundled_manifests()
+            .iter()
+            .any(|manifest| manifest.id == id)
+        {
+            return Ok(None);
+        }
+        self.0
+            .query_row(
+                "SELECT package_sha256 FROM installed_plugin_manifests
+                 WHERE plugin_id = ?1 AND package_bytes IS NOT NULL",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(unreadable)
+    }
+
+    /// Whether a call of this package may go on: the package is still the one installed, and
+    /// the plugin is turned on.
+    pub(crate) fn plugin_package_runs(&self, id: &str, sha256: &str) -> io::Result<bool> {
+        let unreadable = because("Could not read the installed plugin package");
+        if self.installed_plugin_package(id)?.as_deref() != Some(sha256) {
+            return Ok(false);
+        }
+        let bundled = crate::plugin_catalog::bundled_manifests()
+            .iter()
+            .any(|manifest| manifest.id == id);
+        let stored = self.plugin_activation().map_err(unreadable)?;
+        Ok(crate::plugin_activation::is_on(&stored, id, bundled))
     }
 
     fn reviewed_plugin_package(

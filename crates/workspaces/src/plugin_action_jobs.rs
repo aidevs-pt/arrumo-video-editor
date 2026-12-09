@@ -31,7 +31,66 @@ pub struct PluginActionJob {
     result: Option<Value>,
 }
 
+/// How long a claim on a job lasts unless it is renewed. A job whose claim has passed is
+/// claimed again: its app was closed or killed while it ran.
+const CLAIM_SECONDS: i64 = 120;
+/// A running job renews its claim once less than this is left of it.
+const RENEW_BELOW_SECONDS: i64 = 90;
+
+/// A claim on a job: the job, and which of its attempts made the claim.
+#[derive(Clone, Copy)]
+pub(crate) struct Claim<'a> {
+    pub(crate) job: &'a str,
+    pub(crate) attempt: i64,
+}
+
+impl Claim<'_> {
+    /// Whether the job is still running as this attempt.
+    pub(crate) fn holds(&self, database: &rusqlite::Connection) -> io::Result<bool> {
+        database
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM plugin_action_jobs
+                 WHERE id = ?1 AND attempt = ?2 AND state = 'running')",
+                params![self.job, self.attempt],
+                |row| row.get(0),
+            )
+            .map_err(job_error)
+    }
+}
+
 impl WorkspaceStore {
+    /// Whether a running job is still this attempt's, with its claim renewed if it is. Asked
+    /// while the job's call runs; `false` stops the call.
+    pub(crate) fn hold_plugin_job_claim(&self, claim: Claim<'_>) -> io::Result<bool> {
+        let left: Option<Option<i64>> = self
+            .0
+            .query_row(
+                "SELECT lease_until - unixepoch() FROM plugin_action_jobs
+                 WHERE id = ?1 AND attempt = ?2 AND state = 'running'",
+                params![claim.job, claim.attempt],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(job_error)?;
+        let Some(left) = left else {
+            return Ok(false);
+        };
+        if left.is_some_and(|left| left >= RENEW_BELOW_SECONDS) {
+            return Ok(true);
+        }
+        // Guarded like the read: a claim that passed and was taken between the two is not
+        // taken back.
+        let renewed = self
+            .0
+            .execute(
+                "UPDATE plugin_action_jobs SET lease_until = unixepoch() + ?3
+                 WHERE id = ?1 AND attempt = ?2 AND state = 'running'",
+                params![claim.job, claim.attempt, CLAIM_SECONDS],
+            )
+            .map_err(job_error)?;
+        Ok(renewed == 1)
+    }
+
     pub fn queue_plugin_action_job(
         &self,
         request: &PluginActionJobRequest,
@@ -164,7 +223,7 @@ impl WorkspaceStore {
             .0
             .query_row(
                 "UPDATE plugin_action_jobs
-             SET state = 'running', attempt = attempt + 1, lease_until = unixepoch() + 120
+             SET state = 'running', attempt = attempt + 1, lease_until = unixepoch() + ?3
              WHERE id = (
                  SELECT id FROM plugin_action_jobs
                  WHERE (?1 IS NULL OR (id = ?1 AND workspace_id IS ?2))
@@ -172,7 +231,7 @@ impl WorkspaceStore {
                  ORDER BY created_at, rowid LIMIT 1
              )
              RETURNING id, workspace_id, plugin_id, action_id, package_sha256, input, attempt",
-                params![id.map(|id| id.to_string()), workspace_id],
+                params![id.map(|id| id.to_string()), workspace_id, CLAIM_SECONDS],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
@@ -191,12 +250,14 @@ impl WorkspaceStore {
             return Ok(None);
         };
         let input = serde_json::from_str::<Value>(&input).map_err(job_error)?;
-        let (state, result) = match self.invoke_reviewed_plugin_action(
+        let claim = Claim { job: &id, attempt };
+        let (state, result) = match self.invoke_claimed_plugin_action(
             &plugin,
             &action,
             &digest,
             workspace_id,
             &input,
+            claim,
         ) {
             Ok(result) => (
                 "completed",
