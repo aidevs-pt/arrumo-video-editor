@@ -8,8 +8,9 @@
 
 No real agent runs. The **mock agent** stands in for one:
 
-- It is a plugin like any other agent, so the editor has no code for it. Its manifest is `crates/workspaces/tests/fixtures/plugins/mock-agent/manifest.json`, listed as the only default plugin in `tests/fixtures/registry.json`.
+- It is a plugin like any other agent, so the editor has no code for it. Its manifest is `crates/workspaces/tests/fixtures/plugins/mock-agent/manifest.json`, listed as a default plugin in `tests/fixtures/registry.json`.
 - Its program is `arrumo-mock-agent` (`crates/workspaces/src/bin/mock_agent.rs`), built only with the `generation-tests` feature.
+- A second plugin, `mock-inline-agent`, is the same program under another name (`arrumo-inline-agent`), given each question's schema as an argument, the way some agents take it. On Windows its tests put it behind the command files npm writes (`tests/fixtures/command-files`, made with npm's own `cmd-shim`), since a command file takes less than one schema's length.
 - It never ships: release builds take their plugins from the official registry's releases and `plugins.lock.json`, and don't enable the feature.
 
 Run them with a build whose plugins come from the fixtures, and FFmpeg and FFprobe on the `PATH` (or in `ARRUMO_FFMPEG` and `ARRUMO_FFPROBE`):
