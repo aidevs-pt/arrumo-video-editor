@@ -13,6 +13,11 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Tauri's npm packages and crates move together: `tauri build` refuses to package the app
+      # when the two sides differ in minor version (scripts/check-tauri-versions.mjs). An update
+      # from this group needs the other side added before it is merged.
+      tauri:
+        patterns: ["@tauri-apps/*"]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: cargo
@@ -21,5 +26,8 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # The other side of the npm group above.
+      tauri:
+        patterns: ["tauri", "tauri-*"]
       minor-and-patch:
         update-types: [minor, patch]
