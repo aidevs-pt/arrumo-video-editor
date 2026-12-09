@@ -1,0 +1,113 @@
+# A short video through a published build's own programs, on each system: the installed
+# arrumo-workspaces, the FFmpeg packaged beside it and the bundled agent plugins, each with the
+# stand-in its repository carries. See docs/testing.md. This looks at a release that already
+# exists, not at the change, so it is not a required check.
+name: Packaged build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Tag of the release to check. Empty for the newest beta.
+        default: ""
+      stand-ins:
+        description: Branch or tag of the agent plugins to take the stand-ins from. Empty for the versions that release bundles.
+        default: ""
+  pull_request:
+    paths:
+      - .github/workflows/packaged.yml
+      - scripts/packaged-generation.mjs
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+jobs:
+  check:
+    name: Short video on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+      STAND_INS: ${{ inputs.stand-ins }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev
+      # The stand-ins get their answers from the mock agent of the generation tests.
+      - name: Build the mock agent
+        env:
+          ARRUMO_CORE_ONLY: "1"
+        run: cargo build --locked -p arrumo-workspaces --features generation-tests --bin arrumo-mock-agent
+      - name: Fetch the package
+        id: package
+        run: |
+          tag=${RELEASE:-$(gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease --jq '[.[] | select(.isPrerelease)][0].tagName' | tr -d '\r')}
+          [ -n "$tag" ] || { echo "::error::No release to check."; exit 1; }
+          case "$RUNNER_OS" in
+            Linux) pattern='*_amd64.deb' ;;
+            macOS) pattern='*_universal.app.tar.gz' ;;
+            Windows) pattern='*_x64_en-US.msi' ;;
+          esac
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$pattern" --dir package
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Checking $tag: $(ls package)"
+      - if: runner.os == 'Linux'
+        run: dpkg -x package/*.deb package/files
+      - if: runner.os == 'macOS'
+        run: mkdir package/files && tar -xzf package/*.app.tar.gz -C package/files
+      # An administrative installation unpacks the files without installing anything.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem package -Filter *.msi).FullName
+          $files = Join-Path (Resolve-Path package) files
+          $unpack = Start-Process msiexec -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$files`"" -Wait -PassThru
+          if ($unpack.ExitCode -ne 0) { throw "msiexec ended with $($unpack.ExitCode)" }
+      - name: Fetch the agents' stand-ins
+        env:
+          TAG: ${{ steps.package.outputs.tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/plugins.lock.json?ref=$TAG" -H "Accept: application/vnd.github.raw" > package/plugins.lock.json
+          for agent in claude-code codex; do
+            version=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("package/plugins.lock.json", "utf8")).plugins[process.argv[1]].version)' "$agent")
+            repository="https://github.com/aidevs-pt/arrumo-plugin-$agent"
+            # A release is checked with the plugin version it bundles. Versions from before the
+            # stand-ins existed have none; this check then takes the plugin's newest one.
+            refs=("v$version" main)
+            [ -z "$STAND_INS" ] || refs=("$STAND_INS")
+            for ref in "${refs[@]}"; do
+              rm -rf "stand-ins/$agent"
+              git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$ref" "$repository" "stand-ins/$agent"
+              if [ -d "stand-ins/$agent/tests/stand-in" ]; then
+                [ "$ref" = "v$version" ] || echo "::notice::$agent $version has no stand-in; using the one from $ref."
+                continue 2
+              fi
+            done
+            echo "::notice::No stand-in for $agent yet; it is not checked."
+            rm -rf "stand-ins/$agent"
+          done
+      - name: A short video with each agent's stand-in
+        run: |
+          program=$(find package/files -type f -name 'arrumo-workspaces*' | head -n 1)
+          [ -n "$program" ] || { echo "::error::The package has no arrumo-workspaces program."; exit 1; }
+          mock=target/debug/arrumo-mock-agent
+          [ "$RUNNER_OS" = Windows ] && mock="$mock.exe"
+          checked=0
+          for agent in claude-code codex; do
+            [ -d "stand-ins/$agent" ] || continue
+            chmod +x "stand-ins/$agent/tests/stand-in/"* 2>/dev/null || true
+            node scripts/packaged-generation.mjs "$program" "$agent" "stand-ins/$agent/tests/stand-in" "$mock"
+            checked=$((checked + 1))
+          done
+          [ "$checked" -gt 0 ] || echo "::notice::Nothing was checked: neither agent plugin has a stand-in yet."
