@@ -120,7 +120,7 @@ fn run(files: Scratch, input: &str, limit: Duration) -> Result<String, Stopped> 
     .map(|answer| answer.value.as_str().unwrap().to_owned())
 }
 
-pub(super) const A_WHILE: Duration = Duration::from_secs(30);
+const A_WHILE: Duration = Duration::from_secs(30);
 
 pub(super) fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<_> = fs::read_dir(folder)

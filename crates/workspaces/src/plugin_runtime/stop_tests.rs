@@ -14,7 +14,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::{
-    files_tests::{A_WHILE, guest, megabyte, names, plugin_files, studio},
+    files_tests::{guest, megabyte, names, plugin_files, studio},
     *,
 };
 use crate::PluginActionJobRequest;
@@ -52,8 +52,20 @@ fn run(input: &str, wanted: &mut dyn FnMut() -> bool) -> Result<Value, Stopped> 
 #[test]
 fn an_unwanted_call_is_stopped_whatever_it_is_doing() {
     for doing in ["sleep 60", "spin", "churn"] {
-        let stopped = run(doing, &mut || false).unwrap_err();
-        assert_eq!(stopped.outcome, CallOutcome::Unwanted, "{doing}: {stopped}");
+        // Counted and timed for the message alone: were this to fail, they tell a call that
+        // was never asked about from one that did not see the answer.
+        let (mut asked, started) = (0, Instant::now());
+        let stopped = run(doing, &mut || {
+            asked += 1;
+            false
+        })
+        .unwrap_err();
+        assert_eq!(
+            stopped.outcome,
+            CallOutcome::Unwanted,
+            "{doing}: {stopped}, asked {asked} times in {:?}",
+            started.elapsed()
+        );
     }
 }
 
@@ -111,11 +123,16 @@ fn job(store: &WorkspaceStore, id: &str) -> Value {
     serde_json::to_value(store.plugin_action_job(None, id.parse().unwrap()).unwrap()).unwrap()
 }
 
-/// Waits for something another thread is about to do.
+/// Waits for something another thread is about to do, which can include building the test
+/// plugin on a machine that is doing a lot else. The limit is there to end a wait for
+/// something that will never come.
 fn until(what: &str, mut done: impl FnMut() -> bool) {
     let started = Instant::now();
     while !done() {
-        assert!(started.elapsed() < A_WHILE, "waited too long for {what}");
+        assert!(
+            started.elapsed() < Duration::from_secs(600),
+            "waited too long for {what}"
+        );
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -240,7 +257,36 @@ fn a_folder_its_removal_could_not_take_goes_when_the_call_has_ended() {
         let stopped = store.invoke_plugin_action(PLUGIN, "run", None, &json!("litter"));
         stopped.unwrap_err();
     });
+    // Its folder was still there and its plugin still on: it stopped for its package alone.
+    assert_eq!(last_outcome(&store), "stopped");
     assert!(!folder.exists(), "{:?}", names(&folder));
+}
+
+/// A call stays wanted exactly while the catalog says its plugin is on, for the plugins that
+/// come with the app as for an imported one: otherwise every long call of theirs would stop.
+#[test]
+fn a_call_is_wanted_while_the_catalog_says_its_plugin_is_on() {
+    let (_home, store) = studio();
+    store.install_plugin_zip_on(&package(PLUGIN, "Fixture"));
+    let agree = |store: &WorkspaceStore| {
+        let mut with_code = 0;
+        for plugin in store.plugin_catalog().unwrap() {
+            let Some(package) = &plugin.package else {
+                continue;
+            };
+            let id = &plugin.manifest.id;
+            let runs = store.plugin_package_runs(id, &package.sha256).unwrap();
+            assert_eq!(runs, plugin.active, "{id}");
+            assert!(!store.plugin_package_runs(id, &"0".repeat(64)).unwrap());
+            with_code += 1;
+        }
+        with_code
+    };
+    assert!(agree(&store) >= 1);
+    for plugin in store.plugin_catalog().unwrap() {
+        let _ = store.set_plugin_active(&plugin.manifest.id, !plugin.active);
+    }
+    agree(&store);
 }
 
 /// Turned off while its call runs, a plugin stops and keeps its files.

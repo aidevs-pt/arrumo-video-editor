@@ -38,6 +38,12 @@ pub fn plugin_activation_refusal_code(error: &dyn Error) -> Option<&'static str>
         .map(|(code, _)| *code)
 }
 
+/// A plugin's stored choice, or its default: one that comes with the app starts on, an
+/// imported one off.
+pub(crate) fn is_on(stored: &BTreeMap<String, bool>, plugin_id: &str, bundled: bool) -> bool {
+    stored.get(plugin_id).copied().unwrap_or(bundled)
+}
+
 impl WorkspaceStore {
     /// Stored on/off choices; plugins without one use their default.
     pub(crate) fn plugin_activation(&self) -> rusqlite::Result<BTreeMap<String, bool>> {
@@ -51,10 +57,7 @@ impl WorkspaceStore {
     pub(crate) fn mark_active(&self, plugins: &mut [CatalogPlugin]) -> rusqlite::Result<()> {
         let stored = self.plugin_activation()?;
         for plugin in plugins {
-            plugin.active = stored
-                .get(&plugin.manifest.id)
-                .copied()
-                .unwrap_or(plugin.bundled);
+            plugin.active = is_on(&stored, &plugin.manifest.id, plugin.bundled);
         }
         Ok(())
     }

@@ -119,8 +119,8 @@ impl WorkspaceStore {
         let bundled = crate::plugin_catalog::bundled_manifests()
             .iter()
             .any(|manifest| manifest.id == id);
-        let chosen = self.plugin_activation().map_err(unreadable)?;
-        Ok(chosen.get(id).copied().unwrap_or(bundled))
+        let stored = self.plugin_activation().map_err(unreadable)?;
+        Ok(crate::plugin_activation::is_on(&stored, id, bundled))
     }
 
     fn reviewed_plugin_package(
