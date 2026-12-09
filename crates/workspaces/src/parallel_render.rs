@@ -137,13 +137,11 @@ fn sendable(error: Box<dyn Error>) -> Box<dyn Error + Send + Sync> {
 mod tests {
     use super::*;
     use std::sync::Mutex;
-    use std::time::Instant;
 
     #[test]
     fn parts_render_at_once_and_come_back_in_order() {
         let running = AtomicUsize::new(0);
         let most = AtomicUsize::new(0);
-        let started = Instant::now();
         let results = {
             render_parts_on(
                 3,
@@ -161,13 +159,8 @@ mod tests {
             .unwrap()
         };
         assert_eq!(results, [0, 10, 20, 30, 40, 50, 60]);
+        // Three at once, counted and not timed: a busy machine stretches any clock.
         assert_eq!(most.load(Ordering::SeqCst), 3);
-        // One at a time would take at least 700 ms; a busy runner stretches the rest.
-        assert!(
-            started.elapsed() < Duration::from_millis(700),
-            "{:?}",
-            started.elapsed()
-        );
     }
 
     #[test]
