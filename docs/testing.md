@@ -73,6 +73,21 @@ A question the scenario has no answer for makes the mock agent exit with an erro
 
 A test lays its own changes over a scenario file with `Studio::changed`, and reads the questions the mock agent was asked, in order, with `Studio::asked`.
 
+## A packaged build
+
+The tests above run the code as Cargo builds it. A release ships the installed `arrumo-workspaces`, the FFmpeg packaged beside it and the plugins bundled from the registry, and a missing program or a wrong path only shows there. `scripts/packaged-generation.mjs` takes the same short video from its brief to verified delivery through a packaged program:
+
+```sh
+node scripts/packaged-generation.mjs <arrumo-workspaces> <agent-plugin-id> <stand-in-folder> <mock-agent>
+```
+
+- A packaged build has no mock agent; its agents are Claude Code and Codex. Each of their plugin repositories carries a **stand-in** for its agent's program in `tests/stand-in`, outside the plugin package. The stand-in speaks that agent's protocol: it takes the arguments the plugin's manifest gives the real program and answers where the real one would. The script puts it first on the `PATH`.
+- What the stand-in answers comes from the mock agent, named in `ARRUMO_STAND_IN_ANSWERS` and run as `arrumo-mock-agent answer --schema <file> --output <file>`. The rules for answering stay here, and the agents' protocols stay in their plugins.
+- A stand-in is a Python script. Windows starts only programs and command files, so a plugin ships a command file beside the script when its agent can be started through one, as npm installs them. A command file takes about 8 KB of arguments, and the cut's schema alone is 14 KB: an agent that gets its schema as an argument has no command file, and the workflow copies `arrumo-script-launcher`, built with the mock agent, beside the script under the script's name.
+- The script uses a new data folder and home, and the media tools beside the program and no others. It fails unless the stand-in was asked for the script, the plan and the cut, and each delivered file has the right size, sound and length.
+
+The **Packaged build** workflow runs it on Linux, macOS and Windows against the newest published beta, with each agent's stand-in at the plugin version that release bundles. A version from before the stand-ins existed has none; the workflow then takes the one on the plugin's `main` and says so. It starts by hand, or when the script or the workflow changes, and is not a required check: it looks at a release that already exists.
+
 ## The interface in a real browser
 
 `tests/interface` opens the app's screens in Chromium from the static export (`out/`), with the desktop layer replaced: every command the interface sends is answered by the test. No desktop app, database or agent is involved, so a screen can be put in any state, including ones that are hard to reach by hand.

@@ -18,6 +18,11 @@ name = "arrumo-mock-agent"
 path = "src/bin/mock_agent.rs"
 required-features = ["generation-tests"]
 
+[[bin]]
+name = "arrumo-script-launcher"
+path = "src/bin/script_launcher.rs"
+required-features = ["generation-tests"]
+
 [[test]]
 name = "generation"
 required-features = ["generation-tests"]
