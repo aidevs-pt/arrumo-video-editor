@@ -18,8 +18,11 @@ updates:
       # from this group needs the other side added before it is merged.
       tauri:
         patterns: ["@tauri-apps/*"]
+      # Tauri's packages are excluded by name, so this group never carries them, whatever order
+      # the groups are worked through in.
       minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns: ["@tauri-apps/*"]
   - package-ecosystem: cargo
     directory: /
     schedule:
@@ -31,3 +34,4 @@ updates:
         patterns: ["tauri", "tauri-*"]
       minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns: ["tauri", "tauri-*"]
