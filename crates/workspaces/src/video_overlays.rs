@@ -367,7 +367,7 @@ pub(crate) fn with_schema(mut schema: Value, images: &[i64]) -> Value {
             "type": ["object", "null"], "additionalProperties": false,
             "required": ["assetId", "corner", "size", "opacity", "from", "to", "overAnimations"],
             "properties": {
-                "assetId": {"enum": images},
+                "assetId": crate::inline_schema::checked(images),
                 "corner": {"enum": ["topLeft", "topRight", "bottomLeft", "bottomRight"]},
                 "size": {"type": "number", "minimum": 0.05, "maximum": 0.3},
                 "opacity": {"type": "number", "minimum": 0.2, "maximum": 1},

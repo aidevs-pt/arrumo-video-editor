@@ -340,14 +340,14 @@ fn with_music_schema(mut schema: Value, tracks: &[i64], scenes: bool) -> Value {
         json!({"type": "array", "items": {
             "type": "object", "additionalProperties": false,
             "required": ["assetId", "fromScene"], "properties": {
-                "assetId": {"enum": tracks},
+                "assetId": crate::inline_schema::checked(tracks),
                 "fromScene": {"type": "integer", "minimum": 0},
             },
         }})
     } else {
         json!({"type": "array", "maxItems": 1, "items": {
             "type": "object", "additionalProperties": false,
-            "required": ["assetId"], "properties": {"assetId": {"enum": tracks}},
+            "required": ["assetId"], "properties": {"assetId": crate::inline_schema::checked(tracks)},
         }})
     };
     if let Some(required) = schema["required"].as_array_mut() {
@@ -421,6 +421,58 @@ fn placeable(tracks: &[i64], sounds: &[i64]) -> Vec<i64> {
     let mut audio = tracks.to_vec();
     audio.extend(sounds.iter().filter(|id| !tracks.contains(id)));
     audio
+}
+
+/// The assets a first cut may name, by id.
+struct CutChoices<'a> {
+    /// The run's footage.
+    sources: &'a [i64],
+    /// The workspace's own clips.
+    clips: &'a [i64],
+    images: &'a [i64],
+    /// Short audio offered as sound effects.
+    sounds: &'a [i64],
+    /// Music.
+    tracks: &'a [i64],
+    /// Audio that can replace a clip's own sound.
+    audio: &'a [i64],
+}
+
+/// What a first cut answers, before the grade and picture effects a run with frames adds.
+/// `new_spec` is the schema of an animation the cut may ask for.
+fn cut_schema(choices: &CutChoices<'_>, new_spec: Value, voice: bool, clean: bool) -> Value {
+    let mut schema = with_cue_schema(
+        with_music_schema(
+            with_new_animations_schema(
+                // New animations number after the approved ones, as many as the cut needs.
+                with_motion_schema(answer_schema(choices.sources), None),
+                new_spec,
+            ),
+            choices.tracks,
+            false,
+        ),
+        choices.sounds,
+        voice,
+    );
+    schema = crate::soundtrack::with_schema(
+        schema,
+        &placeable(choices.tracks, choices.sounds),
+        crate::soundtrack::Parts::Footage,
+    );
+    schema = crate::part_transitions::with_schema(schema, None);
+    schema = crate::sound_joins::with_schema(schema);
+    schema = crate::cut_timing::with_schema(schema);
+    schema = crate::custom_filter::with_schema(schema);
+    let layer_clips: Vec<i64> = choices
+        .sources
+        .iter()
+        .chain(choices.clips)
+        .copied()
+        .collect();
+    schema = crate::cut_layers::with_schema(schema, &layer_clips, choices.images);
+    schema = crate::video_overlays::with_schema(schema, choices.images);
+    schema = crate::room_tone::with_schema(schema);
+    crate::footage_audio::with_footage_audio_schema(schema, choices.sources, choices.audio, clean)
 }
 
 /// How to cut on the music's beat with the questions and drafts the agent can ask for.
@@ -504,7 +556,10 @@ fn with_cue_schema(mut schema: Value, sounds: &[i64], voice: bool) -> Value {
         }
     };
     if !sounds.is_empty() {
-        add("soundEffects", json!({"assetId": {"enum": sounds}}));
+        add(
+            "soundEffects",
+            json!({"assetId": crate::inline_schema::checked(sounds)}),
+        );
     }
     if voice {
         add(
@@ -1461,39 +1516,25 @@ impl WorkspaceStore {
             .unwrap_or_default(),
         ));
         let approved_count = animations.len();
-        let mut schema = with_cue_schema(
-            with_music_schema(
-                with_new_animations_schema(
-                    // New animations number after the approved ones, as many as the cut needs.
-                    with_motion_schema(answer_schema(&sources), None),
-                    new_spec.clone(),
-                ),
-                &track_ids,
-                false,
-            ),
-            &sound_ids,
-            voice.is_some(),
-        );
-        schema = crate::soundtrack::with_schema(
-            schema,
-            &placeable(&track_ids, &sound_ids),
-            crate::soundtrack::Parts::Footage,
-        );
-        schema = crate::part_transitions::with_schema(schema, None);
-        schema = crate::sound_joins::with_schema(schema);
-        schema = crate::cut_timing::with_schema(schema);
-        schema = crate::custom_filter::with_schema(schema);
         let layer_clips: Vec<i64> = sources.iter().chain(&clip_ids).copied().collect();
-        schema = crate::cut_layers::with_schema(schema, &layer_clips, &image_ids);
+        let mut schema = cut_schema(
+            &CutChoices {
+                sources: &sources,
+                clips: &clip_ids,
+                images: &image_ids,
+                sounds: &sound_ids,
+                tracks: &track_ids,
+                audio: &audio_ids,
+            },
+            new_spec.clone(),
+            voice.is_some(),
+            clean,
+        );
         if !layer_clips.is_empty() || !image_ids.is_empty() {
             prompt.push_str(crate::cut_layers::GUIDE);
         }
-        schema = crate::video_overlays::with_schema(schema, &image_ids);
         prompt.push_str(crate::video_overlays::GUIDE);
-        schema = crate::room_tone::with_schema(schema);
         prompt.push_str(crate::room_tone::GUIDE);
-        schema =
-            crate::footage_audio::with_footage_audio_schema(schema, &sources, &audio_ids, clean);
         if !frames.is_empty() {
             schema = crate::picture_effects::with_schema(with_grade_schema(schema));
             let labels: Vec<String> = frames
@@ -1671,6 +1712,89 @@ impl WorkspaceStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows gives a program 32,767 characters of command line, and some agents take the
+    /// schema there. This is the largest first cut: a full library, a hundred clips of footage
+    /// and every optional part.
+    #[test]
+    fn the_largest_first_cut_fits_a_windows_command_line() {
+        let ids = |from: i64, count: i64| (from..from + count).collect::<Vec<i64>>();
+        let sources = ids(1_000_000, 100);
+        let images = ids(2_000_000, 200);
+        let clips = ids(3_000_000, 40);
+        let sounds = ids(4_000_000, 40);
+        let tracks = ids(5_000_000, 40);
+        let audio = ids(6_000_000, 40);
+        let schema = cut_schema(
+            &CutChoices {
+                sources: &sources,
+                clips: &clips,
+                images: &images,
+                sounds: &sounds,
+                tracks: &tracks,
+                audio: &audio,
+            },
+            crate::motion_spec::spec_schema_with_media(&images, &clips, &sounds),
+            true,
+            true,
+        );
+        let schema = crate::picture_effects::with_schema(with_grade_schema(schema));
+        let material: Vec<String> = sources
+            .iter()
+            .map(|id| format!("transcript:{id}:1"))
+            .collect();
+        let videos: Vec<String> = sources
+            .iter()
+            .map(|id| format!("footage:{id}"))
+            .chain(["draft".to_string()])
+            .collect();
+        let question = crate::agent_explore::exploring_schema(&schema, &material, &videos, &videos);
+        let (question, lists) =
+            crate::inline_schema::unmarked(crate::agent_run::without_repeated_choices(question));
+
+        // Whole, it is past the limit: this is what the lists are left out for.
+        let room = crate::inline_schema::windows_room([]);
+        assert!(crate::inline_schema::on_windows_line(&question.to_string()) > room);
+
+        // These are the lists left out, and each one's step leaves out an id it didn't offer:
+        // `cut_layers::place`, `footage_audio`'s choices, `place_music`, `MotionSpec`'s reading
+        // of a layer, `place_cues`, `soundtrack::place`, `video_overlays::place`, and the
+        // requests for material, frames and measurements. A cut's own `clipId` is not among
+        // them: a cut of an unknown clip fails the answer.
+        let answer = "/properties/answer/anyOf/0/properties";
+        let layers = "newAnimations/items/properties/layers/items/properties";
+        assert_eq!(
+            lists,
+            [
+                format!("{answer}/cuts/items/properties/layers/items/properties/assetId"),
+                format!("{answer}/footageAudio/items/properties/audioAssetId"),
+                format!("{answer}/footageAudio/items/properties/clipId"),
+                format!("{answer}/music/items/properties/assetId"),
+                format!("{answer}/{layers}/assetId/anyOf/1"),
+                format!("{answer}/{layers}/soundAssetId/anyOf/1"),
+                format!("{answer}/soundEffects/items/properties/assetId"),
+                format!("{answer}/soundtrack/items/properties/assetId"),
+                format!("{answer}/videoOverlays/properties/logo/properties/assetId"),
+                "/properties/frames/items/properties/video".to_string(),
+                "/properties/needs/items".to_string(),
+                "/properties/questions/items/properties/video".to_string(),
+            ]
+        );
+
+        // Without them it fits, with 1,000 characters kept for the agent's other arguments
+        // (the longest known take about 600) and 5,000 to spare. A feature that uses up the
+        // spare fails here, before it fails on a creator's computer: shorten the schema, or
+        // find it another way to the agent.
+        let fitted = crate::inline_schema::fitting(&question, &lists, room - 1_000 - 5_000)
+            .expect("the first cut's schema has grown too long for a Windows command line");
+        let fitted: Value = serde_json::from_str(&fitted).unwrap();
+        let cut = &fitted["properties"]["answer"]["anyOf"][0]["properties"]["cuts"]["items"];
+        assert_eq!(cut["properties"]["clipId"]["enum"], json!(sources));
+        assert_eq!(
+            cut["properties"]["layers"]["items"]["properties"]["assetId"],
+            json!({"type": "integer"})
+        );
+    }
 
     #[test]
     fn planned_library_animations_follow_the_approved_ones() {

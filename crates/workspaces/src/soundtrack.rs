@@ -460,7 +460,7 @@ pub(crate) fn with_schema(mut schema: Value, audio: &[i64], parts: Parts) -> Val
         "required": ["assetId", "role", "from", "to", "fadeInSeconds", "fadeOutSeconds",
                      "volumeDb", "duck", "levels"],
         "properties": {
-            "assetId": {"enum": audio},
+            "assetId": crate::inline_schema::checked(audio),
             "role": {"enum": ["backgroundMusic", "featuredMusic", "effect"]},
             "from": anchor,
             "to": until,

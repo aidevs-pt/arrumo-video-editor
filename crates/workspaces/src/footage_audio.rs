@@ -87,9 +87,9 @@ pub(crate) fn with_footage_audio_schema(
             "additionalProperties": false,
             "required": ["clipId", "sound", "audioAssetId"],
             "properties": {
-                "clipId": {"enum": sources},
+                "clipId": crate::inline_schema::checked(sources),
                 "sound": {"enum": choices},
-                "audioAssetId": {"enum": assets}
+                "audioAssetId": crate::inline_schema::checked(&assets)
             }
         }
     });

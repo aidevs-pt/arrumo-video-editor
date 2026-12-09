@@ -533,7 +533,7 @@ pub(crate) fn with_schema(mut schema: Value, clips: &[i64], images: &[i64]) -> V
                 "zoomFrom", "zoomTo", "key", "opacity", "blend", "fadeSeconds"],
             "properties": {
                 "kind": {"enum": ["clip", "image"]},
-                "assetId": {"enum": assets},
+                "assetId": crate::inline_schema::checked(&assets),
                 "clipStartSeconds": maybe_seconds,
                 "fromSeconds": maybe_seconds,
                 "untilSeconds": maybe_seconds,
