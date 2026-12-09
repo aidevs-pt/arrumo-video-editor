@@ -2116,7 +2116,22 @@
       "plugin_missing": "This plugin isn't installed any more.",
       "plugin_activation_failed": "Arrumo couldn't save the change. Try again."
     },
-    "refusedOk": "OK"
+    "refusedOk": "OK",
+    "activity": {
+      "tab": "Activity",
+      "hint": "Each time this plugin's code runs, Arrumo notes that it ran and how it ended. It never keeps what the plugin was given or what it answered. The newest 50 are shown.",
+      "empty": "This plugin's code hasn't run yet.",
+      "loadError": "Could not load this plugin's activity.",
+      "unnamed": "Plugin code",
+      "wholeApp": "Whole app",
+      "workspaceGone": "A deleted workspace",
+      "outcomes": {
+        "answered": "Finished",
+        "failed": "Failed",
+        "out_of_time": "Stopped: took too long",
+        "out_of_work": "Stopped: too much work"
+      }
+    }
   },
   "systemNotifications": {
     "review_required": "{title} is waiting for your review",

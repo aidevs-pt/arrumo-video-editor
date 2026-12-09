@@ -2116,7 +2116,22 @@
       "plugin_missing": "Este complemento ya no está instalado.",
       "plugin_activation_failed": "Arrumo no pudo guardar el cambio. Inténtalo de nuevo."
     },
-    "refusedOk": "Aceptar"
+    "refusedOk": "Aceptar",
+    "activity": {
+      "tab": "Actividad",
+      "hint": "Cada vez que se ejecuta el código de este complemento, Arrumo anota que se ejecutó y cómo terminó. Nunca guarda lo que recibió el complemento ni lo que respondió. Se muestran las 50 más recientes.",
+      "empty": "El código de este complemento aún no se ha ejecutado.",
+      "loadError": "No se pudo cargar la actividad de este complemento.",
+      "unnamed": "Código del complemento",
+      "wholeApp": "Toda la aplicación",
+      "workspaceGone": "Un espacio de trabajo eliminado",
+      "outcomes": {
+        "answered": "Terminó",
+        "failed": "Falló",
+        "out_of_time": "Detenido: tardó demasiado",
+        "out_of_work": "Detenido: demasiado trabajo"
+      }
+    }
   },
   "systemNotifications": {
     "review_required": "{title} espera tu revisión",

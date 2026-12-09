@@ -2116,7 +2116,22 @@
       "plugin_missing": "Este plugin já não está instalado.",
       "plugin_activation_failed": "O Arrumo não conseguiu guardar a alteração. Tenta novamente."
     },
-    "refusedOk": "OK"
+    "refusedOk": "OK",
+    "activity": {
+      "tab": "Atividade",
+      "hint": "Cada vez que o código deste plugin é executado, o Arrumo regista que foi executado e como terminou. Nunca guarda o que o plugin recebeu nem o que respondeu. São mostradas as 50 mais recentes.",
+      "empty": "O código deste plugin ainda não foi executado.",
+      "loadError": "Não foi possível carregar a atividade deste plugin.",
+      "unnamed": "Código do plugin",
+      "wholeApp": "Toda a aplicação",
+      "workspaceGone": "Um espaço de trabalho eliminado",
+      "outcomes": {
+        "answered": "Terminou",
+        "failed": "Falhou",
+        "out_of_time": "Parado: demorou demasiado",
+        "out_of_work": "Parado: trabalho a mais"
+      }
+    }
   },
   "systemNotifications": {
     "review_required": "{title} aguarda a tua revisão",

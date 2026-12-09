@@ -18,6 +18,7 @@ import { PluginCredentialField } from "@/components/workspace/settings/plugin-cr
 import { PluginFields, type PluginSettingDeclaration } from "@/components/workspace/settings/plugin-preferences";
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { CanvasRenderer } from "./canvas-renderer";
+import { PluginActivity } from "./plugin-activity";
 import { replayPluginTour } from "./plugin-tour";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ type Entry = {
     agentProvider?: unknown;
     introduction?: unknown;
     canvasRenderer?: unknown;
+    code?: { backend?: unknown };
   };
   package?: { release?: { version: string } };
 };
@@ -84,6 +86,8 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
   const credentials = fields.filter(({ kind }) => kind === "secret");
   const actions = manifest.actions ?? [];
   const capabilities = Object.entries(manifest.capabilities);
+  // Only a plugin with a backend has code Arrumo runs, so only it has activity to show.
+  const runsCode = Boolean(manifest.code?.backend);
 
   return (
     <div className="flex flex-col gap-8">
@@ -124,6 +128,7 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
           <TabsList variant="line" className="justify-start">
             <TabsTrigger value="settings">{copy.settings}</TabsTrigger>
             <TabsTrigger value="actions">{copy.actions} <span className="text-muted-foreground tabular-nums">{actions.length}</span></TabsTrigger>
+            {runsCode && <TabsTrigger value="activity">{copy.activity.tab}</TabsTrigger>}
           </TabsList>
           <TabsContent value="settings" className="flex flex-col gap-5">
             {fields.length === 0 ? <p className="text-muted-foreground">{copy.noSettings}</p> : <>
@@ -151,6 +156,9 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
               </ul>
             )}
           </TabsContent>
+          {runsCode && <TabsContent value="activity">
+            <PluginActivity pluginId={pluginId} actionLabel={(id) => pluginText.action(pluginId, id, "label", actions.find((action) => action.id === id)?.label ?? id)} />
+          </TabsContent>}
         </Tabs>
         <aside className="flex flex-col gap-6">
           <section>

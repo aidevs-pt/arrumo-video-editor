@@ -623,6 +623,21 @@ pub async fn list_plugin_action_jobs(
     .or_report("plugin_action_job_list_failed")?
 }
 
+/// What one plugin's code did, newest first, for its page in Settings.
+#[tauri::command]
+pub async fn list_plugin_activity(
+    app: AppHandle,
+    plugin_id: String,
+) -> Result<Vec<arrumo_workspaces::PluginActivity>, &'static str> {
+    tauri::async_runtime::spawn_blocking(move || {
+        open_app_workspace_store(&app)?
+            .plugin_activity(Some(&plugin_id))
+            .or_report("plugin_activity_load_failed")
+    })
+    .await
+    .or_report("plugin_activity_load_failed")?
+}
+
 #[tauri::command]
 pub async fn process_plugin_action_job(
     app: AppHandle,

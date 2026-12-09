@@ -2148,6 +2148,7 @@ fn main() {
             plugin_settings::list_plugin_actions,
             plugin_settings::queue_plugin_action_job,
             plugin_settings::list_plugin_action_jobs,
+            plugin_settings::list_plugin_activity,
             plugin_settings::process_plugin_action_job,
             plugin_settings::invoke_reviewed_plugin_action,
             plugin_settings::list_provider_preferences,
