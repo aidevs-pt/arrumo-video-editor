@@ -228,6 +228,8 @@ fn nothing_leads_out_of_the_folder() {
 #[test]
 fn a_backend_that_sleeps_is_dropped_at_its_time() {
     let home = tempfile::tempdir().unwrap();
+    // Built before the clock starts: the first test to ask for it waits for its build.
+    guest(false);
     let started = Instant::now();
     let stopped = run(megabyte(home.path()), "sleep 60", Duration::from_secs(1)).unwrap_err();
     assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
