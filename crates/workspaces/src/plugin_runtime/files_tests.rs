@@ -301,15 +301,71 @@ fn a_nearly_full_disk_stops_a_call_and_empties_nothing() {
     assert_eq!(names(home.path()), ["note.txt"]);
 }
 
+/// A backend can count on 16 files in use at once, each written and read while all are open.
+/// What it cannot do is take the app's own open files.
 #[test]
 fn a_call_holds_only_so_many_files_open() {
     let home = tempfile::tempdir().unwrap();
     let ask = |input: &str| run(megabyte(home.path()), input, A_WHILE);
-    assert_eq!(ask("open 20").unwrap(), "held 20");
+    assert_eq!(ask("use 16").unwrap(), "held 16, used 16");
     let stopped = ask("open 500").unwrap_err();
     assert_eq!(stopped.outcome, CallOutcome::Failed);
-    assert!(names(home.path()).len() <= MAX_OPEN + 20);
-    assert_eq!(ask("open 20").unwrap(), "held 20");
+    assert!(names(home.path()).len() <= MAX_OPEN + 16);
+    assert_eq!(ask("use 16").unwrap(), "held 16, used 16");
+}
+
+/// Folders nested deeper than a path can name, or than a process has open files for, cannot be
+/// measured or removed by their paths. Left alone they would fail every later call.
+#[test]
+fn a_folder_nested_too_deep_to_measure_is_emptied_like_one_over_its_size() {
+    let home = tempfile::tempdir().unwrap();
+    // The app's folders sit under a path of their own, which counts toward the longest path
+    // the system reads (4,096 bytes on Linux, 1,024 on macOS). A backend names its folders
+    // from its own folder, so it can nest them until the app can no longer name them.
+    let (folder, depth) = if cfg!(target_os = "linux") {
+        (
+            home.path()
+                .join("a".repeat(200))
+                .join("b".repeat(200))
+                .join("c".repeat(200)),
+            1900,
+        )
+    } else if cfg!(unix) {
+        (
+            home.path()
+                .join("a".repeat(200))
+                .join("b".repeat(200))
+                .join("c".repeat(200)),
+            450,
+        )
+    } else {
+        (home.path().to_path_buf(), 450)
+    };
+    let ask = |input: &str| run(megabyte(&folder), input, A_WHILE);
+    assert_eq!(ask("write kept.txt kept").unwrap(), "ok ()");
+    let nested = ask(&format!("folder {}", "d/".repeat(depth)));
+    // Where a path has a longest length, the folder cannot be measured as the call answers.
+    #[cfg(unix)]
+    assert_eq!(
+        nested.as_ref().unwrap_err().outcome,
+        CallOutcome::OutOfDisk,
+        "{nested:?}"
+    );
+    // Elsewhere it can, and the call that overfills it is the one that has it emptied.
+    if nested.is_ok() {
+        assert_eq!(ask("fill 3").unwrap_err().outcome, CallOutcome::OutOfDisk);
+    }
+    assert_eq!(names(&folder), [""; 0]);
+    assert_eq!(ask("write kept.txt kept").unwrap(), "ok ()");
+}
+
+#[test]
+fn what_a_backend_prints_goes_nowhere() {
+    let home = tempfile::tempdir().unwrap();
+    assert_eq!(
+        run(megabyte(home.path()), "say hello", A_WHILE).unwrap(),
+        "said"
+    );
 }
 
 /// Two calls of a plugin share its folder, and neither can tell who filled it: the one that

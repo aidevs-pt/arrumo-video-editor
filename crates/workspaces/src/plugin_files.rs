@@ -21,8 +21,10 @@ use crate::{WorkspaceStore, because, plugin_schema::PluginSandbox, report_error}
 
 /// Files and folders a plugin's folder may hold.
 const MAX_ENTRIES: usize = 4096;
-/// Files, folders and streams a call may hold open. A desktop app gets a few hundred from the
-/// system (256 on macOS), and they are the app's too.
+/// What a call may hold open at once: files and folders, and the streams it reads and writes
+/// them through. A desktop app gets a few hundred open files from the system (256 on macOS),
+/// and they are the app's too. A file in use takes up to three of these, itself and a stream
+/// each way, so what a backend can count on is 16 files at a time.
 pub(crate) const MAX_OPEN: usize = 64;
 /// Free space the app keeps on the volume, which the database shares.
 const FREE_FLOOR: u64 = 1 << 30;
@@ -54,13 +56,18 @@ impl Scratch {
         fs::create_dir_all(&self.folder).map_err(because("Could not make the plugin's folder"))?;
         if self.over()? == Some(Over::Folder) {
             self.empty()?;
+            // Still not measurable when empty: nothing a plugin did, so the call cannot run.
+            fits(&self.folder, self.max_bytes)
+                .map_err(because("Could not measure the plugin's folder"))?;
         }
         Ok(self.over()?.filter(|over| *over == Over::Disk))
     }
 
+    /// A folder that cannot be measured counts as over its size. A backend can make one, with
+    /// folders nested until their path is longer than the system reads; left as an error, every
+    /// later call would fail the same way. Emptying it is what makes it measurable again.
     pub(crate) fn over(&self) -> io::Result<Option<Over>> {
-        let measured = because("Could not measure the plugin's folder");
-        if !fits(&self.folder, self.max_bytes).map_err(measured)? {
+        if !fits(&self.folder, self.max_bytes).unwrap_or(false) {
             return Ok(Some(Over::Folder));
         }
         let free = fs4::available_space(&self.folder)
@@ -69,28 +76,99 @@ impl Scratch {
     }
 
     /// Removes what the folder holds and keeps the folder, so another call of the plugin that
-    /// has it open goes on with an empty one. Nothing here follows a link: a link is removed,
-    /// never what it points to.
+    /// has it open goes on with an empty one.
     pub(crate) fn empty(&self) -> io::Result<()> {
-        let emptied = || because("Could not empty the plugin's folder");
-        for entry in fs::read_dir(&self.folder).map_err(emptied())? {
-            let entry = entry.map_err(emptied())?;
-            let path = entry.path();
-            let removed = if entry.file_type().map_err(emptied())?.is_dir() {
-                fs::remove_dir_all(&path)
-            } else {
-                // On Windows a link to a folder is removed as a folder.
-                fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))
-            };
-            match removed {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                    return Err(emptied()(error));
-                }
-                _ => {}
+        remove_contents(&self.folder).map_err(because("Could not empty the plugin's folder"))
+    }
+}
+
+/// How long emptying a folder may take before it is left for the next call.
+const EMPTYING: Duration = Duration::from_secs(30);
+
+/// Removes everything in a folder, whatever a backend left there, and nothing outside it.
+///
+/// A backend can nest folders deeper than a path can name or than the app has open files for,
+/// and another call of the plugin can rearrange the folder meanwhile. So nothing here goes by a
+/// path: each name is removed from the folder that holds it, a link is removed and never
+/// followed, and a folder inside a folder is first moved to the top. Every folder is then
+/// emptied at the top, with two folders open at most however deep the tree was.
+#[cfg(unix)]
+fn remove_contents(folder: &Path) -> io::Result<()> {
+    use rustix::{
+        fd::OwnedFd,
+        fs::{AtFlags, CWD, Dir, Mode, OFlags, openat, renameat, unlinkat},
+    };
+    use std::ffi::CString;
+
+    fn names(folder: &OwnedFd) -> io::Result<Vec<CString>> {
+        let mut names = Vec::new();
+        for entry in Dir::read_from(folder)? {
+            let name = entry?.file_name().to_owned();
+            if !matches!(name.as_bytes(), b"." | b"..") {
+                names.push(name);
             }
         }
-        Ok(())
+        Ok(names)
     }
+    let a_folder = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let top = openat(CWD, folder, a_folder, Mode::empty())?;
+    let started = std::time::Instant::now();
+    let mut moved = 0u64;
+    loop {
+        let here = names(&top)?;
+        if here.is_empty() {
+            return Ok(());
+        }
+        if started.elapsed() > EMPTYING {
+            return Err(io::Error::other("The folder is still not empty"));
+        }
+        for name in here {
+            // A file or a link goes by its name. A folder does not, and is opened as one.
+            if unlinkat(&top, &name, AtFlags::empty()).is_ok() {
+                continue;
+            }
+            // Gone or replaced meanwhile: the next round sees what is there.
+            let Ok(inner) = openat(&top, &name, a_folder, Mode::empty()) else {
+                continue;
+            };
+            for child in names(&inner)? {
+                if unlinkat(&inner, &child, AtFlags::empty()).is_ok() {
+                    continue;
+                }
+                // A name of ours at the top, or the next one if a backend took it.
+                for _ in 0..16 {
+                    moved += 1;
+                    let to = format!(".emptying-{moved}");
+                    if renameat(&inner, &child, &top, to).is_ok() {
+                        break;
+                    }
+                }
+            }
+            // Fails if something is left in it, which the next round sees.
+            let _ = unlinkat(&top, &name, AtFlags::REMOVEDIR);
+        }
+    }
+}
+
+/// On Windows the system's own removal opens each folder from the one that holds it, does not
+/// follow links, and is not bounded by the length of a path or the number of open files.
+#[cfg(not(unix))]
+fn remove_contents(folder: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        let removed = if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            // A link to a folder is removed as a folder.
+            fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))
+        };
+        match removed {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Whether the folder holds no more than its size and its number of entries. It stops counting
@@ -172,7 +250,8 @@ impl WorkspaceStore {
         let Some(root) = self.plugin_files_root() else {
             return Ok(());
         };
-        match fs::remove_dir_all(plugin_folder(&root, plugin_id)) {
+        let folder = plugin_folder(&root, plugin_id);
+        match remove_contents(&folder).and_then(|()| fs::remove_dir(&folder)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 Err(because("Could not remove the plugin's files")(error))
             }

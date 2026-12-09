@@ -58,6 +58,9 @@ fs4 = { version = "1.1", default-features = false, features = ["sync"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+# Removes what a plugin left in its folder by name from the folder that holds it, never by a
+# path (see plugin_files.rs).
+rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
