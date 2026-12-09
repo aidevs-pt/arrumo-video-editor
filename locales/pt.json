@@ -2120,7 +2120,8 @@
 "sandbox": {
       "title": "O que o código pode usar",
       "limits": "Até {memory} MB de memória e {seconds} segundos por chamada.",
-      "store": "Guarda dados próprios no Arrumo, até 1 MB por espaço de trabalho."
+      "store": "Guarda dados próprios no Arrumo, até 1 MB por espaço de trabalho.",
+      "files": "Guarda ficheiros próprios no Arrumo, até {size} MB por espaço de trabalho. O Arrumo apaga-os se uma chamada ultrapassar o limite."
     },
         "activity": {
       "tab": "Atividade",
@@ -2134,7 +2135,8 @@
         "answered": "Terminou",
         "failed": "Falhou",
         "out_of_time": "Parado: demorou demasiado",
-        "out_of_work": "Parado: trabalho a mais"
+        "out_of_work": "Parado: trabalho a mais",
+        "out_of_disk": "Parado: sem espaço em disco"
       }
     }
   },

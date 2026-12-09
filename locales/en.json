@@ -2120,7 +2120,8 @@
 "sandbox": {
       "title": "What its code can use",
       "limits": "Up to {memory} MB of memory and {seconds} seconds for each call.",
-      "store": "Keeps data of its own in Arrumo, up to 1 MB for each workspace."
+      "store": "Keeps data of its own in Arrumo, up to 1 MB for each workspace.",
+      "files": "Keeps files of its own in Arrumo, up to {size} MB for each workspace. Arrumo clears them if a call goes over."
     },
         "activity": {
       "tab": "Activity",
@@ -2134,7 +2135,8 @@
         "answered": "Finished",
         "failed": "Failed",
         "out_of_time": "Stopped: took too long",
-        "out_of_work": "Stopped: too much work"
+        "out_of_work": "Stopped: too much work",
+        "out_of_disk": "Stopped: out of disk space"
       }
     }
   },

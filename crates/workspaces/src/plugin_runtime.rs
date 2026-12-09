@@ -13,12 +13,14 @@ use std::{
 use serde_json::Value;
 use wasmtime::{
     Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap, UpdateDeadline,
-    component::{Component, Linker},
+    component::{Component, Linker, ResourceTable},
 };
+use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::{
     PluginActionScope, WorkspaceStore, because, because_copied,
     plugin_activity::{CallOutcome, PluginCall},
+    plugin_files::{MAX_OPEN, MEASURE_EVERY, Over, Scratch},
     plugin_schema::PluginSandbox,
     plugin_store::StoreView,
 };
@@ -67,6 +69,7 @@ impl Limits {
 struct Granted {
     context: Option<String>,
     store: Option<StoreView>,
+    files: Option<Scratch>,
 }
 
 impl WorkspaceStore {
@@ -176,12 +179,20 @@ impl WorkspaceStore {
             .and_then(|sandbox| sandbox.store.as_ref())
             .map(|_| self.plugin_store_view(plugin_id, workspace_id))
             .transpose()?;
+        let files = sandbox
+            .map(|sandbox| self.plugin_scratch(plugin_id, workspace_id, sandbox))
+            .transpose()?
+            .flatten();
         let started = Instant::now();
         // What the call changed in its store is kept only now that it has answered.
         let ended = execute_component(
             &component,
             &input,
-            Granted { context, store },
+            Granted {
+                context,
+                store,
+                files,
+            },
             &limits,
             granted_imports,
         )
@@ -221,6 +232,23 @@ struct Answer {
 struct Stopped {
     outcome: CallOutcome,
     error: io::Error,
+    /// The plugin took its folder over its size, so the folder is emptied.
+    overfilled: bool,
+}
+
+impl From<Over> for Stopped {
+    fn from(over: Over) -> Self {
+        Self {
+            outcome: CallOutcome::OutOfDisk,
+            error: io::Error::other(match over {
+                Over::Folder => {
+                    "Plugin filled its folder: the call was stopped and the folder emptied"
+                }
+                Over::Disk => "The disk is almost full: the plugin was stopped",
+            }),
+            overfilled: over == Over::Folder,
+        }
+    }
 }
 
 impl std::fmt::Display for Stopped {
@@ -234,6 +262,7 @@ impl From<io::Error> for Stopped {
         Self {
             outcome: CallOutcome::Failed,
             error,
+            overfilled: false,
         }
     }
 }
@@ -249,6 +278,19 @@ struct GuestState {
     context: Option<String>,
     store: Option<StoreView>,
     time: Arc<GuestTime>,
+    /// What WASI gives the guest: its folder and nothing else. Unused without `files`.
+    wasi: WasiCtx,
+    /// The files and streams the guest holds open.
+    open: ResourceTable,
+}
+
+impl WasiView for GuestState {
+    fn ctx(&mut self) -> WasiCtxView<'_> {
+        WasiCtxView {
+            ctx: &mut self.wasi,
+            table: &mut self.open,
+        }
+    }
 }
 
 /// How much of its time a guest has used. Shared between the guest's state, which counts what
@@ -293,26 +335,82 @@ fn out_of_time() -> Stopped {
     Stopped {
         outcome: CallOutcome::OutOfTime,
         error: io::Error::other("Plugin ran longer than its time limit"),
+        overfilled: false,
     }
 }
 
-/// Waits for `call` while the guest has time left, and drops it when it has none.
+/// Waits for `call` while the guest has time left and its folder is within its size, and drops
+/// it otherwise.
 ///
 /// The engine's deadline interrupts a guest that is computing. It cannot reach one that waits
 /// inside an import, which is no code of the guest's: dropping the call does.
 async fn within<T>(
     time: &GuestTime,
+    files: Option<&Scratch>,
     call: impl Future<Output = Result<T, Stopped>>,
 ) -> Result<T, Stopped> {
     let mut call = pin!(call);
     loop {
-        match tokio::time::timeout(time.left(), &mut call).await {
-            Ok(ended) => return ended,
-            // The guest waited for the app meanwhile, so it has time left.
-            Err(_) if !time.left().is_zero() => {}
-            Err(_) => return Err(out_of_time()),
+        let left = time.left();
+        let wait = files.map_or(left, |_| left.min(MEASURE_EVERY));
+        if let Ok(ended) = tokio::time::timeout(wait, &mut call).await {
+            return ended;
+        }
+        // Not yet, if the guest waited for the app meanwhile or this was a look at its folder.
+        if time.left().is_zero() {
+            return Err(out_of_time());
+        }
+        if let Some(files) = files
+            && let Some(over) = files.over()?
+        {
+            return Err(over.into());
         }
     }
+}
+
+/// What a backend with a folder may import of WASI 0.2: files, and what an ordinary program
+/// imports whether it uses it or not. Each is given nothing but the folder: no environment, no
+/// arguments, a closed input and outputs that go nowhere. Sockets and name lookup are absent,
+/// so a backend that imports them does not start.
+const WASI: [&str; 20] = [
+    "wasi:cli/environment",
+    "wasi:cli/exit",
+    "wasi:cli/stderr",
+    "wasi:cli/stdin",
+    "wasi:cli/stdout",
+    "wasi:cli/terminal-input",
+    "wasi:cli/terminal-output",
+    "wasi:cli/terminal-stderr",
+    "wasi:cli/terminal-stdin",
+    "wasi:cli/terminal-stdout",
+    "wasi:clocks/monotonic-clock",
+    "wasi:clocks/wall-clock",
+    "wasi:filesystem/preopens",
+    "wasi:filesystem/types",
+    "wasi:io/error",
+    "wasi:io/poll",
+    "wasi:io/streams",
+    "wasi:random/insecure",
+    "wasi:random/insecure-seed",
+    "wasi:random/random",
+];
+
+/// Links WASI for a backend with a folder, after checking that it imports nothing else of it.
+fn files_imports(
+    linker: &mut Linker<GuestState>,
+    engine: &Engine,
+    component: &Component,
+) -> io::Result<()> {
+    for (name, _) in component.component_type().imports(engine) {
+        let interface = name.split('@').next().unwrap_or(name);
+        if interface.starts_with("wasi:") && !WASI.contains(&interface) {
+            return Err(io::Error::other(format!(
+                "Plugin imports {interface}, which no plugin may use"
+            )));
+        }
+    }
+    wasmtime_wasi::p2::add_to_linker_async(linker)
+        .map_err(because("Could not link the plugin's files"))
 }
 
 type Imports = fn(&mut Linker<GuestState>) -> wasmtime::Result<()>;
@@ -361,24 +459,42 @@ fn store_imports(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
 fn execute_component(
     binary: &[u8],
     input: &str,
-    granted: Granted,
+    mut granted: Granted,
     limits: &Limits,
     imports: Imports,
 ) -> Result<Answer, Stopped> {
     if binary.len() as u64 > MAX_COMPONENT_BYTES || input.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin component or input exceeds the size limit").into());
     }
+    let files = granted.files.take();
     thread::scope(|scope| {
         let call = thread::Builder::new()
             .name("arrumo-plugin-call".into())
             .spawn_scoped(scope, || {
+                if let Some(files) = &files
+                    && let Some(over) = files.prepare()?
+                {
+                    return Err(over.into());
+                }
                 // The call's own runtime: dropping it waits for whatever the call left
                 // running on other threads, so nothing of the call outlives this function.
                 let waits = tokio::runtime::Builder::new_current_thread()
                     .enable_time()
                     .build()
                     .map_err(because("Could not start the plugin's runtime"))?;
-                waits.block_on(call_component(binary, input, granted, limits, imports))
+                let files = files.as_ref();
+                let mut ended = waits.block_on(call_component(
+                    binary, input, granted, files, limits, imports,
+                ));
+                // Emptied only now that no file operation of the call is still running.
+                drop(waits);
+                if let (Some(files), Err(stopped)) = (files, &mut ended)
+                    && stopped.overfilled
+                    && let Err(error) = files.empty()
+                {
+                    stopped.error = error;
+                }
+                ended
             })
             .map_err(because("Could not start the plugin's thread"))?;
         call.join()
@@ -390,6 +506,7 @@ async fn call_component(
     binary: &[u8],
     input: &str,
     granted: Granted,
+    files: Option<&Scratch>,
     limits: &Limits,
     imports: Imports,
 ) -> Result<Answer, Stopped> {
@@ -405,6 +522,15 @@ async fn call_component(
         .build();
     let (with_context, with_store) = (granted.context.is_some(), granted.store.is_some());
     let time = GuestTime::of(limits.time);
+    let mut wasi = WasiCtxBuilder::new();
+    // What the guest may make the app hold for it in one call of an import.
+    wasi.max_random_size(MAX_PLUGIN_IO_BYTES as u64);
+    if let Some(files) = files {
+        wasi.preopened_dir(&files.folder, ".", FsPerms::ReadWrite)
+            .map_err(because("Could not open the plugin's folder"))?;
+    }
+    let mut open = ResourceTable::new();
+    open.set_max_capacity(MAX_OPEN);
     let mut store = Store::new(
         engine,
         GuestState {
@@ -412,6 +538,8 @@ async fn call_component(
             context: granted.context,
             store: granted.store,
             time: time.clone(),
+            wasi: wasi.build(),
+            open,
         },
     );
     store.limiter(|state| &mut state.limits);
@@ -438,6 +566,9 @@ async fn call_component(
     if with_store {
         store_imports(&mut linker).map_err(because("Could not link the plugin's store"))?;
     }
+    if files.is_some() {
+        files_imports(&mut linker, engine, &component)?;
+    }
     let call = async {
         let instance = linker
             .instantiate_async(&mut store, &component)
@@ -462,10 +593,18 @@ async fn call_component(
             Stopped {
                 outcome,
                 error: because(message)(error),
+                overfilled: false,
             }
         })
     };
-    let (output,) = within(&time, call).await?;
+    let (output,) = within(&time, files, call).await?;
+    // Once more, for what the guest wrote since the last look. Its answer, and what it changed
+    // in its store, count only if its folder is within its size.
+    if let Some(files) = files
+        && let Some(over) = files.over()?
+    {
+        return Err(over.into());
+    }
     if output.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin output exceeds the size limit").into());
     }
@@ -557,6 +696,9 @@ impl Drop for Running {
         *self.0.count() -= 1;
     }
 }
+
+#[cfg(test)]
+mod files_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -978,7 +1120,7 @@ pub(crate) mod tests {
         };
         let limit = Duration::from_millis(200);
         let time = GuestTime::of(limit);
-        let stopped = waits.block_on(within(&time, never())).unwrap_err();
+        let stopped = waits.block_on(within(&time, None, never())).unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
         let took = time.started.elapsed();
         assert!(limit <= took && took < limit * 5, "dropped after {took:?}");
@@ -986,7 +1128,7 @@ pub(crate) mod tests {
         // Time the guest waited for the app is given back, once.
         let time = GuestTime::of(limit);
         time.waited(WAIT);
-        let stopped = waits.block_on(within(&time, never())).unwrap_err();
+        let stopped = waits.block_on(within(&time, None, never())).unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
         let took = time.started.elapsed();
         assert!(took >= limit + WAIT, "dropped after {took:?}");
@@ -998,7 +1140,7 @@ pub(crate) mod tests {
         };
         assert_eq!(
             waits
-                .block_on(within(&GuestTime::of(limit), quick))
+                .block_on(within(&GuestTime::of(limit), None, quick))
                 .unwrap(),
             7
         );

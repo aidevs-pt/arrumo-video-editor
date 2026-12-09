@@ -96,6 +96,13 @@ pub struct PluginSandbox {
         skip_serializing_if = "Option::is_none"
     )]
     pub store: Option<SandboxStore>,
+    /// Gives the backend a folder of its own, as its current folder.
+    #[serde(
+        default,
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub files: Option<SandboxFiles>,
 }
 
 /// Limits for one call, in place of the ones every other plugin gets.
@@ -116,26 +123,56 @@ pub struct SandboxLimits {
         skip_serializing_if = "Option::is_none"
     )]
     pub seconds: Option<u32>,
+    /// What the folder of `files` may keep.
+    #[serde(
+        default,
+        rename = "scratchMiB",
+        deserialize_with = "crate::plugin_catalog::deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scratch_mib: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SandboxStore {}
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxFiles {}
+
 impl PluginSandbox {
     pub const MAX_MEMORY_MIB: u32 = 256;
     /// Under the two minutes a plugin job is claimed for, which nothing renews yet.
     pub const MAX_SECONDS: u32 = 60;
 
+    pub const MAX_SCRATCH_MIB: u32 = 1024;
+    /// What the folder of `files` may keep when no size is declared.
+    pub const SCRATCH_MIB: u32 = 64;
+    /// The schema version that first allows each key.
+    const SINCE: u32 = 20;
+    const FILES_SINCE: u32 = 21;
+
     /// A request over a maximum is refused, never lowered, so what a creator reads is what runs.
-    pub(crate) fn valid(&self) -> bool {
-        self.limits.as_ref().is_none_or(|limits| {
-            let within =
-                |value: Option<u32>, maximum| value.is_none_or(|v| (1..=maximum).contains(&v));
-            (limits.memory_mib.is_some() || limits.seconds.is_some())
-                && within(limits.memory_mib, Self::MAX_MEMORY_MIB)
-                && within(limits.seconds, Self::MAX_SECONDS)
-        })
+    pub(crate) fn valid(&self, schema_version: u32) -> bool {
+        let limits = self.limits.as_ref();
+        let scratch = limits.and_then(|limits| limits.scratch_mib);
+        let since = if self.files.is_some() || scratch.is_some() {
+            Self::FILES_SINCE
+        } else {
+            Self::SINCE
+        };
+        schema_version >= since
+            // A size for a folder the backend did not ask for.
+            && (scratch.is_none() || self.files.is_some())
+            && limits.is_none_or(|limits| {
+                let within =
+                    |value: Option<u32>, maximum| value.is_none_or(|v| (1..=maximum).contains(&v));
+                (limits.memory_mib.is_some() || limits.seconds.is_some() || scratch.is_some())
+                    && within(limits.memory_mib, Self::MAX_MEMORY_MIB)
+                    && within(limits.seconds, Self::MAX_SECONDS)
+                    && within(scratch, Self::MAX_SCRATCH_MIB)
+            })
     }
 }
 

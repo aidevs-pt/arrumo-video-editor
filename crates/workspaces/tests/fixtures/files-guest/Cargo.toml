@@ -1,0 +1,24 @@
+# A plugin backend as an author writes one: ordinary Rust file calls, built for WASI 0.2. The
+# tests of the plugin's folder build it and run it (crates/workspaces/src/plugin_runtime/).
+[package]
+name = "files-guest"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Also imports sockets, which no plugin may use.
+net = []
+
+[dependencies]
+wit-bindgen = "0.63"
+
+[profile.release]
+opt-level = "s"
+strip = true
+
+# Not a member of the editor's workspace: it is built for another target.
+[workspace]

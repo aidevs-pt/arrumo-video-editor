@@ -111,6 +111,7 @@ mod media_order_limits;
 mod media_requests;
 mod plugin_catalog;
 mod plugin_credentials;
+mod plugin_files;
 mod plugin_grants;
 mod plugin_hooks;
 mod plugin_package;

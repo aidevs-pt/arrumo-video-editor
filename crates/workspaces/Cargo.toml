@@ -50,6 +50,11 @@ zeroize = "1"
 wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "std", "component-model", "cranelift", "async"] }
 # Runs a plugin call so that the app can drop it while it waits (see plugin_runtime.rs).
 tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+# Files for a plugin's own folder: WASI 0.2 with nothing but that folder. A backend that
+# imports its sockets does not start (see plugin_files.rs).
+wasmtime-wasi = { version = "51.0.0", default-features = false, features = ["p2"] }
+# Free space on the volume that holds the plugins' folders.
+fs4 = { version = "1.1", default-features = false, features = ["sync"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
