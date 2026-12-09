@@ -4,7 +4,8 @@ use std::{
     pin::pin,
     sync::{
         Arc, Condvar, Mutex, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -19,8 +20,9 @@ use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::{
     PluginActionScope, WorkspaceStore, because, because_copied,
+    plugin_action_jobs::Claim,
     plugin_activity::{CallOutcome, PluginCall},
-    plugin_files::{MAX_OPEN, MEASURE_EVERY, Over, Scratch},
+    plugin_files::{MAX_OPEN, Over, Scratch},
     plugin_schema::PluginSandbox,
     plugin_store::StoreView,
 };
@@ -74,7 +76,7 @@ struct Granted {
 
 impl WorkspaceStore {
     pub fn invoke_plugin_component(&self, plugin_id: &str, input: &Value) -> io::Result<Value> {
-        self.invoke_plugin(plugin_id, None, input, None)
+        self.invoke_plugin(plugin_id, None, input, None, None)
     }
 
     pub fn invoke_plugin_in_workspace(
@@ -83,7 +85,7 @@ impl WorkspaceStore {
         workspace_id: i64,
         input: &Value,
     ) -> io::Result<Value> {
-        self.invoke_plugin(plugin_id, Some(workspace_id), input, None)
+        self.invoke_plugin(plugin_id, Some(workspace_id), input, None, None)
     }
 
     pub(crate) fn invoke_plugin(
@@ -92,6 +94,7 @@ impl WorkspaceStore {
         workspace_id: Option<i64>,
         input: &Value,
         action: Option<(&str, Option<&str>)>,
+        claim: Option<Claim<'_>>,
     ) -> io::Result<Value> {
         let tx = self
             .0
@@ -183,7 +186,15 @@ impl WorkspaceStore {
             .map(|sandbox| self.plugin_scratch(plugin_id, workspace_id, sandbox))
             .transpose()?
             .flatten();
+        let folder = files.clone();
         let started = Instant::now();
+        // Looked at from this thread, which has the database, while the call runs on its own.
+        // A look that fails says nothing about the call, which goes on within its limits.
+        let mut wanted = || {
+            self.plugin_package_runs(plugin_id, &package_sha256)
+                .unwrap_or(true)
+                && claim.is_none_or(|claim| self.hold_plugin_job_claim(claim).unwrap_or(true))
+        };
         // What the call changed in its store is kept only now that it has answered.
         let ended = execute_component(
             &component,
@@ -195,13 +206,21 @@ impl WorkspaceStore {
             },
             &limits,
             granted_imports,
+            &mut wanted,
         )
         .and_then(|answer| {
             if let Some(view) = &answer.store {
-                self.keep_plugin_store(plugin_id, &package_sha256, workspace_id, view)?;
+                self.keep_plugin_store(plugin_id, &package_sha256, workspace_id, view, claim)?;
             }
             Ok(answer)
         });
+        self.forget_what_an_outlived_package_left(plugin_id, &package_sha256, folder.as_ref());
+        // A call that failed as its plugin was taken from under it was stopped by that: its
+        // folder was removed while it wrote, before it was told to stop.
+        let outlived = matches!(&ended, Err(stopped) if stopped.outcome == CallOutcome::Failed)
+            && !self
+                .plugin_package_runs(plugin_id, &package_sha256)
+                .unwrap_or(true);
         self.record_plugin_call(&PluginCall {
             plugin_id,
             package_sha256: &package_sha256,
@@ -209,6 +228,7 @@ impl WorkspaceStore {
             action_id: action.map(|(id, _)| id),
             outcome: match &ended {
                 Ok(_) => CallOutcome::Answered,
+                Err(_) if outlived => CallOutcome::Unwanted,
                 Err(stopped) => stopped.outcome,
             },
             took: started.elapsed(),
@@ -299,15 +319,22 @@ struct GuestTime {
     limit: Duration,
     started: Instant,
     waited_nanos: AtomicU64,
+    /// Set by the thread that asked for the call once the call is no longer wanted.
+    unwanted: Arc<AtomicBool>,
 }
 
 impl GuestTime {
-    fn of(limit: Duration) -> Arc<Self> {
+    fn of(limit: Duration, unwanted: Arc<AtomicBool>) -> Arc<Self> {
         Arc::new(Self {
             limit,
             started: Instant::now(),
             waited_nanos: AtomicU64::new(0),
+            unwanted,
         })
+    }
+
+    fn unwanted(&self) -> bool {
+        self.unwanted.load(Ordering::Relaxed)
     }
 
     fn left(&self) -> Duration {
@@ -339,8 +366,21 @@ fn out_of_time() -> Stopped {
     }
 }
 
-/// Waits for `call` while the guest has time left and its folder is within its size, and drops
-/// it otherwise.
+fn unwanted() -> Stopped {
+    Stopped {
+        outcome: CallOutcome::Unwanted,
+        error: io::Error::other("The plugin call was stopped before it finished"),
+        overfilled: false,
+    }
+}
+
+/// How often a running call looks at whether it is still wanted and at its folder's size.
+const LOOK_EVERY: Duration = Duration::from_millis(250);
+/// How often the thread that asked for a call asks whether the call is still wanted.
+const ASK_EVERY: Duration = Duration::from_secs(1);
+
+/// Waits for `call` while the guest has time left, is still wanted and has its folder within
+/// its size, and drops it otherwise.
 ///
 /// The engine's deadline interrupts a guest that is computing. It cannot reach one that waits
 /// inside an import, which is no code of the guest's: dropping the call does.
@@ -351,14 +391,16 @@ async fn within<T>(
 ) -> Result<T, Stopped> {
     let mut call = pin!(call);
     loop {
-        let left = time.left();
-        let wait = files.map_or(left, |_| left.min(MEASURE_EVERY));
+        let wait = time.left().min(LOOK_EVERY);
         if let Ok(ended) = tokio::time::timeout(wait, &mut call).await {
             return ended;
         }
-        // Not yet, if the guest waited for the app meanwhile or this was a look at its folder.
+        // Not yet, if the guest waited for the app meanwhile or this was only a look.
         if time.left().is_zero() {
             return Err(out_of_time());
+        }
+        if time.unwanted() {
+            return Err(unwanted());
         }
         if let Some(files) = files
             && let Some(over) = files.over()?
@@ -462,15 +504,22 @@ fn execute_component(
     mut granted: Granted,
     limits: &Limits,
     imports: Imports,
+    wanted: &mut dyn FnMut() -> bool,
 ) -> Result<Answer, Stopped> {
     if binary.len() as u64 > MAX_COMPONENT_BYTES || input.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin component or input exceeds the size limit").into());
     }
     let files = granted.files.take();
+    let unwanted = Arc::new(AtomicBool::new(false));
+    let (ending, ended) = mpsc::channel::<()>();
     thread::scope(|scope| {
+        let theirs = unwanted.clone();
         let call = thread::Builder::new()
             .name("arrumo-plugin-call".into())
             .spawn_scoped(scope, || {
+                // Dropped when this thread ends, however it ends, which is what the asker
+                // waits for.
+                let _ending = ending;
                 if let Some(files) = &files
                     && let Some(over) = files.prepare()?
                 {
@@ -484,7 +533,7 @@ fn execute_component(
                     .map_err(because("Could not start the plugin's runtime"))?;
                 let files = files.as_ref();
                 let mut ended = waits.block_on(call_component(
-                    binary, input, granted, files, limits, imports,
+                    binary, input, granted, files, limits, imports, theirs,
                 ));
                 // Emptied only now that no file operation of the call is still running.
                 drop(waits);
@@ -497,6 +546,13 @@ fn execute_component(
                 ended
             })
             .map_err(because("Could not start the plugin's thread"))?;
+        // The asker keeps its own thread, and with it whatever it reads to answer `wanted`.
+        // Once the call is unwanted it stops itself, at its next look or its next deadline.
+        while let Err(mpsc::RecvTimeoutError::Timeout) = ended.recv_timeout(ASK_EVERY) {
+            if !unwanted.load(Ordering::Relaxed) && !wanted() {
+                unwanted.store(true, Ordering::Relaxed);
+            }
+        }
         call.join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
@@ -509,6 +565,7 @@ async fn call_component(
     files: Option<&Scratch>,
     limits: &Limits,
     imports: Imports,
+    unwanted: Arc<AtomicBool>,
 ) -> Result<Answer, Stopped> {
     let Runtime { engine, clock } = runtime()?;
     let component = Component::from_binary(engine, binary)
@@ -521,7 +578,7 @@ async fn call_component(
         .tables(4)
         .build();
     let (with_context, with_store) = (granted.context.is_some(), granted.store.is_some());
-    let time = GuestTime::of(limits.time);
+    let time = GuestTime::of(limits.time, unwanted);
     let mut wasi = WasiCtxBuilder::new();
     // What the guest may make the app hold for it in one call of an import.
     wasi.max_random_size(MAX_PLUGIN_IO_BYTES as u64);
@@ -547,16 +604,18 @@ async fn call_component(
         .set_fuel(limits.fuel)
         .map_err(because("Could not enforce plugin execution budget"))?;
     // A store's deadline has passed until one is set, so the guest could not start without this.
-    // At each deadline the guest goes on only for the time it has left: a deadline that came
-    // early, or while the guest waited for the app, is moved, and one that came late ends it.
+    // A deadline comes at every look, and the guest goes on from it only while it is wanted and
+    // has time left: time it waited for the app is not counted, and a deadline that came late
+    // ends it.
     let _running = clock.run();
-    store.set_epoch_deadline(Clock::ticks(limits.time));
+    store.set_epoch_deadline(Clock::ticks(limits.time.min(LOOK_EVERY)));
     store.epoch_deadline_callback(|store| {
-        let left = store.data().time.left();
-        Ok(if left.is_zero() {
+        let time = &store.data().time;
+        let left = time.left();
+        Ok(if left.is_zero() || time.unwanted() {
             UpdateDeadline::Interrupt
         } else {
-            UpdateDeadline::Continue(Clock::ticks(left))
+            UpdateDeadline::Continue(Clock::ticks(left.min(LOOK_EVERY)))
         })
     });
     let mut linker = Linker::<GuestState>::new(engine);
@@ -583,6 +642,11 @@ async fn call_component(
         answered.map_err(|error| {
             const BUDGET: &str = "Plugin execution failed or exceeded its resource budget";
             let (outcome, message) = match error.downcast_ref::<Trap>() {
+                // Interrupted with time left, so not by its limit: it was no longer wanted.
+                Some(Trap::Interrupt) if !time.left().is_zero() => (
+                    CallOutcome::Unwanted,
+                    "The plugin call was stopped before it finished",
+                ),
                 Some(Trap::Interrupt) => (
                     CallOutcome::OutOfTime,
                     "Plugin ran longer than its time limit",
@@ -699,6 +763,8 @@ impl Drop for Running {
 
 #[cfg(test)]
 mod files_tests;
+#[cfg(test)]
+mod stop_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -839,7 +905,8 @@ pub(crate) mod tests {
                 r#"{"hello":"world"}"#,
                 Granted::default(),
                 &LIMITS,
-                granted_imports
+                granted_imports,
+                &mut || true
             )
             .unwrap()
             .value,
@@ -851,7 +918,8 @@ pub(crate) mod tests {
                 &"0".repeat(MAX_PLUGIN_IO_BYTES + 1),
                 Granted::default(),
                 &LIMITS,
-                granted_imports
+                granted_imports,
+                &mut || true
             )
             .is_err()
         );
@@ -861,7 +929,8 @@ pub(crate) mod tests {
                 "invalid",
                 Granted::default(),
                 &LIMITS,
-                granted_imports
+                granted_imports,
+                &mut || true
             )
             .is_err()
         );
@@ -922,7 +991,8 @@ pub(crate) mod tests {
                 "null",
                 Granted::default(),
                 &LIMITS,
-                granted_imports
+                granted_imports,
+                &mut || true
             )
             .unwrap_err()
             .to_string()
@@ -936,6 +1006,7 @@ pub(crate) mod tests {
             Granted::default(),
             &LIMITS,
             granted_imports,
+            &mut || true,
         )
         .unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfWork);
@@ -961,6 +1032,7 @@ pub(crate) mod tests {
             Granted::default(),
             &timed(time),
             granted_imports,
+            &mut || true,
         )
         .unwrap_err();
         assert_eq!(error.outcome, CallOutcome::OutOfTime);
@@ -978,9 +1050,16 @@ pub(crate) mod tests {
         // The guest is free to start again afterwards.
         let echo = wat::parse_str(ECHO).unwrap();
         assert_eq!(
-            execute_component(&echo, "1", Granted::default(), &LIMITS, granted_imports)
-                .unwrap()
-                .value,
+            execute_component(
+                &echo,
+                "1",
+                Granted::default(),
+                &LIMITS,
+                granted_imports,
+                &mut || true
+            )
+            .unwrap()
+            .value,
             serde_json::json!(1)
         );
     }
@@ -1016,6 +1095,7 @@ pub(crate) mod tests {
                 Granted::default(),
                 &LIMITS,
                 granted_imports,
+                &mut || true,
             )
             .map(|answer| answer.value)
         };
@@ -1046,6 +1126,7 @@ pub(crate) mod tests {
             Granted::default(),
             &a_second,
             granted_imports,
+            &mut || true,
         )
         .unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
@@ -1060,7 +1141,15 @@ pub(crate) mod tests {
         );
         let grows = wat::parse_str(grows).unwrap();
         let refused = |limits: &Limits| {
-            execute_component(&grows, "1", Granted::default(), limits, granted_imports).is_ok()
+            execute_component(
+                &grows,
+                "1",
+                Granted::default(),
+                limits,
+                granted_imports,
+                &mut || true,
+            )
+            .is_ok()
         };
         assert!(refused(&LIMITS));
         assert!(!refused(&declared(
@@ -1102,7 +1191,14 @@ pub(crate) mod tests {
             context: Some(String::new()),
             ..Granted::default()
         };
-        let result = execute_component(&binary, "null", granted, &timed(limit), imports);
+        let result = execute_component(
+            &binary,
+            "null",
+            granted,
+            &timed(limit),
+            imports,
+            &mut || true,
+        );
         (result.map(|answer| answer.value), started.elapsed())
     }
 
@@ -1119,14 +1215,14 @@ pub(crate) mod tests {
             Ok(())
         };
         let limit = Duration::from_millis(200);
-        let time = GuestTime::of(limit);
+        let time = GuestTime::of(limit, Arc::default());
         let stopped = waits.block_on(within(&time, None, never())).unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
         let took = time.started.elapsed();
         assert!(limit <= took && took < limit * 5, "dropped after {took:?}");
 
         // Time the guest waited for the app is given back, once.
-        let time = GuestTime::of(limit);
+        let time = GuestTime::of(limit, Arc::default());
         time.waited(WAIT);
         let stopped = waits.block_on(within(&time, None, never())).unwrap_err();
         assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
@@ -1140,7 +1236,7 @@ pub(crate) mod tests {
         };
         assert_eq!(
             waits
-                .block_on(within(&GuestTime::of(limit), None, quick))
+                .block_on(within(&GuestTime::of(limit, Arc::default()), None, quick))
                 .unwrap(),
             7
         );
@@ -1152,9 +1248,16 @@ pub(crate) mod tests {
     fn a_call_answers_whatever_thread_asks() {
         fn echo() -> Value {
             let binary = wat::parse_str(ECHO).unwrap();
-            execute_component(&binary, "[1]", Granted::default(), &LIMITS, granted_imports)
-                .unwrap()
-                .value
+            execute_component(
+                &binary,
+                "[1]",
+                Granted::default(),
+                &LIMITS,
+                granted_imports,
+                &mut || true,
+            )
+            .unwrap()
+            .value
         }
         let expected = serde_json::json!([1]);
         assert_eq!(thread::spawn(echo).join().unwrap(), expected);

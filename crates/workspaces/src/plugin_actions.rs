@@ -3,7 +3,7 @@ use std::{error::Error, io};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{PluginAction, WorkspaceStore};
+use crate::{PluginAction, WorkspaceStore, plugin_action_jobs::Claim};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +38,13 @@ impl WorkspaceStore {
         workspace_id: Option<i64>,
         input: &Value,
     ) -> io::Result<Value> {
-        self.invoke_plugin(plugin_id, workspace_id, input, Some((action_id, None)))
+        self.invoke_plugin(
+            plugin_id,
+            workspace_id,
+            input,
+            Some((action_id, None)),
+            None,
+        )
     }
 
     pub fn invoke_reviewed_plugin_action(
@@ -54,6 +60,27 @@ impl WorkspaceStore {
             workspace_id,
             input,
             Some((action_id, Some(package_sha256))),
+            None,
+        )
+    }
+
+    /// [`Self::invoke_reviewed_plugin_action`] for a job: the call runs while the job's claim
+    /// is this attempt's, which it renews, and writes nothing once it is not.
+    pub(crate) fn invoke_claimed_plugin_action(
+        &self,
+        plugin_id: &str,
+        action_id: &str,
+        package_sha256: &str,
+        workspace_id: Option<i64>,
+        input: &Value,
+        claim: Claim<'_>,
+    ) -> io::Result<Value> {
+        self.invoke_plugin(
+            plugin_id,
+            workspace_id,
+            input,
+            Some((action_id, Some(package_sha256))),
+            Some(claim),
         )
     }
 }

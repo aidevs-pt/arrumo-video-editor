@@ -28,11 +28,8 @@ const MAX_ENTRIES: usize = 4096;
 pub(crate) const MAX_OPEN: usize = 64;
 /// Free space the app keeps on the volume, which the database shares.
 const FREE_FLOOR: u64 = 1 << 30;
-/// How often a running call's folder is measured.
-pub(crate) const MEASURE_EVERY: Duration = Duration::from_millis(250);
-
 /// The folder a call may use and what it may keep there.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Scratch {
     pub(crate) folder: PathBuf,
     pub(crate) max_bytes: u64,
@@ -256,6 +253,31 @@ impl WorkspaceStore {
                 Err(because("Could not remove the plugin's files")(error))
             }
             _ => Ok(()),
+        }
+    }
+
+    /// For a call that has ended: if its package is no longer the one installed, what the call
+    /// left in the plugin's folders goes. The removal took what was there at the time, and a
+    /// call that was running then could write after it, also into the folder of a package
+    /// installed under the same ID meanwhile.
+    pub(crate) fn forget_what_an_outlived_package_left(
+        &self,
+        plugin_id: &str,
+        package_sha256: &str,
+        folder: Option<&Scratch>,
+    ) {
+        match self.installed_plugin_package(plugin_id) {
+            Ok(None) => self.forget_removed_plugin_files(plugin_id),
+            Ok(Some(installed)) if installed != package_sha256 => {
+                if let Some(folder) = folder
+                    && folder.folder.exists()
+                    && let Err(error) = folder.empty()
+                {
+                    report_error("plugins", &error, &[("step", "empty an outlived folder")]);
+                }
+            }
+            // Still installed, or unknown: the folder is the package's own.
+            _ => {}
         }
     }
 

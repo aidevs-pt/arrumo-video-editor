@@ -24,14 +24,14 @@ for (const language of languages) {
       list_plugin_activity: [
         entry(4, "out_of_time", 1, "plan-speech"), entry(3, "answered", 9, "plan-speech"),
         entry(2, "out_of_work", null, null), entry(1, "a-kind-from-later", 1, "plan-speech"),
-        entry(0, "out_of_disk", 1, "plan-speech"),
+        entry(0, "out_of_disk", 1, "plan-speech"), entry(-1, "stopped", 1, "plan-speech"),
       ],
     });
     await desktop.open(page_, language);
     const copy = texts(language).pluginDetail.activity;
     await page.getByRole("tab", { name: copy.tab }).click();
     const rows = page.getByRole("tabpanel").getByRole("listitem");
-    await expect(rows).toHaveCount(5);
+    await expect(rows).toHaveCount(6);
     await expect(rows.nth(0)).toContainText("Plan speech");
     await expect(rows.nth(0)).toContainText(copy.outcomes.out_of_time);
     await expect(rows.nth(0)).toContainText("Studio");
@@ -42,6 +42,7 @@ for (const language of languages) {
     // An outcome this version does not know is shown as a failure, never as a success.
     await expect(rows.nth(3)).toContainText(copy.outcomes.failed);
     await expect(rows.nth(4)).toContainText(copy.outcomes.out_of_disk);
+    await expect(rows.nth(5)).toContainText(copy.outcomes.stopped);
     expect(desktop.called("list_plugin_activity")).toEqual([{ pluginId: "fixture" }]);
     await expectTidy(page);
   });

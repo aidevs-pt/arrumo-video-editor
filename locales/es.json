@@ -2136,7 +2136,8 @@
         "failed": "Falló",
         "out_of_time": "Detenido: tardó demasiado",
         "out_of_work": "Detenido: demasiado trabajo",
-        "out_of_disk": "Detenido: sin espacio en disco"
+        "out_of_disk": "Detenido: sin espacio en disco",
+        "stopped": "Detenido antes de terminar"
       }
     }
   },
