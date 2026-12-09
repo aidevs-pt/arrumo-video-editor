@@ -547,9 +547,83 @@ jobs:
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$app"
 
-  publish:
+  # The packages about to be published, handed to the check below as artifacts: a draft's files
+  # can only be read by a job that may write, and this one runs nothing from the repository.
+  # Every platform's package is taken from the draft, also when only one was rebuilt.
+  packages:
     needs: [prepare, build]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      check: ${{ steps.line.outputs.check }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      # A release branch from before this check has nothing to run it with. Only a file that
+      # is not there says so: any other answer stops the release.
+      - id: line
+        run: |
+          for file in scripts/packaged-generation.mjs crates/workspaces/src/bin/script_launcher.rs; do
+            answer=$(gh api "repos/$REPO/contents/$file?ref=v$VERSION" --silent 2>&1) && continue
+            case "$answer" in
+              *"Not Found (HTTP 404)"*) echo "::notice::v$VERSION is older than the packaged-build check, so it did not run."; exit 0 ;;
+              *) echo "::error::Could not look for $file in v$VERSION: $answer"; exit 1 ;;
+            esac
+          done
+          echo "check=true" >> "$GITHUB_OUTPUT"
+      # The same three patterns as packaged.yml.
+      - if: steps.line.outputs.check == 'true'
+        run: |
+          gh release download "v$VERSION" --repo "$REPO" --pattern '*_amd64.deb' --dir Linux
+          gh release download "v$VERSION" --repo "$REPO" --pattern '*_universal.app.tar.gz' --dir macOS
+          gh release download "v$VERSION" --repo "$REPO" --pattern '*_x64_en-US.msi' --dir Windows
+      - if: steps.line.outputs.check == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-Linux
+          path: Linux
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+      - if: steps.line.outputs.check == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-macOS
+          path: macOS
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+      - if: steps.line.outputs.check == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-Windows
+          path: Windows
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  # A short video through each package's own programs, with every agent's stand-in, before
+  # anyone can install it (docs/testing.md). The script and the mock agent are the release's
+  # own; a resumed release takes this workflow's, so a fix to the check applies.
+  packaged:
+    needs: [prepare, packages]
+    if: ${{ !cancelled() && needs.packages.result == 'success' && needs.packages.outputs.check == 'true' }}
+    uses: ./.github/workflows/packaged.yml
+    permissions:
+      contents: read
+    with:
+      release: v${{ needs.prepare.outputs.version }}
+      fetched: true
+      code: ${{ inputs.resume == '' && format('v{0}', needs.prepare.outputs.version) || '' }}
+
+  publish:
+    needs: [prepare, build, packages, packaged]
+    # The packaged check passed, or the release is of a line older than it.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success' && needs.packages.result == 'success' && (needs.packaged.result == 'success' || (needs.packaged.result == 'skipped' && needs.packages.outputs.check != 'true')) }}
     runs-on: ubuntu-latest
     environment: release
     env:

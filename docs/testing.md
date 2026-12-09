@@ -87,7 +87,12 @@ node scripts/packaged-generation.mjs <arrumo-workspaces> <agent-plugin-id> <stan
 - A stand-in is a Python script. Windows starts only programs and command files, so a plugin ships a command file beside the script when its agent can be started through one, as npm installs them. A command file takes about 8 KB of arguments, and the cut's schema alone is 14 KB: an agent that gets its schema as an argument has no command file, and the workflow copies `arrumo-script-launcher`, built with the mock agent, beside the script under the script's name.
 - The script uses a new data folder and home, and the media tools beside the program and no others. It fails unless the stand-in was asked for the script, the plan and the cut, and each delivered file has the right size, sound and length.
 
-The **Packaged build** workflow runs it on Linux, macOS and Windows against the newest published beta, with each agent's stand-in at the plugin version that release bundles. A version from before the stand-ins existed has none; the workflow then takes the one on the plugin's `main` and says so. It starts by hand, or when the script or the workflow changes, and is not a required check: it looks at a release that already exists.
+The **Packaged build** workflow runs it on Linux, macOS and Windows, with each agent's stand-in at the plugin version the release bundles. A version from before the stand-ins existed has none; the workflow then takes the one on the plugin's `main` and says so.
+
+- **A release runs it on its own packages** once they are built, and publishes only when it passes ([releasing](releasing.md#when-the-packaged-check-fails)).
+- **By hand, or when the script or the workflow changes**, it runs against the newest published beta. There it is not a required check: it looks at a release that already exists, not at the change.
+
+Every run takes the packages from the run's artifacts, so the runs by hand and on pull requests go the way a release does.
 
 ## The interface in a real browser
 
