@@ -238,16 +238,18 @@ pub(crate) fn run_structured_session(
         }
         _ => prompt.to_owned(),
     };
+    let start = crate::command_files::start(executable, &args).map_err(failed)?;
     if let Ok(mut command) = transcript.command.lock() {
         // Image paths are local; the log only says how many were attached.
-        *command = describe_command(&executable, &declared_args(run, &places, settings, &[]));
+        *command = describe_command(&start, &declared_args(run, &places, settings, &[]));
         if !images.is_empty() {
             command.push_str(&format!(" (+{} images)", images.len().min(MAX_IMAGES)));
         }
     }
 
+    let args = start.with(args);
     if let Err(error) = run_agent_process(
-        executable,
+        start.program,
         args,
         work_folder.unwrap_or(directory.path()),
         &stdin,
@@ -479,14 +481,18 @@ pub(crate) fn error_lines(output: &str) -> String {
     lines[start..].join("\n")
 }
 
-/// The command line as the plugin declares it, with the schema left as a placeholder.
-fn describe_command(executable: &std::path::Path, args: &[String]) -> String {
-    let name = executable
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    std::iter::once(name)
-        .chain(args.iter().map(|arg| {
+/// The command line as the plugin declares it, with the schema left as a placeholder. It names
+/// what was started, which is the program behind a command file when that was started in its
+/// place, and its script by name only.
+fn describe_command(start: &crate::command_files::Start, args: &[String]) -> String {
+    let name = |path: &std::path::Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let leading = start.leading.iter().map(|path| name(path.as_ref()));
+    std::iter::once(name(&start.program))
+        .chain(leading.chain(args.iter().cloned()).map(|arg| {
             if arg.is_empty() || arg.contains(|c: char| c.is_whitespace() || c == '"' || c == '\'')
             {
                 format!("'{}'", arg.replace('\'', "'\\''"))

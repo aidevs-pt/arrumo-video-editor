@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 18,
+  "id": "mock-inline-agent",
+  "name": "Mock inline agent",
+  "description": "The mock agent under another program name, given each question's schema as an argument. For the generation tests; never part of a release.",
+  "capabilities": {
+    "agents": {
+      "name": "Agent adapter",
+      "description": "Plan and execute editing jobs and report progress."
+    }
+  },
+  "agentProvider": {
+    "label": "Mock inline agent",
+    "setupUrl": "https://github.com/aidevs-pt/arrumo-video-editor",
+    "cli": {
+      "executable": "arrumo-inline-agent",
+      "authStatusArgs": ["status"],
+      "structuredRun": {
+        "args": ["answer", "--schema-text", "{schema}", "--output", "{outputPath}"],
+        "result": { "source": "outputFile" }
+      }
+    }
+  }
+}

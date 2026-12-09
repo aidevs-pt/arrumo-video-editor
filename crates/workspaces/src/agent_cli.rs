@@ -226,10 +226,15 @@ pub(crate) fn find_agent_cli(plugin: &AgentPlugin) -> Option<PathBuf> {
     if let Some(path) = chosen.filter(|path| runnable(path)) {
         return Some(path);
     }
+    find_program(&plugin.cli.executable)
+}
+
+/// The first program of this name in the folders an agent's CLI is looked for in.
+pub(crate) fn find_program(executable: &str) -> Option<PathBuf> {
     let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     search_folders(agent_search_path(), home)
         .into_iter()
-        .find_map(|dir| program_in(&dir, &plugin.cli.executable))
+        .find_map(|dir| program_in(&dir, executable))
 }
 
 /// The PATH's folders, then the per-user program folder, `~/.local/bin`, where official agent

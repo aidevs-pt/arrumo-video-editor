@@ -7,6 +7,7 @@ mod a2a;
 mod agent_cli;
 mod agent_connect;
 mod app_presence;
+mod command_files;
 pub mod identity;
 mod lease_keeper;
 mod parallel_render;
