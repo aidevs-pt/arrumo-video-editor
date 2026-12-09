@@ -16,7 +16,13 @@ struct ListScope {
     workspace_id: Option<i64>,
 }
 
-pub(super) fn definitions() -> [Value; 4] {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ActivityOf {
+    plugin_id: Option<String>,
+}
+
+pub(super) fn definitions() -> [Value; 5] {
     let key = json!({"type": "string", "format": "uuid"});
     let space = json!({"type": "integer", "minimum": 1});
     let scope = json!({"type": "object", "properties": {
@@ -40,6 +46,10 @@ pub(super) fn definitions() -> [Value; 4] {
         json!({"name": "process_plugin_action_job",
             "description": "Claim and execute a queued plugin action or recover a job with an expired claim.",
             "inputSchema": scope, "annotations": {"destructiveHint": false}}),
+        json!({"name": "list_plugin_activity",
+            "description": "List the fifty newest entries of what plugin code did on this computer, of one plugin or of all: which plugin and package ran, in which workspace, how it ended, how long it took and how many bytes went in and out. Entries hold no content.",
+            "inputSchema": {"type": "object", "properties": {"pluginId": {"type": "string"}}, "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}}),
     ]
 }
 
@@ -82,6 +92,14 @@ pub(super) fn call(
                         .or_report("Plugin action job unavailable in this scope")
                 })
         }
+        "list_plugin_activity" => serde_json::from_value(Value::Object(arguments.clone()))
+            .map_err(refused("Invalid plugin activity request"))
+            .and_then(|of: ActivityOf| {
+                store
+                    .plugin_activity(of.plugin_id.as_deref())
+                    .map(|entries| json!(entries))
+                    .or_report("Could not read plugin activity")
+            }),
         _ => return None,
     })
 }

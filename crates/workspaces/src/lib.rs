@@ -99,6 +99,7 @@ mod output_schedule;
 mod plugin_action_jobs;
 mod plugin_actions;
 mod plugin_activation;
+mod plugin_activity;
 pub use plugin_activation::plugin_activation_refusal_code;
 mod audio_transform;
 mod caption_style;
@@ -221,6 +222,7 @@ pub use output_formats::{OutputFormat, OutputFormatSettings};
 pub use output_schedule::ScheduledOutput;
 pub use plugin_action_jobs::{PluginActionJob, PluginActionJobRequest};
 pub use plugin_actions::InstalledPluginAction;
+pub use plugin_activity::PluginActivity;
 pub use plugin_catalog::{
     CatalogPlugin, MAX_PLUGIN_MANIFEST_BYTES, PluginManifest, SUPPORTED_PLUGIN_MANIFEST_SCHEMAS,
 };
@@ -418,6 +420,7 @@ impl WorkspaceStore {
             include_str!("../migrations/078-render-memory-maximum.sql"),
             include_str!("../migrations/079-media-order-limits-no-ceiling.sql"),
             include_str!("../migrations/080-media-requests.sql"),
+            include_str!("../migrations/081-plugin-activity.sql"),
         ];
         // Every worker opens its own connection, so an up-to-date database is opened without
         // waiting for the write lock; the version is read again under the lock before migrating.
