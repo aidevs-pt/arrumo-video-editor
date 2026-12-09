@@ -292,6 +292,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "tiny_http",
+ "tokio",
  "ttf-parser",
  "url",
  "uuid",
