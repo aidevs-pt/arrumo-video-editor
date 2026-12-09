@@ -238,9 +238,13 @@ mod tests {
     "#;
 
     fn component(guest: &str) -> Vec<u8> {
+        component_from(INTERFACE, guest)
+    }
+
+    fn component_from(interface: &str, guest: &str) -> Vec<u8> {
         let mut module = wat::parse_str(guest).unwrap();
         let mut resolve = wit_parser::Resolve::default();
-        let package = resolve.push_str("plugin.wit", INTERFACE).unwrap();
+        let package = resolve.push_str("plugin.wit", interface).unwrap();
         let world = resolve
             .select_world(&[package], Some("sandboxed-plugin"))
             .unwrap();
@@ -255,6 +259,10 @@ mod tests {
     }
 
     fn package(id: &str, schema: u32, sandbox: Option<Value>, guest: &str) -> Vec<u8> {
+        package_of(id, schema, sandbox, &component(guest))
+    }
+
+    fn package_of(id: &str, schema: u32, sandbox: Option<Value>, component: &[u8]) -> Vec<u8> {
         let mut backend = json!({"component": "backend.wasm"});
         if let Some(sandbox) = sandbox {
             backend["sandbox"] = sandbox;
@@ -269,7 +277,7 @@ mod tests {
         package.start_file("manifest.json", options).unwrap();
         package.write_all(manifest.to_string().as_bytes()).unwrap();
         package.start_file("backend.wasm", options).unwrap();
-        package.write_all(&component(guest)).unwrap();
+        package.write_all(component).unwrap();
         package.finish().unwrap().into_inner()
     }
 
@@ -424,11 +432,30 @@ mod tests {
         assert!(error.to_string().contains("removed"), "{error}");
         // The same package installed again starts empty, and can write.
         assert_eq!(with_store(&store, "fixture-store"), digest);
-        let kept = store.plugin_store_view("fixture-store", None).unwrap();
-        assert!(kept.keys("").is_empty());
+        let mut fresh = store.plugin_store_view("fixture-store", None).unwrap();
+        assert!(fresh.keys("").is_empty());
+        fresh.set("new".into(), vec![2]).unwrap();
         store
-            .keep_plugin_store("fixture-store", &digest, None, &view)
+            .keep_plugin_store("fixture-store", &digest, None, &fresh)
             .unwrap();
+        let kept = store.plugin_store_view("fixture-store", None).unwrap();
+        assert_eq!(kept.keys(""), ["new"]);
+    }
+
+    /// The interface gains functions as patch versions. A backend built from a later text that
+    /// uses only what this host offers must still run: the runtime matches names within 0.2.
+    #[test]
+    fn a_backend_built_from_a_later_patch_of_the_interface_runs() {
+        let later = |text: &str| text.replace("@0.2.0", "@0.2.1");
+        assert!(later(INTERFACE).contains("arrumo:plugin@0.2.1"));
+        assert_eq!(later(GUEST).matches("store@0.2.1").count(), 4);
+        let store = WorkspaceStore::open(":memory:").unwrap();
+        let component = component_from(&later(INTERFACE), &later(GUEST));
+        let declared = Some(json!({"store": {}}));
+        store.install_plugin_zip_on(&package_of("fixture-later", 20, declared, &component));
+        let call = |input: &str| store.invoke_plugin_component("fixture-later", &json!(input));
+        assert_eq!(call("name").unwrap(), json!([0, 0]));
+        assert_eq!(call("name").unwrap(), json!([1, 0]));
     }
 
     #[test]
