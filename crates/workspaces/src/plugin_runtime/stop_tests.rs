@@ -359,7 +359,19 @@ fn a_call_stops_when_its_plugin_is_replaced_and_leaves_the_new_one_an_empty_fold
             let other = WorkspaceStore::open(&database).unwrap();
             until("the call to write", || folder.join("litter-3").exists());
             assert!(other.remove_installed_plugin_manifest(PLUGIN).unwrap());
-            other.install_plugin_zip_on(&package(PLUGIN, "Another package"));
+            // Windows keeps a file that is open. Until the stopped call lets go, the folder of
+            // the package that went cannot be removed there, and an install that would leave
+            // it to the new package is refused (#384).
+            let another = package(PLUGIN, "Another package");
+            until("the new package to be taken", || {
+                let refused = match other.install_plugin_zip(another.as_slice()) {
+                    Ok(_) => return true,
+                    Err(refused) => refused.to_string(),
+                };
+                assert_eq!(refused, "Could not remove the plugin's files");
+                false
+            });
+            other.set_plugin_active(PLUGIN, true).unwrap();
         });
         let stopped = store.invoke_plugin_action(PLUGIN, "run", None, &json!("litter"));
         stopped.unwrap_err();
