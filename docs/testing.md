@@ -87,10 +87,12 @@ node scripts/packaged-generation.mjs <arrumo-workspaces> <agent-plugin-id> <stan
 - A stand-in is a Python script. Windows starts only programs and command files, so a plugin ships a command file beside the script when its agent can be started through one, as npm installs them. A command file takes about 8 KB of arguments, and the cut's schema alone is 14 KB: an agent that gets its schema as an argument has no command file, and the workflow copies `arrumo-script-launcher`, built with the mock agent, beside the script under the script's name.
 - The script uses a new data folder and home, and the media tools beside the program and no others. It fails unless the stand-in was asked for the script, the plan and the cut, and each delivered file has the right size, sound and length.
 
-The **Packaged build** workflow runs it on Linux, macOS and Windows, with each agent's stand-in at the plugin version the release bundles. A version from before the stand-ins existed has none; the workflow then takes the one on the plugin's `main` and says so.
+`scripts/packaged-plugin-backend.mjs <arrumo-workspaces>` runs the plugin backend the package bundles, Auto-Dubbing's WebAssembly component. The tests of the source have no built component, so this is where a shipped plugin goes through the runtime that isolates plugin code: it must give the recorded answers to four questions and be refused an input over the size limit.
 
-- **A release runs it on its own packages** once they are built, and publishes only when it passes ([releasing](releasing.md#when-the-packaged-check-fails)).
-- **By hand, or when the script or the workflow changes**, it runs against the newest published beta. There it is not a required check: it looks at a release that already exists, not at the change.
+The **Packaged build** workflow runs both on Linux, macOS and Windows, the video with each agent's stand-in at the plugin version the release bundles. A version from before the stand-ins existed has none; the workflow then takes the one on the plugin's `main` and says so.
+
+- **A release runs them on its own packages** once they are built, and publishes only when they pass ([releasing](releasing.md#when-the-packaged-check-fails)).
+- **By hand, or when a script or the workflow changes**, it runs against the newest published beta. There it is not a required check: it looks at a release that already exists, not at the change.
 
 Every run takes the packages from the run's artifacts, so the runs by hand and on pull requests go the way a release does.
 

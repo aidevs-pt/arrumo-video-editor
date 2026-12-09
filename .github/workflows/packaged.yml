@@ -32,6 +32,7 @@ on:
     paths:
       - .github/workflows/packaged.yml
       - scripts/packaged-generation.mjs
+      - scripts/packaged-plugin-backend.mjs
       - crates/workspaces/src/bin/script_launcher.rs
 permissions:
   contents: read
@@ -152,7 +153,17 @@ jobs:
             echo "::notice::No stand-in for $agent yet; it is not checked."
             rm -rf "stand-ins/$agent"
           done
+      # The workflow is the calling branch's and the script the checked line's, which may be older.
+      - name: The bundled plugin backend answers as recorded
+        id: backend
+        run: |
+          [ -f scripts/packaged-plugin-backend.mjs ] || { echo "::notice::This line is older than the check of the plugin backend."; exit 0; }
+          program=$(find package/files -type f -name 'arrumo-workspaces*' | head -n 1)
+          [ -n "$program" ] || { echo "::error::The package has no arrumo-workspaces program."; exit 1; }
+          node scripts/packaged-plugin-backend.mjs "$program"
+      # Tried also when the backend's check failed, so one doesn't hide the other.
       - name: A short video with each agent's stand-in
+        if: ${{ success() || steps.backend.outcome == 'failure' }}
         run: |
           program=$(find package/files -type f -name 'arrumo-workspaces*' | head -n 1)
           [ -n "$program" ] || { echo "::error::The package has no arrumo-workspaces program."; exit 1; }
