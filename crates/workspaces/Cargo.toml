@@ -47,7 +47,9 @@ uuid = { version = "1", features = ["v4"] }
 url = "2"
 zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zeroize = "1"
-wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "std", "component-model", "cranelift"] }
+wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "std", "component-model", "cranelift", "async"] }
+# Runs a plugin call so that the app can drop it while it waits (see plugin_runtime.rs).
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -72,6 +74,7 @@ wat = "1"
 # Build test plugins from the plugin interface text, as an author's tools would.
 wit-component = "0.263"
 wit-parser = "0.263"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 rcgen = "0.14"

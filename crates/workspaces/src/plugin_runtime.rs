@@ -1,6 +1,11 @@
 use std::{
+    future::Future,
     io::{self, Cursor, Read},
-    sync::{Condvar, Mutex, OnceLock, PoisonError},
+    pin::pin,
+    sync::{
+        Arc, Condvar, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -243,20 +248,35 @@ struct GuestState {
     limits: StoreLimits,
     context: Option<String>,
     store: Option<StoreView>,
-    time: GuestTime,
+    time: Arc<GuestTime>,
 }
 
-/// How much of its time a guest has used.
+/// How much of its time a guest has used. Shared between the guest's state, which counts what
+/// it waited for the app, and the wait for its answer, which a running call keeps borrowed.
 struct GuestTime {
     limit: Duration,
     started: Instant,
-    waited: Duration,
+    waited_nanos: AtomicU64,
 }
 
 impl GuestTime {
+    fn of(limit: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            limit,
+            started: Instant::now(),
+            waited_nanos: AtomicU64::new(0),
+        })
+    }
+
     fn left(&self) -> Duration {
+        let waited = Duration::from_nanos(self.waited_nanos.load(Ordering::Relaxed));
         self.limit
-            .saturating_sub(self.started.elapsed().saturating_sub(self.waited))
+            .saturating_sub(self.started.elapsed().saturating_sub(waited))
+    }
+
+    fn waited(&self, time: Duration) {
+        let nanos = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        self.waited_nanos.fetch_add(nanos, Ordering::Relaxed);
     }
 }
 
@@ -265,8 +285,34 @@ impl GuestTime {
 fn for_the_guest<T>(state: &mut GuestState, work: impl FnOnce(&mut GuestState) -> T) -> T {
     let began = Instant::now();
     let result = work(state);
-    state.time.waited += began.elapsed();
+    state.time.waited(began.elapsed());
     result
+}
+
+fn out_of_time() -> Stopped {
+    Stopped {
+        outcome: CallOutcome::OutOfTime,
+        error: io::Error::other("Plugin ran longer than its time limit"),
+    }
+}
+
+/// Waits for `call` while the guest has time left, and drops it when it has none.
+///
+/// The engine's deadline interrupts a guest that is computing. It cannot reach one that waits
+/// inside an import, which is no code of the guest's: dropping the call does.
+async fn within<T>(
+    time: &GuestTime,
+    call: impl Future<Output = Result<T, Stopped>>,
+) -> Result<T, Stopped> {
+    let mut call = pin!(call);
+    loop {
+        match tokio::time::timeout(time.left(), &mut call).await {
+            Ok(ended) => return ended,
+            // The guest waited for the app meanwhile, so it has time left.
+            Err(_) if !time.left().is_zero() => {}
+            Err(_) => return Err(out_of_time()),
+        }
+    }
 }
 
 type Imports = fn(&mut Linker<GuestState>) -> wasmtime::Result<()>;
@@ -310,6 +356,8 @@ fn store_imports(linker: &mut Linker<GuestState>) -> wasmtime::Result<()> {
     })
 }
 
+/// Runs one call on a thread of its own and waits for it. The call blocks its thread on a
+/// runtime, which a caller on an async thread could not do, so whoever calls no longer matters.
 fn execute_component(
     binary: &[u8],
     input: &str,
@@ -320,6 +368,31 @@ fn execute_component(
     if binary.len() as u64 > MAX_COMPONENT_BYTES || input.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin component or input exceeds the size limit").into());
     }
+    thread::scope(|scope| {
+        let call = thread::Builder::new()
+            .name("arrumo-plugin-call".into())
+            .spawn_scoped(scope, || {
+                // The call's own runtime: dropping it waits for whatever the call left
+                // running on other threads, so nothing of the call outlives this function.
+                let waits = tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                    .map_err(because("Could not start the plugin's runtime"))?;
+                waits.block_on(call_component(binary, input, granted, limits, imports))
+            })
+            .map_err(because("Could not start the plugin's thread"))?;
+        call.join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+async fn call_component(
+    binary: &[u8],
+    input: &str,
+    granted: Granted,
+    limits: &Limits,
+    imports: Imports,
+) -> Result<Answer, Stopped> {
     let Runtime { engine, clock } = runtime()?;
     let component = Component::from_binary(engine, binary)
         .map_err(because("Invalid plugin WebAssembly component"))?;
@@ -331,17 +404,14 @@ fn execute_component(
         .tables(4)
         .build();
     let (with_context, with_store) = (granted.context.is_some(), granted.store.is_some());
+    let time = GuestTime::of(limits.time);
     let mut store = Store::new(
         engine,
         GuestState {
             limits: store_limits,
             context: granted.context,
             store: granted.store,
-            time: GuestTime {
-                limit: limits.time,
-                started: Instant::now(),
-                waited: Duration::ZERO,
-            },
+            time: time.clone(),
         },
     );
     store.limiter(|state| &mut state.limits);
@@ -368,29 +438,34 @@ fn execute_component(
     if with_store {
         store_imports(&mut linker).map_err(because("Could not link the plugin's store"))?;
     }
-    let instance = linker
-        .instantiate(&mut store, &component)
-        .map_err(because("Plugin could not start in the isolated runtime"))?;
-    let invoke = instance
-        .get_typed_func::<(&str,), (String,)>(&mut store, "invoke")
-        .map_err(because(
-            "Plugin does not implement the backend invocation contract",
-        ))?;
-    let (output,) = invoke.call(&mut store, (input,)).map_err(|error| {
-        const BUDGET: &str = "Plugin execution failed or exceeded its resource budget";
-        let (outcome, message) = match error.downcast_ref::<Trap>() {
-            Some(Trap::Interrupt) => (
-                CallOutcome::OutOfTime,
-                "Plugin ran longer than its time limit",
-            ),
-            Some(Trap::OutOfFuel) => (CallOutcome::OutOfWork, BUDGET),
-            _ => (CallOutcome::Failed, BUDGET),
-        };
-        Stopped {
-            outcome,
-            error: because(message)(error),
-        }
-    })?;
+    let call = async {
+        let instance = linker
+            .instantiate_async(&mut store, &component)
+            .await
+            .map_err(because("Plugin could not start in the isolated runtime"))?;
+        let invoke = instance
+            .get_typed_func::<(&str,), (String,)>(&mut store, "invoke")
+            .map_err(because(
+                "Plugin does not implement the backend invocation contract",
+            ))?;
+        let answered = invoke.call_async(&mut store, (input,)).await;
+        answered.map_err(|error| {
+            const BUDGET: &str = "Plugin execution failed or exceeded its resource budget";
+            let (outcome, message) = match error.downcast_ref::<Trap>() {
+                Some(Trap::Interrupt) => (
+                    CallOutcome::OutOfTime,
+                    "Plugin ran longer than its time limit",
+                ),
+                Some(Trap::OutOfFuel) => (CallOutcome::OutOfWork, BUDGET),
+                _ => (CallOutcome::Failed, BUDGET),
+            };
+            Stopped {
+                outcome,
+                error: because(message)(error),
+            }
+        })
+    };
+    let (output,) = within(&time, call).await?;
     if output.len() > MAX_PLUGIN_IO_BYTES {
         return Err(io::Error::other("Plugin output exceeds the size limit").into());
     }
@@ -887,6 +962,68 @@ pub(crate) mod tests {
         };
         let result = execute_component(&binary, "null", granted, &timed(limit), imports);
         (result.map(|answer| answer.value), started.elapsed())
+    }
+
+    /// A wait inside an import is no code of the guest's, so the engine's deadline cannot end
+    /// it. No shipped import waits yet; the call that stands in for one here never ends.
+    #[test]
+    fn a_call_that_waits_is_dropped_when_its_time_is_used_up() {
+        let waits = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let never = || async {
+            std::future::pending::<()>().await;
+            Ok(())
+        };
+        let limit = Duration::from_millis(200);
+        let time = GuestTime::of(limit);
+        let stopped = waits.block_on(within(&time, never())).unwrap_err();
+        assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
+        let took = time.started.elapsed();
+        assert!(limit <= took && took < limit * 5, "dropped after {took:?}");
+
+        // Time the guest waited for the app is given back, once.
+        let time = GuestTime::of(limit);
+        time.waited(WAIT);
+        let stopped = waits.block_on(within(&time, never())).unwrap_err();
+        assert_eq!(stopped.outcome, CallOutcome::OutOfTime);
+        let took = time.started.elapsed();
+        assert!(took >= limit + WAIT, "dropped after {took:?}");
+
+        // A call that ends in time gives its answer.
+        let quick = async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Ok(7)
+        };
+        assert_eq!(
+            waits
+                .block_on(within(&GuestTime::of(limit), quick))
+                .unwrap(),
+            7
+        );
+    }
+
+    /// The app calls plugins from blocking threads and from threads of its own. A call must also
+    /// answer from an async thread, where blocking in place would panic.
+    #[test]
+    fn a_call_answers_whatever_thread_asks() {
+        fn echo() -> Value {
+            let binary = wat::parse_str(ECHO).unwrap();
+            execute_component(&binary, "[1]", Granted::default(), &LIMITS, granted_imports)
+                .unwrap()
+                .value
+        }
+        let expected = serde_json::json!([1]);
+        assert_eq!(thread::spawn(echo).join().unwrap(), expected);
+        let app = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
+        assert_eq!(app.block_on(app.spawn_blocking(echo)).unwrap(), expected);
+        assert_eq!(app.block_on(app.spawn(async { echo() })).unwrap(), expected);
+        // On the thread that drives a runtime, too.
+        assert_eq!(app.block_on(async { echo() }), expected);
     }
 
     #[test]
