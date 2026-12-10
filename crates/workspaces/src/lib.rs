@@ -724,6 +724,23 @@ impl WorkspaceStore {
     }
 }
 
+/// Runs `change` while another connection writes to `database` for half a second, as a running
+/// job or the command-line program does. SQLite does not wait for it on behalf of a transaction
+/// that has read and then writes, so such a change fails at once unless it took the write lock
+/// when it began.
+#[cfg(test)]
+pub(crate) fn while_another_connection_writes<T>(database: &Path, change: impl FnOnce() -> T) -> T {
+    let other = Connection::open(database).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        change()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

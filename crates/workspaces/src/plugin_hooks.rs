@@ -267,6 +267,22 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_is_saved_while_another_connection_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("workspaces.sqlite");
+        let store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        store.install_plugin_zip_on(hook_plugin().as_slice());
+        let on = Value::Bool(true);
+        crate::while_another_connection_writes(&database, || {
+            store.set_plugin_setting("fixture-hooks", "auto-upload", Some(workspace), Some(&on))
+        })
+        .unwrap();
+        let settings = store.plugin_settings("fixture-hooks", Some(workspace));
+        assert_eq!(settings.unwrap()["auto-upload"].effective, Some(on));
+    }
+
+    #[test]
     fn a_completed_video_runs_switched_on_hooks_once() {
         let mut store = WorkspaceStore::open(":memory:").unwrap();
         let workspace = store.create("Studio").unwrap().id;

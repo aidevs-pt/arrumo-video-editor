@@ -3,7 +3,7 @@
 
 use std::{error::Error, path::Path};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 
 use crate::{AssetRemoval, MotionKind, MotionLibrarySettings, WorkspaceStore};
@@ -166,7 +166,7 @@ impl WorkspaceStore {
         item_id: i64,
         version: i64,
     ) -> Result<crate::MotionLibraryItem, Box<dyn Error>> {
-        let tx = self.0.unchecked_transaction()?;
+        let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         let exists: Option<i64> = tx
             .query_row(
                 "SELECT version FROM motion_library_versions
@@ -332,6 +332,31 @@ mod tests {
                 .map(|entry| (entry.version, entry.current, entry.preview_asset_id))
                 .collect()
         }
+    }
+
+    #[test]
+    fn a_version_is_restored_while_another_connection_writes() {
+        let lib = library();
+        let first = lib.video("first.mp4", true);
+        let second = lib.video("second.mp4", true);
+        let card = |preview| lib.settings("Card", preview);
+        let item = lib
+            .store
+            .create_motion_library_item(lib.workspace, &card(first));
+        let item = item.unwrap().id;
+        let changed = lib
+            .store
+            .update_motion_library_item(lib.workspace, item, &card(second));
+        changed.unwrap();
+        crate::while_another_connection_writes(&lib.database, || {
+            lib.store
+                .restore_motion_library_version(&lib.database, lib.workspace, item, 1)
+        })
+        .unwrap();
+        assert_eq!(
+            lib.versions(item),
+            [(3, true, first), (2, false, second), (1, false, first)]
+        );
     }
 
     #[test]

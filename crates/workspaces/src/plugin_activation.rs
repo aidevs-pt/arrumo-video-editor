@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, error::Error, io};
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 
 use crate::{WorkspaceStore, agent_plugin, plugin_catalog::CatalogPlugin};
 
@@ -111,7 +111,7 @@ impl WorkspaceStore {
     /// Turns an installed plugin on or off. An agent can't be turned off while the app, a
     /// workspace or an unfinished run uses it.
     pub fn set_plugin_active(&self, plugin_id: &str, active: bool) -> Result<(), Box<dyn Error>> {
-        let transaction = self.0.unchecked_transaction()?;
+        let transaction = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         if !self
             .plugin_catalog()?
             .iter()
@@ -239,6 +239,35 @@ mod tests {
         store.install_plugin_manifest(FIXTURE).unwrap();
         assert!(!active(&store, "fixture-provider"));
         assert!(store.set_plugin_active("missing", true).is_err());
+    }
+
+    #[test]
+    fn a_plugin_is_turned_on_while_another_connection_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("workspaces.sqlite");
+        let store = WorkspaceStore::open(&database).unwrap();
+        store.install_plugin_manifest(FIXTURE).unwrap();
+        crate::while_another_connection_writes(&database, || {
+            store.set_plugin_active("fixture-provider", true)
+        })
+        .unwrap();
+        assert!(active(&store, "fixture-provider"));
+    }
+
+    #[test]
+    fn providers_are_put_in_order_while_another_connection_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("workspaces.sqlite");
+        let store = WorkspaceStore::open(&database).unwrap();
+        store.install_plugin_manifest(FIXTURE).unwrap();
+        store.set_plugin_active("fixture-provider", true).unwrap();
+        let order = ["fixture-provider".to_owned()];
+        crate::while_another_connection_writes(&database, || {
+            store.set_provider_preferences("transcription", None, Some(&order))
+        })
+        .unwrap();
+        let preferences = store.provider_preferences("transcription", None).unwrap();
+        assert_eq!(preferences.app.as_deref(), Some(&order[..]));
     }
 
     #[test]

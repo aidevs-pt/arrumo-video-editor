@@ -1,4 +1,4 @@
-use rusqlite::params;
+use rusqlite::{Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
 use crate::WorkspaceStore;
@@ -105,7 +105,7 @@ impl WorkspaceStore {
         format_id: i64,
         enabled: bool,
     ) -> rusqlite::Result<Vec<ProfileFormat>> {
-        let tx = self.0.unchecked_transaction()?;
+        let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         let formats = self.list_profile_formats(workspace_id, profile_id)?;
         if !formats.iter().any(|format| format.id == format_id) {
             return Err(rusqlite::Error::QueryReturnedNoRows);
@@ -162,6 +162,22 @@ impl WorkspaceStore {
 mod tests {
     use super::*;
     use crate::OutputFormatSettings;
+
+    #[test]
+    fn a_format_is_turned_off_while_another_connection_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("workspaces.sqlite");
+        let store = WorkspaceStore::open(&database).unwrap();
+        let workspace = store.create("Studio").unwrap().id;
+        let profile = store.create_profile(workspace, "Shorts", "", None);
+        let profile = profile.unwrap().id;
+        let landscape = store.list_profile_formats(workspace, profile).unwrap()[0].id;
+        let after = crate::while_another_connection_writes(&database, || {
+            store.set_profile_format_enabled(workspace, profile, landscape, false)
+        })
+        .unwrap();
+        assert!(!after[0].enabled);
+    }
 
     #[test]
     fn a_profile_can_leave_out_formats_but_keeps_one() {

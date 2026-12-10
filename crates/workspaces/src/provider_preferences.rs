@@ -4,7 +4,7 @@ use std::{
     io,
 };
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 
 use crate::{WorkspaceStore, plugin_catalog::identifier};
@@ -193,7 +193,7 @@ impl WorkspaceStore {
         workspace_id: Option<i64>,
         order: Option<&[String]>,
     ) -> Result<(), Box<dyn Error>> {
-        let transaction = self.0.unchecked_transaction()?;
+        let transaction = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         self.check_preference_scope(capability, workspace_id)?;
         if let Some(order) = order {
             let available = self.capability_providers(capability)?;
