@@ -2139,6 +2139,8 @@ fn main() {
             agent_settings::list_agent_plugins,
             plugin_settings::list_plugin_catalog,
             plugin_settings::set_plugin_active,
+            plugin_settings::plugin_files,
+            plugin_settings::clear_plugin_files,
             plugin_settings::get_canvas_renderer,
             plugin_settings::install_canvas_renderer,
             plugin_settings::remove_canvas_renderer,

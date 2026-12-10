@@ -1,6 +1,8 @@
 use std::{collections::BTreeMap, fs::File};
 
-use arrumo_workspaces::{CatalogPlugin, OrReport, WorkspaceStore, refused, store_unavailable};
+use arrumo_workspaces::{
+    CatalogPlugin, OrReport, PluginFiles, WorkspaceStore, refused, store_unavailable,
+};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -35,6 +37,32 @@ pub fn set_plugin_active(
         ensure_canvas_renderer(directory.join("workspaces.sqlite"));
     }
     Ok(())
+}
+
+/// What a plugin keeps in its own folders. Errors are codes the interface translates.
+#[tauri::command]
+pub fn plugin_files(
+    plugin_id: String,
+    store: State<'_, Store>,
+) -> Result<PluginFiles, &'static str> {
+    let store = store.lock().map_err(store_unavailable)?;
+    store.plugin_files(&plugin_id).map_err(|error| {
+        arrumo_workspaces::plugin_activation_refusal_code(error.as_ref())
+            .unwrap_or("plugin_files_failed")
+    })
+}
+
+/// Deletes the files a plugin keeps in its own folders and says what they hold after.
+#[tauri::command]
+pub fn clear_plugin_files(
+    plugin_id: String,
+    store: State<'_, Store>,
+) -> Result<PluginFiles, &'static str> {
+    let store = store.lock().map_err(store_unavailable)?;
+    store.clear_plugin_files(&plugin_id).map_err(|error| {
+        arrumo_workspaces::plugin_activation_refusal_code(error.as_ref())
+            .unwrap_or("plugin_files_clear_failed")
+    })
 }
 
 /// Downloads the canvas browser in the background when a canvas renderer plugin is on and the

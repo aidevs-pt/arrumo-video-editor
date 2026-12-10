@@ -2117,13 +2117,23 @@
       "plugin_activation_failed": "Arrumo couldn't save the change. Try again."
     },
     "refusedOk": "OK",
-"sandbox": {
+    "sandbox": {
       "title": "What its code can use",
       "limits": "Up to {memory} MB of memory and {seconds} seconds for each call.",
       "store": "Keeps data of its own in Arrumo, up to 1 MB for each workspace.",
       "files": "Keeps files of its own in Arrumo, up to {size} MB for each workspace. Arrumo clears them if a call goes over."
     },
-        "activity": {
+    "files": {
+      "holds": "Holds {size} now, across all workspaces.",
+      "empty": "Holds no files now.",
+      "unmeasured": "Arrumo couldn't measure its files.",
+      "clear": "Clear files",
+      "confirmTitle": "Clear {plugin}'s files?",
+      "confirmBody": "Arrumo deletes the files this plugin keeps, in every workspace. The plugin makes them again when it needs them. Its settings and the data it keeps in Arrumo stay.",
+      "failedTitle": "Arrumo couldn't clear {plugin}'s files",
+      "failed": "The plugin may be using one of them. Try again when it has finished."
+    },
+    "activity": {
       "tab": "Activity",
       "hint": "Each time this plugin's code runs, Arrumo notes that it ran and how it ended. It never keeps what the plugin was given or what it answered. The newest 50 are shown.",
       "empty": "This plugin's code hasn't run yet.",

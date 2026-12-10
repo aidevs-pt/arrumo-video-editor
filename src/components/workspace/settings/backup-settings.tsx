@@ -12,18 +12,11 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { formatSize as size } from "@/lib/file-size";
 import { useLocale } from "@/lib/locale-provider";
 
 type Summary = { appVersion: string; createdAt: number; workspaces: string[]; plugins: number; files: number; bytes: number };
 type ImportError = "backup_not_arrumo" | "backup_damaged" | "backup_newer" | "backup_import_failed";
-
-function size(bytes: number, locale: string) {
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)} ${units[unit]}`;
-}
 
 /** Full backups: export everything to one ZIP, or replace everything here with one. */
 export function BackupSettings() {

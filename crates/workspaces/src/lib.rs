@@ -101,6 +101,7 @@ mod plugin_actions;
 mod plugin_activation;
 mod plugin_activity;
 pub use plugin_activation::plugin_activation_refusal_code;
+pub use plugin_files::PluginFiles;
 mod audio_transform;
 mod caption_style;
 mod dubbing;

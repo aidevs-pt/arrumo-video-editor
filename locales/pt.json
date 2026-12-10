@@ -2117,13 +2117,23 @@
       "plugin_activation_failed": "O Arrumo não conseguiu guardar a alteração. Tenta novamente."
     },
     "refusedOk": "OK",
-"sandbox": {
+    "sandbox": {
       "title": "O que o código pode usar",
       "limits": "Até {memory} MB de memória e {seconds} segundos por chamada.",
       "store": "Guarda dados próprios no Arrumo, até 1 MB por espaço de trabalho.",
       "files": "Guarda ficheiros próprios no Arrumo, até {size} MB por espaço de trabalho. O Arrumo apaga-os se uma chamada ultrapassar o limite."
     },
-        "activity": {
+    "files": {
+      "holds": "Guarda agora {size} em todos os espaços de trabalho.",
+      "empty": "Agora não guarda ficheiros.",
+      "unmeasured": "O Arrumo não conseguiu medir os ficheiros.",
+      "clear": "Apagar ficheiros",
+      "confirmTitle": "Apagar os ficheiros de {plugin}?",
+      "confirmBody": "O Arrumo apaga os ficheiros que este plugin guarda, em todos os espaços de trabalho. O plugin volta a criá-los quando precisar. As definições e os dados que guarda no Arrumo mantêm-se.",
+      "failedTitle": "O Arrumo não conseguiu apagar os ficheiros de {plugin}",
+      "failed": "O plugin pode estar a usar algum deles. Tenta novamente quando terminar."
+    },
+    "activity": {
       "tab": "Atividade",
       "hint": "Cada vez que o código deste plugin é executado, o Arrumo regista que foi executado e como terminou. Nunca guarda o que o plugin recebeu nem o que respondeu. São mostradas as 50 mais recentes.",
       "empty": "O código deste plugin ainda não foi executado.",

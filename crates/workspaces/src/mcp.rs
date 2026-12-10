@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(responses[2]["id"], "list");
         assert_eq!(
             responses[2]["result"]["tools"].as_array().unwrap().len(),
-            198
+            200
         );
         assert_eq!(
             responses[3]["result"]["structuredContent"]["workspaces"][0]["name"],
@@ -653,6 +653,73 @@ mod tests {
             .is_err()
         );
         assert!(output.is_empty());
+    }
+
+    #[test]
+    fn a_plugins_files_are_read_and_cleared_the_same_over_mcp_a2a_and_the_library() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("studio.sqlite");
+        let mut store = WorkspaceStore::open(&database).unwrap();
+        store
+            .install_plugin_manifest(
+                br#"{"schemaVersion": 1, "id": "fixture-kept", "name": "Fixture",
+                     "description": "Fixture", "capabilities": {"transcription":
+                     {"name": "Transcription", "description": "Fixture"}}}"#,
+            )
+            .unwrap();
+        let app = temp
+            .path()
+            .join("studio.sqlite.plugin-files/plugin-fixture-kept/app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("note.txt"), "hello").unwrap();
+        let arguments = json!({"pluginId": "fixture-kept"});
+        let over_mcp = |store: &mut WorkspaceStore, name: &str, arguments: &Value| {
+            let answer = call_tool(
+                store,
+                &database,
+                ToolCall {
+                    name: name.into(),
+                    arguments: arguments.as_object().unwrap().clone(),
+                },
+            )
+            .unwrap();
+            let text = answer["content"][0]["text"].as_str().unwrap().to_owned();
+            (answer["isError"] == true, text)
+        };
+        let over_a2a = |store: &mut WorkspaceStore, name: &str| {
+            let request = json!({"jsonrpc": "2.0", "id": "q", "method": "SendMessage", "params":
+                {"message": {"messageId": "m", "role": "ROLE_USER",
+                             "parts": [{"data": {"operation": name, "arguments": arguments}}]}}});
+            let answer = crate::a2a::dispatch(
+                store,
+                &database,
+                Some("1.0"),
+                request.to_string().as_bytes(),
+            );
+            answer["result"]["message"]["parts"][0]["data"]["result"].clone()
+        };
+        let held = json!({"pluginId": "fixture-kept", "bytes": 5, "entries": 1});
+        let (_, read) = over_mcp(&mut store, "get_plugin_files", &arguments);
+        assert_eq!(serde_json::from_str::<Value>(&read).unwrap(), held);
+        assert_eq!(over_a2a(&mut store, "get_plugin_files"), held);
+        let direct = store.plugin_files("fixture-kept").unwrap();
+        assert_eq!((direct.bytes, direct.entries), (5, 1));
+        let none = json!({"pluginId": "fixture-kept", "bytes": 0, "entries": 0});
+        assert_eq!(over_a2a(&mut store, "clear_plugin_files"), none);
+        assert!(app.is_dir() && !app.join("note.txt").exists());
+        std::fs::write(app.join("again.txt"), "hello").unwrap();
+        let (_, cleared) = over_mcp(&mut store, "clear_plugin_files", &arguments);
+        assert_eq!(serde_json::from_str::<Value>(&cleared).unwrap(), none);
+        let (refused, why) = over_mcp(
+            &mut store,
+            "get_plugin_files",
+            &json!({"pluginId": "missing"}),
+        );
+        assert!(refused, "{why}");
+        assert!(
+            why.contains(crate::plugin_activation::NOT_INSTALLED),
+            "{why}"
+        );
     }
 
     #[test]

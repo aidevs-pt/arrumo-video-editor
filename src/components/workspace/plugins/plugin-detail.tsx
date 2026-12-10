@@ -19,6 +19,7 @@ import { PluginFields, type PluginSettingDeclaration } from "@/components/worksp
 import { useStudioTrail } from "@/components/workspace/home/studio-trail";
 import { CanvasRenderer } from "./canvas-renderer";
 import { PluginActivity } from "./plugin-activity";
+import { PluginFilesHeld } from "./plugin-files";
 import { replayPluginTour } from "./plugin-tour";
 import { useLocale } from "@/lib/locale-provider";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,8 @@ export function PluginDetail({ pluginId, backHref }: { pluginId: string; backHre
                 .replace("{memory}", String(limits.memoryMiB ?? 16))
                 .replace("{seconds}", String(limits.seconds ?? 5))}</li>}
               {sandbox.store && <li>{copy.sandbox.store}</li>}
-              {sandbox.files && <li>{copy.sandbox.files.replace("{size}", String(sandbox.limits?.scratchMiB ?? 64))}</li>}
+              {sandbox.files && <li>{copy.sandbox.files.replace("{size}", String(sandbox.limits?.scratchMiB ?? 64))}
+                <PluginFilesHeld pluginId={pluginId} name={name} /></li>}
             </ul>
           </section>}
           {actions.length > 0 && <section>

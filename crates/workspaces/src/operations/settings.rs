@@ -17,6 +17,12 @@ struct ActivationInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PluginIdInput {
+    plugin_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PluginInput {
     plugin_id: String,
     workspace_id: Option<i64>,
@@ -120,7 +126,7 @@ struct RemovePackageInput {
     package_sha256: String,
 }
 
-pub(super) fn definitions() -> [Value; 28] {
+pub(super) fn definitions() -> [Value; 30] {
     let workspace_id = json!({"type": "integer", "minimum": 1});
     let workspace = json!({"type": "integer", "minimum": 1, "description": "Omit for app scope."});
     let id = json!({"type": "string", "minLength": 1});
@@ -194,6 +200,12 @@ pub(super) fn definitions() -> [Value; 28] {
                 "pluginId": id, "active": {"type": "boolean"}
             }, "required": ["pluginId", "active"], "additionalProperties": false},
             "annotations": {"idempotentHint": true}}),
+        json!({"name": "get_plugin_files", "description": "Read what a plugin keeps in its own folders, in every workspace and for the whole app: the size of its files in bytes and how many files and folders there are. Only a plugin whose backend declares files has any.",
+            "inputSchema": {"type": "object", "properties": {"pluginId": id}, "required": ["pluginId"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}}),
+        json!({"name": "clear_plugin_files", "description": "Delete the files a plugin keeps in its own folders, in every workspace and for the whole app. The plugin makes them again when it needs them; its settings and the data it stores in Arrumo stay. Returns what the folders hold after.",
+            "inputSchema": {"type": "object", "properties": {"pluginId": id}, "required": ["pluginId"], "additionalProperties": false},
+            "annotations": {"destructiveHint": true, "idempotentHint": true}}),
         json!({"name": "get_provider_usage", "description": "Read how much of each keyed provider's allowance is used and left, with a level of ok, warning (20% or less left), danger (10% or less) or unknown.",
             "inputSchema": {"type": "object", "properties": {"workspaceId": {"type": "integer", "minimum": 1}}, "required": ["workspaceId"], "additionalProperties": false},
             "annotations": {"readOnlyHint": true, "openWorldHint": true}}),
@@ -345,6 +357,25 @@ pub(super) fn call(
                         .unwrap_or("Could not turn the plugin on or off")
                 })
         }),
+        "get_plugin_files" => parse(arguments).and_then(|args: PluginIdInput| {
+            store
+                .plugin_files(&args.plugin_id)
+                .map(|held| plugin_files(&args.plugin_id, held))
+                .map_err(|error| {
+                    crate::plugin_activation::activation_refusal(error.as_ref())
+                        .unwrap_or("Could not read the plugin's files")
+                })
+        }),
+        "clear_plugin_files" => parse(arguments).and_then(|args: PluginIdInput| {
+            store
+                .clear_plugin_files(&args.plugin_id)
+                .map(|held| plugin_files(&args.plugin_id, held))
+                .map_err(|error| {
+                    crate::plugin_activation::activation_refusal(error.as_ref()).unwrap_or(
+                        "Could not clear the plugin's files. A call of the plugin may have one open: try again when it has finished.",
+                    )
+                })
+        }),
         "get_provider_usage" => serde_json::from_value::<UsageInput>(Value::Object(arguments.clone()))
             .map_err(refused("Invalid usage arguments"))
             .and_then(|args| {
@@ -434,6 +465,10 @@ pub(super) fn call(
         }),
         _ => return None,
     })
+}
+
+fn plugin_files(plugin_id: &str, held: crate::PluginFiles) -> Value {
+    json!({"pluginId": plugin_id, "bytes": held.bytes, "entries": held.entries})
 }
 
 fn parse<T: DeserializeOwned>(arguments: &Map<String, Value>) -> Result<T, &'static str> {
