@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, error::Error, io};
 
-use rusqlite::params;
+use rusqlite::{Transaction, TransactionBehavior, params};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -100,7 +100,7 @@ impl WorkspaceStore {
         workspace_id: Option<i64>,
         value: Option<&Value>,
     ) -> Result<(), Box<dyn Error>> {
-        let transaction = self.0.unchecked_transaction()?;
+        let transaction = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         self.check_plugin_settings_workspace(workspace_id)?;
         let manifest = self.plugin_manifest(plugin_id)?;
         let setting = manifest

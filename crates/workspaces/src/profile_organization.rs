@@ -1,7 +1,7 @@
 //! Profile-level organization: a short description, context that applies to one output format,
 //! and workspace assets shared with a profile as a whole or with one of its formats.
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 
 use crate::{Profile, WorkspaceAsset, WorkspaceStore, assets::read_asset};
@@ -124,7 +124,9 @@ impl WorkspaceStore {
             Some(format_id) => self.require_profile_format(workspace_id, profile_id, format_id)?,
             None => self.require_profile(workspace_id, profile_id)?,
         }
-        let tx = self.0.transaction()?;
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let live: Option<i64> = tx
             .query_row(
                 "SELECT id FROM workspace_assets WHERE workspace_id = ?1 AND id = ?2 AND superseded = 0",
@@ -197,10 +199,16 @@ impl WorkspaceStore {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use crate::WorkspaceStore;
 
     fn fixture() -> (WorkspaceStore, i64, i64, i64, i64) {
-        let store = WorkspaceStore::open(":memory:").unwrap();
+        fixture_in(Path::new(":memory:"))
+    }
+
+    fn fixture_in(database: &Path) -> (WorkspaceStore, i64, i64, i64, i64) {
+        let store = WorkspaceStore::open(database).unwrap();
         let workspace = store.create("Studio").unwrap().id;
         let profile = store
             .create_profile(workspace, "Reviews", "", None)
@@ -217,6 +225,19 @@ mod tests {
             )
             .unwrap();
         (store, workspace, profile, formats[0].id, asset)
+    }
+
+    #[test]
+    fn an_asset_is_shared_while_another_connection_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("workspaces.sqlite");
+        let (mut store, workspace, profile, _, asset) = fixture_in(&database);
+        crate::while_another_connection_writes(&database, || {
+            store.share_asset_with_profile(workspace, asset, profile, None)
+        })
+        .unwrap();
+        let shared = store.list_profile_assets(workspace, profile).unwrap();
+        assert_eq!(shared.len(), 1);
     }
 
     #[test]
