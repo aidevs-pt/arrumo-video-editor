@@ -12,12 +12,18 @@
 //! does the free space the app keeps on the volume, checked as often as the folder.
 
 use std::{
+    error::Error,
     fs, io,
     path::{Path, PathBuf},
     time::Duration,
 };
 
-use crate::{WorkspaceStore, because, plugin_schema::PluginSandbox, report_error};
+use serde::Serialize;
+
+use crate::{
+    WorkspaceStore, because, plugin_activation::NOT_INSTALLED, plugin_schema::PluginSandbox,
+    report_error,
+};
 
 /// Files and folders a plugin's folder may hold.
 const MAX_ENTRIES: usize = 4096;
@@ -38,6 +44,15 @@ pub(crate) struct Scratch {
     pub(crate) max_bytes: u64,
     /// Free space the app keeps on the volume.
     pub(crate) free_floor: u64,
+}
+
+/// What a plugin's folders hold: the size of their files and how many files and folders they
+/// have. A link counts as an entry, and what it points to does not count.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginFiles {
+    pub bytes: u64,
+    pub entries: u64,
 }
 
 /// Why a call that uses files cannot go on.
@@ -172,11 +187,18 @@ fn remove_contents(folder: &Path) -> io::Result<()> {
 }
 
 /// Whether the folder holds no more than its size and its number of entries. It stops counting
-/// as soon as it knows, reads sizes only, and lists a folder only if it is one itself, never
-/// through a link. A running call can change the folder meanwhile, so what vanished is skipped.
+/// as soon as it knows.
 fn fits(folder: &Path, max_bytes: u64) -> io::Result<bool> {
+    let over = |held: &PluginFiles| held.entries > MAX_ENTRIES as u64 || held.bytes > max_bytes;
+    measure(folder, over).map(|held| !over(&held))
+}
+
+/// Adds up what a folder holds, until `enough` says that is enough. It reads sizes only, and
+/// lists a folder only if it is one itself, never through a link. A running call can change the
+/// folder meanwhile, so what vanished is skipped.
+fn measure(folder: &Path, enough: impl Fn(&PluginFiles) -> bool) -> io::Result<PluginFiles> {
     let gone = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
-    let (mut bytes, mut entries) = (0u64, 0usize);
+    let mut held = PluginFiles::default();
     let mut folders = vec![folder.to_path_buf()];
     while let Some(folder) = folders.pop() {
         let listing = match fs::read_dir(&folder) {
@@ -190,20 +212,20 @@ fn fits(folder: &Path, max_bytes: u64) -> io::Result<bool> {
                 Err(error) if gone(&error) => continue,
                 Err(error) => return Err(error),
             };
-            entries += 1;
+            held.entries += 1;
             match entry.metadata() {
                 Ok(found) if found.is_dir() => folders.push(entry.path()),
-                Ok(found) if found.is_file() => bytes = bytes.saturating_add(found.len()),
+                Ok(found) if found.is_file() => held.bytes = held.bytes.saturating_add(found.len()),
                 Ok(_) => {}
                 Err(error) if gone(&error) => {}
                 Err(error) => return Err(error),
             }
-            if entries > MAX_ENTRIES || bytes > max_bytes {
-                return Ok(false);
+            if enough(&held) {
+                return Ok(held);
             }
         }
     }
-    Ok(true)
+    Ok(held)
 }
 
 impl WorkspaceStore {
@@ -244,6 +266,62 @@ impl WorkspaceStore {
         }))
     }
 
+    /// What a plugin's folders hold, in every workspace and for the whole app.
+    pub fn plugin_files(&self, plugin_id: &str) -> Result<PluginFiles, Box<dyn Error>> {
+        let mut held = PluginFiles::default();
+        for folder in self.plugin_folders(plugin_id)? {
+            let found = measure(&folder, |_| false)
+                .map_err(because("Could not measure the plugin's files"))?;
+            held.bytes = held.bytes.saturating_add(found.bytes);
+            held.entries = held.entries.saturating_add(found.entries);
+        }
+        Ok(held)
+    }
+
+    /// Empties every folder of a plugin and keeps the folders, as when a call takes one over its
+    /// size, and says what they hold after: what a call that runs meanwhile writes stays.
+    pub fn clear_plugin_files(&self, plugin_id: &str) -> Result<PluginFiles, Box<dyn Error>> {
+        for folder in self.plugin_folders(plugin_id)? {
+            remove_contents(&folder).map_err(because("Could not clear the plugin's files"))?;
+        }
+        self.plugin_files(plugin_id)
+    }
+
+    /// The folders a known plugin's calls use: the app's and each workspace's.
+    fn plugin_folders(&self, plugin_id: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+        if let Err(error) = self.plugin_manifest(plugin_id) {
+            return Err(match error.downcast_ref::<rusqlite::Error>() {
+                Some(rusqlite::Error::QueryReturnedNoRows) => {
+                    io::Error::new(io::ErrorKind::NotFound, NOT_INSTALLED).into()
+                }
+                _ => error,
+            });
+        }
+        let Some(root) = self.plugin_files_root() else {
+            return Ok(Vec::new());
+        };
+        let listing = match fs::read_dir(plugin_folder(&root, plugin_id)) {
+            Ok(listing) => listing,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(because("Could not read the plugin's files")(error).into()),
+        };
+        let mut folders = Vec::new();
+        for entry in listing {
+            let entry = entry.map_err(because("Could not read the plugin's files"))?;
+            let name = entry.file_name();
+            let scope = name.to_str().is_some_and(|name| {
+                name == "app"
+                    || name
+                        .strip_prefix("workspace-")
+                        .is_some_and(|id| id.parse::<i64>().is_ok())
+            });
+            if scope && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(entry.path());
+            }
+        }
+        Ok(folders)
+    }
+
     /// Removes every folder of a plugin. Another package that takes its ID later must not find
     /// them.
     pub(crate) fn forget_plugin_files(&self, plugin_id: &str) -> io::Result<()> {
@@ -271,4 +349,110 @@ impl WorkspaceStore {
 /// A plugin's ID can be a name Windows reserves (`con`, `nul`), so it never names a folder alone.
 fn plugin_folder(root: &Path, plugin_id: &str) -> PathBuf {
     root.join(format!("plugin-{plugin_id}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    const MANIFEST: &str = r#"{
+        "schemaVersion": 1, "id": "ID", "name": "Fixture", "description": "Fixture",
+        "capabilities": {"transcription": {"name": "Transcription", "description": "Fixture"}}
+    }"#;
+
+    /// A database that is a file, with two plugins that have kept files, and a file outside
+    /// every plugin folder that a link points to.
+    fn studio() -> (tempfile::TempDir, WorkspaceStore, PathBuf) {
+        let home = tempfile::tempdir().unwrap();
+        let store = WorkspaceStore::open(home.path().join("arrumo.db")).unwrap();
+        for id in ["fixture-kept", "fixture-other"] {
+            let manifest = MANIFEST.replace("ID", id);
+            store.install_plugin_manifest(manifest.as_bytes()).unwrap();
+        }
+        let root = home.path().join("arrumo.db.plugin-files");
+        let kept = root.join("plugin-fixture-kept");
+        fs::create_dir_all(kept.join("app/deep")).unwrap();
+        fs::create_dir_all(kept.join("workspace-1")).unwrap();
+        fs::write(kept.join("app/note.txt"), "hello").unwrap();
+        fs::write(kept.join("app/deep/more.txt"), "world!").unwrap();
+        fs::write(kept.join("workspace-1/cut.txt"), "1234567").unwrap();
+        // What the plugin folder holds beside its scopes is not the plugin's files.
+        fs::write(kept.join("app-notes.txt"), "not a scope").unwrap();
+        fs::create_dir_all(kept.join("workspace-x")).unwrap();
+        fs::write(kept.join("workspace-x/odd.txt"), "not a scope").unwrap();
+        fs::create_dir_all(root.join("plugin-fixture-other/app")).unwrap();
+        fs::write(root.join("plugin-fixture-other/app/theirs.txt"), "theirs").unwrap();
+        let outside = home.path().join("outside.txt");
+        fs::write(&outside, vec![b'x'; 4096]).unwrap();
+        const NEEDED: &str =
+            "this test makes a link: on Windows it needs Developer Mode or an administrator";
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, kept.join("app/to-outside")).expect(NEEDED);
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&outside, kept.join("app/to-outside")).expect(NEEDED);
+        (home, store, kept)
+    }
+
+    #[test]
+    fn a_plugin_holds_what_its_folders_hold_in_every_workspace_without_following_links() {
+        let (_home, store, _) = studio();
+        // Three files, a folder and a link: the link counts, what it points to does not.
+        assert_eq!(
+            store.plugin_files("fixture-kept").unwrap(),
+            PluginFiles {
+                bytes: 5 + 6 + 7,
+                entries: 5
+            }
+        );
+        let other = store.plugin_files("fixture-other").unwrap();
+        assert_eq!(other.bytes, 6);
+    }
+
+    #[test]
+    fn clearing_empties_every_folder_of_the_plugin_and_nothing_else() {
+        let (home, store, kept) = studio();
+        assert_eq!(
+            store.clear_plugin_files("fixture-kept").unwrap(),
+            PluginFiles::default()
+        );
+        for scope in ["app", "workspace-1"] {
+            assert_eq!(
+                fs::read_dir(kept.join(scope)).unwrap().count(),
+                0,
+                "{scope}"
+            );
+        }
+        assert_eq!(
+            fs::read(home.path().join("outside.txt")).unwrap().len(),
+            4096
+        );
+        assert!(kept.join("app-notes.txt").exists());
+        assert!(kept.join("workspace-x/odd.txt").exists());
+        assert_eq!(store.plugin_files("fixture-other").unwrap().bytes, 6);
+        // Cleared again, nothing changes.
+        store.clear_plugin_files("fixture-kept").unwrap();
+    }
+
+    #[test]
+    fn a_plugin_that_kept_nothing_holds_nothing_and_an_unknown_one_is_refused() {
+        let store = WorkspaceStore::open(":memory:").unwrap();
+        let manifest = MANIFEST.replace("ID", "fixture-kept");
+        store.install_plugin_manifest(manifest.as_bytes()).unwrap();
+        assert_eq!(
+            store.plugin_files("fixture-kept").unwrap(),
+            PluginFiles::default()
+        );
+        assert_eq!(
+            store.clear_plugin_files("fixture-kept").unwrap(),
+            PluginFiles::default()
+        );
+        for refused in [
+            store.plugin_files("missing").unwrap_err(),
+            store.clear_plugin_files("missing").unwrap_err(),
+        ] {
+            assert_eq!(refused.to_string(), NOT_INSTALLED);
+        }
+    }
 }

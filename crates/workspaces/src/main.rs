@@ -69,6 +69,7 @@ const COMMANDS: &[&str] = &[
     "checkpoint-generation",
     "claim-generation",
     "clear-plugin-credential",
+    "clear-plugin-files",
     "clear-plugin-setting",
     "clear-provider-preferences",
     "completed-subtitle-languages",
@@ -144,6 +145,7 @@ const COMMANDS: &[&str] = &[
     "plugin-catalog",
     "plugin-context-grant",
     "plugin-credential-status",
+    "plugin-files",
     "plugin-settings",
     "prepare-generation-plan",
     "preview-caption-style",
@@ -369,6 +371,19 @@ fn run() -> Result<(), Box<dyn Error>> {
         [database, command] if command == "plugin-catalog" => {
             let plugins = WorkspaceStore::open(Path::new(database))?.plugin_catalog()?;
             println!("{}", serde_json::to_string(&plugins)?);
+        }
+        [database, command, id] if command == "plugin-files" || command == "clear-plugin-files" => {
+            let store = WorkspaceStore::open(Path::new(database))?;
+            let held = if command == "plugin-files" {
+                store.plugin_files(utf8(id)?)?
+            } else {
+                store.clear_plugin_files(utf8(id)?)?
+            };
+            let (bytes, entries) = (held.bytes, held.entries);
+            println!(
+                "{}",
+                serde_json::json!({"pluginId": utf8(id)?, "bytes": bytes, "entries": entries})
+            );
         }
         [database, command, workspace, provider] if command == "speech-provider-status" => {
             let status = WorkspaceStore::open(Path::new(database))?

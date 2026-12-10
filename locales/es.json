@@ -2117,13 +2117,23 @@
       "plugin_activation_failed": "Arrumo no pudo guardar el cambio. Inténtalo de nuevo."
     },
     "refusedOk": "Aceptar",
-"sandbox": {
+    "sandbox": {
       "title": "Lo que puede usar su código",
       "limits": "Hasta {memory} MB de memoria y {seconds} segundos por llamada.",
       "store": "Guarda datos propios en Arrumo, hasta 1 MB por espacio de trabajo.",
       "files": "Guarda archivos propios en Arrumo, hasta {size} MB por espacio de trabajo. Arrumo los borra si una llamada se pasa."
     },
-        "activity": {
+    "files": {
+      "holds": "Ahora guarda {size} entre todos los espacios de trabajo.",
+      "empty": "Ahora no guarda archivos.",
+      "unmeasured": "Arrumo no pudo medir sus archivos.",
+      "clear": "Borrar archivos",
+      "confirmTitle": "¿Borrar los archivos de {plugin}?",
+      "confirmBody": "Arrumo borra los archivos que guarda este complemento, en todos los espacios de trabajo. El complemento los vuelve a crear cuando los necesita. Sus ajustes y los datos que guarda en Arrumo se conservan.",
+      "failedTitle": "Arrumo no pudo borrar los archivos de {plugin}",
+      "failed": "Puede que el complemento esté usando alguno. Inténtalo de nuevo cuando termine."
+    },
+    "activity": {
       "tab": "Actividad",
       "hint": "Cada vez que se ejecuta el código de este complemento, Arrumo anota que se ejecutó y cómo terminó. Nunca guarda lo que recibió el complemento ni lo que respondió. Se muestran las 50 más recientes.",
       "empty": "El código de este complemento aún no se ha ejecutado.",

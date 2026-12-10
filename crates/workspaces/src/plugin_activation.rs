@@ -8,7 +8,7 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::{WorkspaceStore, agent_plugin, plugin_catalog::CatalogPlugin};
 
-const NOT_INSTALLED: &str = "No installed plugin has this ID";
+pub(crate) const NOT_INSTALLED: &str = "No installed plugin has this ID";
 const APP_AGENT: &str = "This agent is the app's editing agent. Choose another agent first.";
 const WORKSPACE_AGENT: &str = "A workspace uses this agent. Choose another agent for it first.";
 const RUN_AGENT: &str = "An unfinished video uses this agent. Finish or cancel it first.";
