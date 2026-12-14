@@ -41,7 +41,7 @@ tokio = { version = "1", features = ["time"] }
 # Watch the web engine's processes so the window comes back when its page stops.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 webkit2gtk = { version = "2", features = ["v2_20"] }
