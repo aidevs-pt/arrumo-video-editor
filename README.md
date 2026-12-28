@@ -10,14 +10,14 @@
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-2337B4"></a>
   <img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-111">
   <img alt="Built with Tauri and Next.js" src="https://img.shields.io/badge/built%20with-Tauri%20%2B%20Next.js-111">
-  <a href="https://www.aidevs.pt/tools/arrumo/docs"><img alt="Docs in English, Spanish and Portuguese" src="https://img.shields.io/badge/docs-EN%20%C2%B7%20ES%20%C2%B7%20PT-2337B4"></a>
+  <a href="https://www.arrumo.app/docs"><img alt="Docs in English, Spanish and Portuguese" src="https://img.shields.io/badge/docs-EN%20%C2%B7%20ES%20%C2%B7%20PT-2337B4"></a>
 </p>
 
 <p align="center">
-  <a href="https://www.aidevs.pt/tools/arrumo"><b>Download</b></a> ·
-  <a href="https://www.aidevs.pt/tools/arrumo/docs/user/tutorials/website-to-video">Tutorial</a> ·
-  <a href="https://www.aidevs.pt/tools/arrumo/docs">Documentation</a> ·
-  <a href="https://www.aidevs.pt/tools/arrumo/docs/developer">Developers</a> ·
+  <a href="https://www.arrumo.app"><b>Download</b></a> ·
+  <a href="https://www.arrumo.app/docs/user/tutorials/website-to-video">Tutorial</a> ·
+  <a href="https://www.arrumo.app/docs">Documentation</a> ·
+  <a href="https://www.arrumo.app/docs/developer">Developers</a> ·
   <a href="https://github.com/aidevs-pt/arrumo-plugin-registry">Plugins</a>
 </p>
 
@@ -61,9 +61,9 @@ Most AI video tools give you a clip and hope you like it. Arrumo works like an e
 
 ## Get started
 
-1. [Download Arrumo](https://www.aidevs.pt/tools/arrumo) for Windows, macOS or Linux. It updates itself and asks before installing a new version.
+1. [Download Arrumo](https://www.arrumo.app) for Windows, macOS or Linux. It updates itself and asks before installing a new version.
 2. Install and sign in to [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://learn.chatgpt.com/docs/codex/cli).
-3. Follow the [tutorial](https://www.aidevs.pt/tools/arrumo/docs/user/tutorials/website-to-video): from your website to a finished video, one screen at a time ([Español](https://www.aidevs.pt/es/tools/arrumo/docs/user/tutorials/website-to-video) · [Português](https://www.aidevs.pt/pt/tools/arrumo/docs/user/tutorials/website-to-video)).
+3. Follow the [tutorial](https://www.arrumo.app/docs/user/tutorials/website-to-video): from your website to a finished video, one screen at a time ([Español](https://www.arrumo.app/es/docs/user/tutorials/website-to-video) · [Português](https://www.arrumo.app/pt/docs/user/tutorials/website-to-video)).
 
 ### Beta versions
 
@@ -111,22 +111,22 @@ Agents can then create workspaces, start videos and review drafts. [`skills/arru
 
 The plugin comes from the newest stable release of Arrumo, so its skill matches the app on the download page.
 
-See [Connect to Arrumo](https://www.aidevs.pt/tools/arrumo/docs/developer/connect) for the CLI, MCP and A2A, and the [reference](https://www.aidevs.pt/tools/arrumo/docs/developer/reference) for every command, tool and operation.
+See [Connect to Arrumo](https://www.arrumo.app/docs/developer/connect) for the CLI, MCP and A2A, and the [reference](https://www.arrumo.app/docs/developer/reference) for every command, tool and operation.
 
 ## Extend it
 
-Agents and media providers are plugins built with the [Plugin SDK](https://github.com/aidevs-pt/arrumo-plugin-sdk): a manifest, declarative HTTP adapters, optional isolated backend code and settings panels, translated into English, Spanish and Portuguese. The [plugin registry](https://github.com/aidevs-pt/arrumo-plugin-registry) lists the official plugins and their digest-checked releases. Start with [your first plugin](https://www.aidevs.pt/tools/arrumo/docs/developer/first-plugin).
+Agents and media providers are plugins built with the [Plugin SDK](https://github.com/aidevs-pt/arrumo-plugin-sdk): a manifest, declarative HTTP adapters, optional isolated backend code and settings panels, translated into English, Spanish and Portuguese. The [plugin registry](https://github.com/aidevs-pt/arrumo-plugin-registry) lists the official plugins and their digest-checked releases. Start with [your first plugin](https://www.arrumo.app/docs/developer/first-plugin).
 
 ## Documentation
 
 | | English | Español | Português |
 | --- | --- | --- | --- |
-| Tutorial | [Read](https://www.aidevs.pt/tools/arrumo/docs/user/tutorials/website-to-video) | [Leer](https://www.aidevs.pt/es/tools/arrumo/docs/user/tutorials/website-to-video) | [Ler](https://www.aidevs.pt/pt/tools/arrumo/docs/user/tutorials/website-to-video) |
-| Use Arrumo | [Read](https://www.aidevs.pt/tools/arrumo/docs/user) | [Leer](https://www.aidevs.pt/es/tools/arrumo/docs/user) | [Ler](https://www.aidevs.pt/pt/tools/arrumo/docs/user) |
-| Build on Arrumo | [Read](https://www.aidevs.pt/tools/arrumo/docs/developer) | [Leer](https://www.aidevs.pt/es/tools/arrumo/docs/developer) | [Ler](https://www.aidevs.pt/pt/tools/arrumo/docs/developer) |
-| Official plugins | [Read](https://www.aidevs.pt/tools/arrumo/docs/plugins) | [Leer](https://www.aidevs.pt/es/tools/arrumo/docs/plugins) | [Ler](https://www.aidevs.pt/pt/tools/arrumo/docs/plugins) |
+| Tutorial | [Read](https://www.arrumo.app/docs/user/tutorials/website-to-video) | [Leer](https://www.arrumo.app/es/docs/user/tutorials/website-to-video) | [Ler](https://www.arrumo.app/pt/docs/user/tutorials/website-to-video) |
+| Use Arrumo | [Read](https://www.arrumo.app/docs/user) | [Leer](https://www.arrumo.app/es/docs/user) | [Ler](https://www.arrumo.app/pt/docs/user) |
+| Build on Arrumo | [Read](https://www.arrumo.app/docs/developer) | [Leer](https://www.arrumo.app/es/docs/developer) | [Ler](https://www.arrumo.app/pt/docs/developer) |
+| Official plugins | [Read](https://www.arrumo.app/docs/plugins) | [Leer](https://www.arrumo.app/es/docs/plugins) | [Ler](https://www.arrumo.app/pt/docs/plugins) |
 
-The docs source lives in [arrumo-docs](https://github.com/aidevs-pt/arrumo-docs). For AI agents, every page is also available as Markdown, indexed in [`llms.txt`](https://www.aidevs.pt/tools/arrumo/llms.txt).
+The docs source lives in [arrumo-docs](https://github.com/aidevs-pt/arrumo-docs). For AI agents, every page is also available as Markdown, indexed in [`llms.txt`](https://www.arrumo.app/llms.txt).
 
 ## More videos made with Arrumo
 
@@ -144,7 +144,7 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Run the backend tests with `cargo test --locked`. In the Arrumo workspace layout, the build loads the default plugins from the sibling `plugin-registry` and `plugins/<id>` checkouts; set `ARRUMO_CORE_ONLY=1` to build without them. See [Build and run the editor](https://www.aidevs.pt/tools/arrumo/docs/developer/reference/build) for release builds, telemetry and update keys, and [`docs/releasing.md`](docs/releasing.md) for publishing a release.
+Run the backend tests with `cargo test --locked`. In the Arrumo workspace layout, the build loads the default plugins from the sibling `plugin-registry` and `plugins/<id>` checkouts; set `ARRUMO_CORE_ONLY=1` to build without them. See [Build and run the editor](https://www.arrumo.app/docs/developer/reference/build) for release builds, telemetry and update keys, and [`docs/releasing.md`](docs/releasing.md) for publishing a release.
 
 The code follows domain boundaries: `crates/workspaces` holds the business rules and the application API shared by the UI, CLI, MCP and A2A, `src-tauri` is the desktop host, and `src` is the Next.js interface (shadcn, Motion), in English, Spanish and Portuguese.
 
